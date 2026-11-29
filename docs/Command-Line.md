@@ -23,7 +23,7 @@ sentry-bridge [--listen-port N] [--sentry-ip IP] [--dest HOST:PORT ...] [--relay
 | `--listen-port N` | 4000 | UDP port the Sentry sends to |
 | `--sentry-ip IP` | 192.168.4.1 | Accept data only from this address (`''` accepts any) |
 | `--http-port N` | 80 | The Sentry's web port |
-| `--ref LAT,LON` | none | A position to use while the Sentry has no GPS fix |
+| `--ref LAT,LON` | none | A position to use while the Sentry has no GPS fix: decimal degrees, no spaces, latitude -90 to 90, longitude -180 to 180. For a negative latitude with `bridge.py`, write `--ref=-33.9,151.2` |
 | `--stale S` | 15 | Drop an aircraft S seconds after its last position; altitude, speed, track and vertical rate each also drop S seconds after their own last update |
 | `--interval S` | 1 | Seconds between traffic reports |
 | `--stats-every S` | 10 | Seconds between status lines |
