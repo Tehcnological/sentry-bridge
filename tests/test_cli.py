@@ -307,7 +307,8 @@ class TestCli(unittest.TestCase):
     def test_rejects_invalid_timing_and_ports(self):
         for name, cmd in self.each():
             for args in (["--interval", "0"], ["--interval", "-1"], ["--stale", "0"], ["--stats-every", "0"],
-                         ["--http-port", "0"], ["--announce-port", "70000"], ["--listen-port", "0"]):
+                         ["--http-port", "0"], ["--announce-port", "70000"], ["--listen-port", "0"],
+                         ["--ref", "91,0"], ["--ref", "0,181"], ["--ref", "nan,0"], ["--ref", "1e300,0"]):
                 p = subprocess.run([*cmd, *args], capture_output=True, text=True, timeout=20)
                 self.assertEqual(p.returncode, 2, f"{name} {args}: {p.stdout}{p.stderr}")
 

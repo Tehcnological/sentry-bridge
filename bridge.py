@@ -926,6 +926,13 @@ def _main(argv=None) -> int:
     # A zero or negative interval would resend traffic in a tight loop.
     if not (a.interval > 0 and a.stale > 0 and a.stats_every > 0):
         ap.error("--interval, --stale and --stats-every must be greater than 0")
+    if a.ref:
+        try:
+            lat, lon = (float(x) for x in a.ref.split(","))
+        except ValueError:
+            lat = lon = float("nan")
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):  # also rejects nan
+            ap.error("bad --ref, want LAT,LON")
     if not a.dest:
         ap.error("pass --dest HOST:PORT (unicast). Broadcast is not used.")
     for dest in a.dest:
