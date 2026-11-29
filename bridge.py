@@ -372,7 +372,8 @@ class Bridge:
         self._ghost_reported.discard(key)
 
     def _ownship(self, r: gdl90.Report, now: float):
-        if r.lat is None or r.lon is None or (abs(r.lat) < 1e-6 and abs(r.lon) < 1e-6):
+        # the 24-bit field reaches +-180 degrees; past +-90 is not a position
+        if r.lat is None or r.lon is None or abs(r.lat) > 90 or (abs(r.lat) < 1e-6 and abs(r.lon) < 1e-6):
             return
         self.own_lat, self.own_lon, self.own_t = r.lat, r.lon, now
         self.own_alt = r.alt_ft

@@ -84,9 +84,10 @@ Eight 6-bit characters at ME bits 8..55. Character values: 1-26 are `A`-`Z`, 32 
 48-57 are `0`-`9`; every other value is invalid. `sbd_callsign` writes the valid
 characters in order, leaving out invalid values **and spaces**, then a terminating NUL.
 
-### Altitude (type codes 9-18 and 20-22)
+### Altitude (type codes 9-18)
 `raw` = ME bits 8..19 (12 bits). Return 1 and set `*feet`, or 0 for "no altitude".
-- Type codes 20-22 (GNSS height, metres): `*feet = (int32_t)(raw * 3.28084)`; return 1.
+- Any other type code: return 0. Type codes 20-22 carry GNSS height, which a traffic
+  report has no field for.
 - Type codes 9-18 (barometric): form a 13-bit code by inserting a 0 bit (the M bit) after
   the first six bits of `raw`. Label the 13 bits, most significant first:
   `C1 A1 C2 A2 C4 A4 M B1 Q B2 D2 B4 D4`.

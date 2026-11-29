@@ -780,7 +780,8 @@ int sb_feed(sb_bridge *b, const uint8_t *d, size_t n, uint32_t src_ip, double no
             } else if (mid == 0x0A && ml >= 28) {
                 own_report r;
                 decode_ownship(raw, &r);
-                if (r.has_pos && !(fabs(r.lat) < 1e-6 && fabs(r.lon) < 1e-6)) {
+                /* the 24-bit field reaches +-180 degrees; past +-90 is not a position */
+                if (r.has_pos && fabs(r.lat) <= 90 && !(fabs(r.lat) < 1e-6 && fabs(r.lon) < 1e-6)) {
                     b->has_own = 1;
                     b->own_lat = r.lat;
                     b->own_lon = r.lon;

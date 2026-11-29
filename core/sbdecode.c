@@ -126,10 +126,7 @@ static unsigned sbd_gray(unsigned g)
 static int sbd_altitude(const uint8_t *msg, int tc, int32_t *feet)
 {
     uint32_t raw = sbd_me(msg, 8, 19);
-    if (tc >= 20 && tc <= 22) {
-        *feet = (int32_t)(raw * 3.28084);
-        return 1;
-    }
+    /* barometric only: GNSS height (20-22) has no field in a traffic report */
     if (tc < 9 || tc > 18 || raw == 0)
         return 0;
     if (raw & 0x10u) {
