@@ -8,15 +8,16 @@
  * sends. Build and run: tools/libfuzzer/run.sh
  */
 #define _GNU_SOURCE 1
+#include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #ifndef SO_NOSIGPIPE
 #define SO_NOSIGPIPE SO_KEEPALIVE /* shortcut: Darwin-only option; SIGPIPE is ignored below instead */
 #endif
-#if defined(__GLIBC__) && (__GLIBC__ < 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ < 36))
-/* glibc gained arc4random_buf in 2.36; the harness never depends on the bytes being random */
-static void arc4random_buf(void *p, size_t n) { memset(p, 0x5A, n); }
-#endif
+/* Not every libc has arc4random_buf, and the harness never depends on the bytes being random. Renamed
+   after <stdlib.h>, so a libc that does declare it sees no conflicting definition. */
+static void fill_bytes(void *p, size_t n) { memset(p, 0x5A, n); }
+#define arc4random_buf fill_bytes
 #include "../../ios/SentryBridge/BridgeIO.c"
 #include <pthread.h>
 #include <signal.h>
@@ -29,6 +30,11 @@ static uint16_t listen_port;
 static void drain(int c) {
     char sink[4096];
     while (recv(c, sink, sizeof sink, 0) > 0) {}
+}
+
+static void *drain_thread(void *arg) {
+    drain(*(int *)arg);
+    return NULL;
 }
 
 /* One connection: read the request, send the reply (behind a valid 101 when accept is set), then wait
@@ -103,11 +109,16 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             sent += (size_t)n;
         }
         shutdown(sv[1], SHUT_WR);
+        fcntl(sv[1], F_SETFL, 0);
+        fcntl(sv[0], F_SETFL, O_NONBLOCK); /* as sbio_ws_open leaves it */
+        pthread_t drainer; /* reads the pongs and close replies, so they never back up */
+        if (pthread_create(&drainer, NULL, drain_thread, &sv[1])) abort();
         sbio_ws *ws = calloc(1, sizeof *ws);
         if (!ws) abort();
         ws->s = sv[0]; ws->first_op = -1; ws->heard = sbio_now();
         read_messages(ws);
         sbio_ws_close(ws, 0);
+        pthread_join(drainer, NULL);
         close(sv[1]);
         return 0;
     }

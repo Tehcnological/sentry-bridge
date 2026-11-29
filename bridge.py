@@ -928,7 +928,9 @@ def _main(argv=None) -> int:
     if not (a.interval > 0 and a.stale > 0 and a.stats_every > 0):
         ap.error("--interval, --stale and --stats-every must be greater than 0")
     if a.ref:
-        try:
+        try:  # the same characters the C CLI accepts: no spaces, underscores, hex, nan or inf
+            if not set(a.ref) <= set("0123456789.+-eE,"):
+                raise ValueError
             lat, lon = (float(x) for x in a.ref.split(","))
         except ValueError:
             lat = lon = float("nan")

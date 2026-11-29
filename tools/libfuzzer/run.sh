@@ -10,6 +10,7 @@ root=$(cd "$here/../.." && pwd)
 out=${OUT:-$root/build/libfuzzer}
 secs=${1:-60}
 jobs=${JOBS:-1}
+case "$out" in *" "*) if [ "$jobs" -gt 1 ]; then echo "JOBS > 1 needs an OUT path without spaces" >&2; exit 2; fi ;; esac
 cc="${FUZZ_CC:-clang} ${CLANG_FLAGS:-} -g -O1 -fno-omit-frame-pointer -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all"
 mkdir -p "$out/crashes"
 cp "$here/fuzz.dict" "$out/fuzz.dict"

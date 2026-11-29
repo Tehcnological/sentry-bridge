@@ -330,7 +330,9 @@ static int parse_args(int argc, char **argv, options *o) {
             /* range-checked: NaN or a huge value would reach float-to-integer conversions in CPR decoding */
             int used = -1;
             i++;
-            if (sscanf(argv[i], "%lf,%lf%n", &o->ref_lat, &o->ref_lon, &used) != 2 || used < 0 || argv[i][used] ||
+            /* the same characters bridge.py accepts: no spaces, hex, nan or inf */
+            if (strspn(argv[i], "0123456789.+-eE,") != strlen(argv[i]) ||
+                sscanf(argv[i], "%lf,%lf%n", &o->ref_lat, &o->ref_lon, &used) != 2 || used < 0 || argv[i][used] ||
                 !(o->ref_lat >= -90 && o->ref_lat <= 90) || !(o->ref_lon >= -180 && o->ref_lon <= 180)) {
                 fprintf(stderr, "bad --ref, want LAT,LON\n"); return 2;
             }
