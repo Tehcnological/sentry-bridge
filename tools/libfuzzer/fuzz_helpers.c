@@ -18,15 +18,14 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     sel = data[0];
     data++; size--;
     switch (sel & 3) {
-    case 0: { /* the JSON readers see exactly size bytes, as from recvfrom */
+    case 0: { /* the JSON readers get libFuzzer's buffer, which ends at size: ASan sees any read past it */
         char app[64];
         uint32_t ip;
-        char *text = (char *)malloc(size + 1);
+        const char *json = (const char *)data;
+        char *text;
         size_t app_cap = (sel >> 2) % sizeof app;
         int port;
-        if (!text) abort();
-        memcpy(text, data, size);
-        port = sb_parse_announce(text, size, app_cap ? app : NULL, app_cap);
+        port = sb_parse_announce(json, size, app_cap ? app : NULL, app_cap);
         if (port != -1 && (port < 1 || port > 65535)) abort();
         if (app_cap) {
             n = strnlen(app, app_cap);
@@ -34,8 +33,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             for (i = 0; i < n; i++)
                 if (app[i] < 0x20 || app[i] > 0x7E || app[i] == '\\') abort();
         }
-        port = sb_power_savings_on(text, size);
+        port = sb_power_savings_on(json, size);
         if (port < -1 || port > 1) abort();
+        if (!(text = (char *)malloc(size + 1))) abort(); /* sb_parse_ipv4 takes a C string */
+        memcpy(text, data, size);
         text[size] = 0;
         if (sb_parse_ipv4(text, &ip)) { /* only dotted quads of 1-3 digits, nothing after */
             n = strlen(text);
@@ -55,8 +56,12 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             if (framed[0] != 0x7E || framed[fl - 1] != 0x7E) abort();
             for (i = 1; i + 1 < fl; i++) {
                 uint8_t c = framed[i];
-                if (c == 0x7E) abort();
-                if (c == 0x7D) c = framed[++i] ^ 0x20;
+                if (c == 0x7E || m >= sizeof msg) abort();
+                if (c == 0x7D) { /* only the two special bytes are escaped, never the closing flag */
+                    if (i + 2 >= fl) abort();
+                    c = framed[++i] ^ 0x20;
+                    if (c != 0x7E && c != 0x7D) abort();
+                }
                 msg[m++] = c;
             }
             if (m != n + 2 || memcmp(msg, data, n) || sb_crc16(data, n) != (uint16_t)(msg[n] | msg[n + 1] << 8))
