@@ -131,6 +131,16 @@ class TestParity(unittest.TestCase):
                 t += 1.0
         self.replay(seq)
 
+    def test_ownship_latitude_past_90_is_not_a_reference(self):
+        for lat, ref in ((135.0, "ref=none"), (-120.0, "ref=none"), (REF[0], "ref=ownship")):
+            own = gdl90.encode_report(gdl90.Report(address=0, lat=lat, lon=REF[1], alt_ft=4500, nic=8),
+                                      gdl90.MSG_OWNSHIP)
+            py, c = self.pair()
+            py.feed(own, SENTRY, 1.0)
+            c.feed(own, SENTRY, 1.0)
+            self.assertEqual(py.own_lat is not None, ref == "ref=ownship", lat)
+            self.assertIn(ref, c.summary(), lat)
+
     def test_structured_fuzz_every_message_type(self):
         """DF17/DF18 messages of every typecode for a few aircraft, so state builds up and every
         decode path (heading/airspeed velocity, surface, Gillham altitude, CPR, emitter) is compared."""

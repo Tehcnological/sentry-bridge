@@ -327,7 +327,15 @@ static int parse_args(int argc, char **argv, options *o) {
             if (*end || o->ownship_icao < 0 || o->ownship_icao > 0xFFFFFF) { fprintf(stderr, "bad --ownship-icao\n"); return 2; }
         } else if (!strcmp(a, "--ref")) {
             if (!need(i, argc, a)) return 2;
-            if (sscanf(argv[++i], "%lf,%lf", &o->ref_lat, &o->ref_lon) != 2) { fprintf(stderr, "bad --ref, want LAT,LON\n"); return 2; }
+            /* range-checked: NaN or a huge value would reach float-to-integer conversions in CPR decoding */
+            int used = -1;
+            i++;
+            /* the same characters bridge.py accepts: no spaces, hex, nan or inf */
+            if (strspn(argv[i], "0123456789.+-eE,") != strlen(argv[i]) ||
+                sscanf(argv[i], "%lf,%lf%n", &o->ref_lat, &o->ref_lon, &used) != 2 || used < 0 || argv[i][used] ||
+                !(o->ref_lat >= -90 && o->ref_lat <= 90) || !(o->ref_lon >= -180 && o->ref_lon <= 180)) {
+                fprintf(stderr, "bad --ref, want LAT,LON\n"); return 2;
+            }
             o->has_ref = 1;
         } else if (!strcmp(a, "--sentry-ip")) {
             if (!need(i, argc, a)) return 2;

@@ -156,6 +156,25 @@ ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 ./build/fuzz-core 100
 Create `build/` first if it does not exist. The local checks below run 100,000 iterations under
 the sanitizers. Semantic tests remain necessary alongside it.
 
+### Coverage-guided fuzzing (libFuzzer)
+
+`tools/libfuzzer/` holds libFuzzer targets, built with ASan and UBSan:
+
+| Target | What it reaches |
+| --- | --- |
+| `fuzz_feed` | `sb_feed` and `sb_tick` from a script of datagrams. The harness fills in Mode S parity, UAT Reed-Solomon parity and GDL90 CRCs, so mutations reach the 1090ES and UAT decoders. It also checks that up to 6 (short) or 7 (long) UAT symbol errors are always corrected, every emitted frame is valid, and positions stay in range. |
+| `fuzz_feed_40` | the same, with a 40-slot table so eviction and newcomer refusal happen in short inputs |
+| `fuzz_helpers` | EFB announcement and receiver settings JSON, `sb_parse_ipv4`, `sb_frame` at 64 output capacities up to 1020 bytes, `sb_uat_correct` on arbitrary blocks |
+| `fuzz_ws` | the iOS receiver client in `BridgeIO.c`: WebSocket handshake response, WebSocket frames, HTTP status line, served over loopback |
+
+On Linux or WSL with Clang and compiler-rt (`libclang-rt-<version>-dev` on Debian and Ubuntu):
+
+```bash
+tools/libfuzzer/run.sh 300   # seconds per target; JOBS=4 runs 4 workers each
+```
+
+Corpora and crash inputs go to `build/libfuzzer`.
+
 ## Windows builds
 
 The PowerShell tools require Windows, Python 3.10+, Visual Studio C++ Build Tools, CMake/Ninja,

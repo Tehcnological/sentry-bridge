@@ -372,7 +372,8 @@ class Bridge:
         self._ghost_reported.discard(key)
 
     def _ownship(self, r: gdl90.Report, now: float):
-        if r.lat is None or r.lon is None or (abs(r.lat) < 1e-6 and abs(r.lon) < 1e-6):
+        # the 24-bit field reaches +-180 degrees; past +-90 is not a position
+        if r.lat is None or r.lon is None or abs(r.lat) > 90 or (abs(r.lat) < 1e-6 and abs(r.lon) < 1e-6):
             return
         self.own_lat, self.own_lon, self.own_t = r.lat, r.lon, now
         self.own_alt = r.alt_ft
@@ -926,6 +927,15 @@ def _main(argv=None) -> int:
     # A zero or negative interval would resend traffic in a tight loop.
     if not (a.interval > 0 and a.stale > 0 and a.stats_every > 0):
         ap.error("--interval, --stale and --stats-every must be greater than 0")
+    if a.ref is not None:
+        try:  # the same characters the C CLI accepts: no spaces, underscores, hex, nan or inf
+            if not set(a.ref) <= set("0123456789.+-eE,"):
+                raise ValueError
+            lat, lon = (float(x) for x in a.ref.split(","))
+        except ValueError:
+            lat = lon = float("nan")
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):  # also rejects nan
+            ap.error("bad --ref, want LAT,LON")
     if not a.dest:
         ap.error("pass --dest HOST:PORT (unicast). Broadcast is not used.")
     for dest in a.dest:
