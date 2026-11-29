@@ -26,8 +26,10 @@ for t in fuzz_feed fuzz_feed_40 fuzz_helpers fuzz_ws; do
     [ "$jobs" -gt 1 ] && fork="-fork=$jobs"
     dict=""
     [ "$t" = fuzz_helpers ] || [ "$t" = fuzz_ws ] && dict="$out/fuzz.dict"
+    len=16384
+    [ "$t" = fuzz_ws ] && len=20000 # past the 16 KiB handshake limit, plus the mode byte
     echo "== $t ($secs s)"
-    "$out/$t" $fork ${dict:+"-dict=$dict"} -max_total_time="$secs" -max_len=16384 -timeout=10 -print_final_stats=1 \
+    "$out/$t" $fork ${dict:+"-dict=$dict"} -max_total_time="$secs" -max_len="$len" -timeout=10 -print_final_stats=1 \
         -artifact_prefix="$out/crashes/$t-" "$out/corpus/$t" || status=1
 done
 exit $status

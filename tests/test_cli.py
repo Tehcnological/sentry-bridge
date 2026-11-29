@@ -309,7 +309,7 @@ class TestCli(unittest.TestCase):
             for args in (["--interval", "0"], ["--interval", "-1"], ["--stale", "0"], ["--stats-every", "0"],
                          ["--http-port", "0"], ["--announce-port", "70000"], ["--listen-port", "0"],
                          ["--ref", "91,0"], ["--ref", "0,181"], ["--ref", "nan,0"], ["--ref", "1e300,0"],
-                         ["--ref", "33,-112,5"], ["--ref", "33, -112"], ["--ref", "0x21,-112"]):
+                         ["--ref", "33,-112,5"], ["--ref", "33, -112"], ["--ref", "0x21,-112"], ["--ref", ""]):
                 # a valid --dest, so only the option under test can be the reason for exit 2
                 p = subprocess.run([*cmd, *args, "--dest", "127.0.0.1:4000"], capture_output=True, text=True, timeout=20)
                 self.assertEqual(p.returncode, 2, f"{name} {args}: {p.stdout}{p.stderr}")

@@ -44,7 +44,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         free(text);
         break;
     }
-    case 1: /* framing round trip at every capacity */
+    case 1: /* framing round trip at 64 output capacities up to 1020 bytes */
         n = size > 512 ? 512 : size;
         cap = (size_t)(sel >> 2) * 17 % (sizeof framed + 1);
         fl = sb_frame(data, n, framed, cap);

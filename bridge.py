@@ -927,7 +927,7 @@ def _main(argv=None) -> int:
     # A zero or negative interval would resend traffic in a tight loop.
     if not (a.interval > 0 and a.stale > 0 and a.stats_every > 0):
         ap.error("--interval, --stale and --stats-every must be greater than 0")
-    if a.ref:
+    if a.ref is not None:
         try:  # the same characters the C CLI accepts: no spaces, underscores, hex, nan or inf
             if not set(a.ref) <= set("0123456789.+-eE,"):
                 raise ValueError
