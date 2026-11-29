@@ -8,9 +8,14 @@
  * sends. Build and run: tools/libfuzzer/run.sh
  */
 #define _GNU_SOURCE 1
+#include <string.h>
 #include <sys/socket.h>
 #ifndef SO_NOSIGPIPE
 #define SO_NOSIGPIPE SO_KEEPALIVE /* shortcut: Darwin-only option; SIGPIPE is ignored below instead */
+#endif
+#if defined(__GLIBC__) && (__GLIBC__ < 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ < 36))
+/* glibc gained arc4random_buf in 2.36; the harness never depends on the bytes being random */
+static void arc4random_buf(void *p, size_t n) { memset(p, 0x5A, n); }
 #endif
 #include "../../ios/SentryBridge/BridgeIO.c"
 #include <pthread.h>
@@ -91,9 +96,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     if (mode == 0) { /* frames only, over a socket pair: no handshake, so this path runs fastest */
         int sv[2];
         if (socketpair(AF_UNIX, SOCK_STREAM, 0, sv)) abort();
+        fcntl(sv[1], F_SETFL, O_NONBLOCK); /* nobody reads yet: past the socket buffer, the rest is dropped */
         for (size_t sent = 0; sent < r.size;) {
             ssize_t n = send(sv[1], r.data + sent, r.size - sent, 0);
-            if (n <= 0) abort();
+            if (n <= 0) break;
             sent += (size_t)n;
         }
         shutdown(sv[1], SHUT_WR);

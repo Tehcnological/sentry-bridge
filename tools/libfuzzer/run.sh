@@ -1,7 +1,8 @@
 #!/bin/sh
 # libFuzzer audit of the C core, its decoders and the iOS receiver I/O, with ASan and UBSan.
 # Needs Linux (or WSL) and clang with compiler-rt. Usage: tools/libfuzzer/run.sh [seconds per target]
-# Env: OUT (default build/libfuzzer), JOBS (parallel workers per target), CLANG_FLAGS (e.g. -resource-dir).
+# Env: OUT (default build/libfuzzer), JOBS (parallel workers per target), FUZZ_CC (default clang; must be
+# clang, which has -fsanitize=fuzzer), CLANG_FLAGS (e.g. -resource-dir).
 # With JOBS > 1, libFuzzer passes paths through a shell: OUT must not contain spaces.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -9,7 +10,7 @@ root=$(cd "$here/../.." && pwd)
 out=${OUT:-$root/build/libfuzzer}
 secs=${1:-60}
 jobs=${JOBS:-1}
-cc="${CC:-clang} ${CLANG_FLAGS:-} -g -O1 -fno-omit-frame-pointer -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all"
+cc="${FUZZ_CC:-clang} ${CLANG_FLAGS:-} -g -O1 -fno-omit-frame-pointer -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all"
 mkdir -p "$out/crashes"
 cp "$here/fuzz.dict" "$out/fuzz.dict"
 $cc -I"$root/core" "$here/fuzz_feed.c" -lm -o "$out/fuzz_feed"

@@ -328,8 +328,12 @@ static int parse_args(int argc, char **argv, options *o) {
         } else if (!strcmp(a, "--ref")) {
             if (!need(i, argc, a)) return 2;
             /* range-checked: NaN or a huge value would reach float-to-integer conversions in CPR decoding */
-            if (sscanf(argv[++i], "%lf,%lf", &o->ref_lat, &o->ref_lon) != 2 || !(o->ref_lat >= -90 && o->ref_lat <= 90) ||
-                !(o->ref_lon >= -180 && o->ref_lon <= 180)) { fprintf(stderr, "bad --ref, want LAT,LON\n"); return 2; }
+            int used = -1;
+            i++;
+            if (sscanf(argv[i], "%lf,%lf%n", &o->ref_lat, &o->ref_lon, &used) != 2 || used < 0 || argv[i][used] ||
+                !(o->ref_lat >= -90 && o->ref_lat <= 90) || !(o->ref_lon >= -180 && o->ref_lon <= 180)) {
+                fprintf(stderr, "bad --ref, want LAT,LON\n"); return 2;
+            }
             o->has_ref = 1;
         } else if (!strcmp(a, "--sentry-ip")) {
             if (!need(i, argc, a)) return 2;
