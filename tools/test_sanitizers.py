@@ -3,18 +3,21 @@
     python tools/test_sanitizers.py
 
 Builds the core libraries, the bridge and sbdecode with -fsanitize=address,undefined and runs the parity,
-traffic, firmware, CLI and sbdecode tests against them. Any sanitizer report aborts, and any skip fails.
+traffic, firmware, CLI and sbdecode tests against them. Any sanitizer report, from the tests or from a
+bridge or sbdecode process they start, fails the run, and so does any skip.
 """
 
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build" / "sanitizers"
 MODULES = ["test_core_parity", "test_traffic_semantics", "test_firmware_common", "test_sbdecode", "test_cli"]
-FLAGS = "-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -g -O1"
+# UBSan stays recoverable: its fatal mode writes to stderr only, never to log_path
+FLAGS = "-fsanitize=address,undefined -fno-omit-frame-pointer -g -O1"
 
 
 def main():
@@ -26,12 +29,17 @@ def main():
     subprocess.run(["cmake", "--build", BUILD, "--parallel", "--target", "sbcore_shared", "sbcore256_shared",
                     "sentry-bridge", "sbdecode"], check=True)
     asan = subprocess.check_output(["gcc", "-print-file-name=libasan.so"], text=True).strip()
+    # Every process writes its sanitizer reports here, so one from a bridge or sbdecode subprocess fails the
+    # run even when the test only reads that process's output or it fails while shutting down
+    reports = BUILD / "reports"
+    shutil.rmtree(reports, ignore_errors=True)
+    reports.mkdir(parents=True)
     env = {"SBCORE_LIB": BUILD / "libsbcore.so", "SBCORE256_LIB": BUILD / "libsbcore256.so",
            "SENTRY_BRIDGE_BIN": BUILD / "sentry-bridge", "SBDECODE_BIN": BUILD / "sbdecode",
            # Python itself is not instrumented: it must load libasan first, and its own allocations
            # would show up as leaks at exit
-           "LD_PRELOAD": asan, "ASAN_OPTIONS": "detect_leaks=0:halt_on_error=1:abort_on_error=1",
-           "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1", "PYTHONDONTWRITEBYTECODE": "1"}
+           "LD_PRELOAD": asan, "ASAN_OPTIONS": f"detect_leaks=0:halt_on_error=1:abort_on_error=1:log_path={reports}/asan",
+           "UBSAN_OPTIONS": f"print_stacktrace=1:log_path={reports}/ubsan", "PYTHONDONTWRITEBYTECODE": "1"}
     for name, value in env.items():
         if name.endswith(("_LIB", "_BIN")) and not Path(value).is_file():
             sys.exit(f"Sanitizer build missing: {value}")
@@ -42,7 +50,12 @@ def main():
             "sys.exit(0 if r.wasSuccessful() and r.testsRun and not r.skipped else 1)")
     result = subprocess.run([sys.executable, "-c", code, *MODULES], cwd=ROOT,
                             env=dict(os.environ, **{k: str(v) for k, v in env.items()}))
-    return result.returncode
+    found = sorted(reports.iterdir())
+    for report in found:
+        print(f"--- {report.name}", report.read_text(errors="replace"), sep="\n", file=sys.stderr)
+    if found:
+        print(f"{len(found)} sanitizer report(s)", file=sys.stderr)
+    return result.returncode or (1 if found else 0)
 
 
 if __name__ == "__main__":
