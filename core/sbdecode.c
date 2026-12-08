@@ -12,24 +12,7 @@
 #define M_PI 3.14159265358979323846
 #endif
 
-typedef struct {
-    int has_spd;  double spd;   /* knots */
-    int has_trk;  double trk;   /* degrees */
-    int has_vs;   int32_t vs;   /* feet per minute */
-    int gs_type;                /* 1 = ground speed / true track, 0 = airspeed / heading */
-} sbd_velocity;
-
-typedef struct {
-    int payload_type, qualifier, fec_errors;  /* fec_errors: left 0, the caller sets it */
-    uint32_t address;
-    int has_pos;  double lat, lon;
-    int has_alt, alt_geo, has_alt2;  int32_t alt_ft, alt2_ft;
-    int nic, airground;
-    int has_gs, has_trk, has_vs, track_type;
-    double gs_kt, track_deg;  int32_t vs_fpm;
-    int has_ms, emitter, emergency, nacp, callsign_is_flight_id;
-    char callsign[9];
-} sbd_uat;
+#include "sbdecode.h"
 
 #define SBD_DEG (180.0 / M_PI)
 
@@ -79,7 +62,7 @@ static int sbd_nl(double lat)
 
 /* Mode S CRC-24 remainder (generator 0x1FFF409) over a whole 112-bit message. DF17 and DF18 carry
    plain parity in their last 24 bits, so a valid message leaves 0. */
-static uint32_t sbd_crc24(const uint8_t *msg)
+uint32_t sbd_crc24(const uint8_t *msg)
 {
     uint32_t rem = 0;
     int i, k;
@@ -158,8 +141,8 @@ static int sbd_altitude(const uint8_t *msg, int tc, int32_t *feet)
 static double sbd_yz(const uint8_t *msg) { return sbd_me(msg, 22, 38) / 131072.0; }
 static double sbd_xz(const uint8_t *msg) { return sbd_me(msg, 39, 55) / 131072.0; }
 
-static int sbd_cpr_global(const uint8_t *even, const uint8_t *odd, double t_even, double t_odd,
-                          double *lat, double *lon)
+int sbd_cpr_global(const uint8_t *even, const uint8_t *odd, double t_even, double t_odd,
+                   double *lat, double *lon)
 {
     double yz0 = sbd_yz(even), xz0 = sbd_xz(even);
     double yz1 = sbd_yz(odd), xz1 = sbd_xz(odd);
@@ -193,8 +176,8 @@ static int sbd_cpr_global(const uint8_t *even, const uint8_t *odd, double t_even
     return 1;
 }
 
-static void sbd_cpr_local(const uint8_t *msg, double span, double lat_ref, double lon_ref,
-                          double *lat, double *lon)
+void sbd_cpr_local(const uint8_t *msg, double span, double lat_ref, double lon_ref,
+                   double *lat, double *lon)
 {
     int f = sbd_cpr_odd(msg);
     double yz = sbd_yz(msg), xz = sbd_xz(msg);
@@ -374,6 +357,22 @@ static int sbd_uat_mdb(const uint8_t *mdb, size_t len, sbd_uat *r)
         if (pt == 1 || pt == 2 || pt == 5 || pt == 6)
             r->has_alt2 = sbd_uat_alt(sbd_field(mdb, 232, 243), &r->alt2_ft);
     }
+    return 1;
+}
+
+int sbd_decode_uat(const uint8_t *data, size_t len, sbd_uat *out)
+{
+    uint8_t mdb[48];
+    int nerr = 0;
+    if (len == 48 || len == 30) {
+        if (!sb_uat_correct(data, len, mdb, &nerr))
+            return 0;
+        len = len == 48 ? 34 : 18;
+        data = mdb;
+    }
+    if (!sbd_uat_mdb(data, len, out))
+        return 0;
+    out->fec_errors = nerr;
     return 1;
 }
 
