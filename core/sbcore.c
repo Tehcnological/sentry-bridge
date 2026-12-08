@@ -629,7 +629,7 @@ static void do_surface(sb_bridge *b, sb_target *t, const uint8_t *m, int tc, dou
     if (accept_pos(t, lat, lon, now, 0, 0, 0, 0) && dist_nm(rlat, rlon, lat, lon) < 40)
         set_pos(b, t, lat, lon, m, tc, now);
     sbd_surface_velocity(m, &v);
-    if (v.has_spd) { t->has_gs = 1; t->gs_kt = v.spd; t->gs_t = now; }
+    if (v.has_spd) { t->has_gs = 1; t->gs_kt = v.spd; t->spd_type = 0; t->gs_t = now; }
     if (v.has_trk) { t->has_trk = 1; t->track_deg = v.trk; t->track_type = 1; t->trk_t = now; }
     t->has_vs = 1;
     t->vs_fpm = 0;
@@ -673,7 +673,9 @@ static void raw_modes(sb_bridge *b, const uint8_t *msg, size_t len, double now) 
     } else if (tc == 19) {
         sbd_velocity v;
         sbd_airborne_velocity(m, &v);
-        if (v.has_spd) { t->has_gs = 1; t->gs_kt = v.spd; t->gs_t = now; }
+        if (v.has_spd) {
+            t->has_gs = 1; t->gs_kt = v.spd; t->spd_type = (uint8_t)(v.gs_type ? 0 : v.tas ? 2 : 1); t->gs_t = now;
+        }
         if (v.has_trk) {
             t->has_trk = 1; t->track_deg = v.trk; t->track_type = (uint8_t)(v.gs_type ? 1 : 2); t->trk_t = now;
         }
@@ -722,6 +724,7 @@ static void track_uat(sb_bridge *b, const sbd_uat *rp, double now) {
     t->airborne = (uint8_t)(r.airground != 2);
     t->has_gs = (uint8_t)r.has_gs;
     t->gs_kt = r.gs_kt;
+    t->spd_type = 0;
     if (r.has_gs) t->gs_t = now;
     if (r.has_trk) {
         t->has_trk = 1; t->track_deg = r.track_deg; t->track_type = (uint8_t)r.track_type; t->trk_t = now;
@@ -1002,7 +1005,8 @@ int sb_sbs_lines(const sb_target *t, double now, double stale_s, const char *whe
     o.p = buf; o.cap = cap; o.n = 0; o.ok = 1;
     if (!reported(t, now, stale_s)) { buf[0] = 0; return 0; }
     if (t->has_alt && now - t->alt_t <= stale_s) snprintf(alt, sizeof alt, "%ld", (long)t->alt_ft);
-    if (t->has_gs && now - t->gs_t <= stale_s) snprintf(gs, sizeof gs, "%ld", pyround(t->gs_kt));
+    /* SBS has only a ground speed field: an airspeed is not one */
+    if (t->has_gs && t->spd_type == 0 && now - t->gs_t <= stale_s) snprintf(gs, sizeof gs, "%ld", pyround(t->gs_kt));
     /* SBS has only a ground track field: a heading (track_type 2 or 3) is not one */
     if (t->has_trk && t->track_type == 1 && now - t->trk_t <= stale_s) snprintf(trk, sizeof trk, "%ld", pymod_l(pyround(t->track_deg), 360));
     if (t->has_vs && now - t->vs_t <= stale_s) snprintf(vs, sizeof vs, "%ld", (long)t->vs_fpm);
@@ -1045,7 +1049,8 @@ int sb_target_json(const sb_target *t, double now, double stale_s, char *buf, si
     if (cs[0]) put(&o, ",\"flight\":\"%s\"", cs);
     if (!t->airborne) put(&o, ",\"alt_baro\":\"ground\"");
     else if (t->has_alt && now - t->alt_t <= stale_s) put(&o, ",\"alt_baro\":%ld", (long)t->alt_ft);
-    if (t->has_gs && now - t->gs_t <= stale_s) put(&o, ",\"gs\":%.1f", t->gs_kt);
+    if (t->has_gs && now - t->gs_t <= stale_s)
+        put(&o, ",\"%s\":%.1f", t->spd_type == 1 ? "ias" : t->spd_type == 2 ? "tas" : "gs", t->gs_kt);
     if (t->has_trk && now - t->trk_t <= stale_s) /* GDL90 track type: 1 true track, 2 magnetic heading, 3 true heading */
         put(&o, ",\"%s\":%.1f", t->track_type == 2 ? "mag_heading" : t->track_type == 3 ? "true_heading" : "track",
             t->track_deg);

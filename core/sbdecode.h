@@ -26,6 +26,7 @@ typedef struct {
     int has_trk;  double trk;   /* degrees */
     int has_vs;   int32_t vs;   /* feet per minute */
     int gs_type;                /* 1 = ground speed / true track, 0 = airspeed / heading */
+    int tas;                    /* airspeed only: 1 true airspeed, 0 indicated */
 } sbd_velocity;
 
 typedef struct {

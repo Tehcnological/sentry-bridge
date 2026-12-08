@@ -276,12 +276,15 @@ class TestParity(unittest.TestCase):
             mixed.append((t, modes(surface_me(*REF, odd=sec % 2), addr=0xB00001)))
             if sec < 25:   # then silent, so the UAT targets go stale and drop out
                 mixed += [(t + 0.1, uat_frame(qualifier=q, callsign="TEST1" if q else "")) for q in (0, 1, 2)]
-        heading = []   # airspeed and magnetic heading (TC 19 subtype 3): a heading, never a ground track
+        # Airspeed and magnetic heading (TC 19 subtype 3): never a ground speed or track. C00001 sends
+        # indicated airspeed, C00002 true airspeed (ME bit 25).
+        heading = []
         for sec in range(20):
             t = 1_700_000_000.0 + sec
-            heading.append((t, modes(sim.me_airborne_position(REF[0] + 0.05, REF[1], 7000, sec % 2), addr=0xC00001)))
-            heading.append((t + 0.2, modes((19 << 51) | (3 << 48) | (1 << 42) | (round(250 / 360 * 1024) << 32)
-                                           | ((140 + 1) << 21), addr=0xC00001)))
+            for addr, tas in ((0xC00001, 0), (0xC00002, 1)):
+                heading.append((t, modes(sim.me_airborne_position(REF[0] + 0.05, REF[1], 7000, sec % 2), addr=addr)))
+                heading.append((t + 0.2, modes((19 << 51) | (3 << 48) | (1 << 42) | (round(250 / 360 * 1024) << 32)
+                                               | (tas << 31) | ((140 + 1) << 21), addr=addr)))
         seen = ""
         for name, seq, kw in (("busy", busy_traffic(), {"stale_s": 5.0}), ("uat", uat_datagrams()[0], {}),
                               ("heading", heading, {"ref": REF}),
@@ -309,8 +312,13 @@ class TestParity(unittest.TestCase):
             if line.startswith("MSG,"):
                 self.assertEqual(len(line.split(",")), 22, line)   # the BaseStation field count
         for part in ("MSG,1,", "MSG,2,", "MSG,3,", "MSG,4,", ',,,,,,-1\r\n', '"alt_baro":"ground"', '"hex":"~',
-                     '"type":"tisb_icao"', '"flight":"TEST1"', '"baro_rate":', '"mag_heading":'):
+                     '"type":"tisb_icao"', '"flight":"TEST1"', '"baro_rate":', '"mag_heading":',
+                     '"hex":"c00001","type":"adsb_icao","alt_baro":7000,"ias":140.0',
+                     '"hex":"c00002","type":"adsb_icao","alt_baro":7000,"tas":140.0'):
             self.assertIn(part, seen)
+        # Airspeed and heading only: no MSG,4, since SBS has fields for ground speed and track alone
+        msg4 = [x for x in seen.replace("}", "}\r\n").split("\r\n") if x.startswith("MSG,4,")]
+        self.assertFalse([x for x in msg4 if ",C00001," in x or ",C00002," in x])
         # Bounded: too small a buffer gives 0 and an empty string, never a cut-off line
         py, c = self.pair(ref=REF)
         c.feed(uat_frame(), SENTRY, 1.0)

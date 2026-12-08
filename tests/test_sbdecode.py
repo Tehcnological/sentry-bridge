@@ -23,7 +23,8 @@ EXE = ".exe" if sys.platform == "win32" else ""
 
 class Velocity(ctypes.Structure):
     _fields_ = [("has_spd", ctypes.c_int), ("spd", ctypes.c_double), ("has_trk", ctypes.c_int),
-                ("trk", ctypes.c_double), ("has_vs", ctypes.c_int), ("vs", ctypes.c_int32), ("gs_type", ctypes.c_int)]
+                ("trk", ctypes.c_double), ("has_vs", ctypes.c_int), ("vs", ctypes.c_int32), ("gs_type", ctypes.c_int),
+                ("tas", ctypes.c_int)]
 
 
 class Modes(ctypes.Structure):

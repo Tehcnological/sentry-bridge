@@ -128,6 +128,7 @@ class Target:
     # Geometric height is not kept: a traffic report carries pressure altitude only.
     airborne: bool = True
     gs_kt: float | None = None
+    spd_type: int = 0           # what gs_kt holds: 0 ground speed, 1 indicated airspeed, 2 true airspeed
     track_deg: float | None = None
     track_type: int = 0
     vs_fpm: int | None = None
@@ -301,7 +302,7 @@ class Bridge:
         if alt is not None:
             t.alt_ft, t.alt_t = alt, now
         t.airborne = r.airborne
-        t.gs_kt = r.gs_kt
+        t.gs_kt, t.spd_type = r.gs_kt, 0
         if r.gs_kt is not None:
             t.gs_t = now
         if r.track_deg is not None:
@@ -422,7 +423,7 @@ class Bridge:
             elif tc == 19:
                 spd, ang, vr, kind = pms.adsb.velocity(hexmsg)
                 if spd is not None:
-                    t.gs_kt, t.gs_t = spd, now
+                    t.gs_kt, t.gs_t, t.spd_type = spd, now, {"IAS": 1, "TAS": 2}.get(kind, 0)
                 if ang is not None:
                     t.track_deg, t.trk_t = ang, now
                     t.track_type = 1 if kind == "GS" else 2
@@ -532,7 +533,7 @@ class Bridge:
             self._set_pos(t, lat, lon, tc, hexmsg, now)
         spd, trk, _, _ = pms.adsb.surface_velocity(hexmsg)
         if spd is not None:
-            t.gs_kt, t.gs_t = spd, now
+            t.gs_kt, t.gs_t, t.spd_type = spd, now, 0
         if trk is not None:
             t.track_deg, t.track_type, t.trk_t = trk, 1, now
         t.vs_fpm, t.vs_t = 0, now
@@ -620,7 +621,7 @@ def sbs_lines(t: Target, now: float, stale_s: float, when: str) -> str:
         return v is not None and now - at <= stale_s
 
     alt = str(t.alt_ft) if fresh(t.alt_ft, t.alt_t) else ""
-    gs = str(round(t.gs_kt)) if fresh(t.gs_kt, t.gs_t) else ""
+    gs = str(round(t.gs_kt)) if t.spd_type == 0 and fresh(t.gs_kt, t.gs_t) else ""   # an airspeed is not one
     # SBS has only a ground track field: a heading (track_type 2 or 3) is not one
     trk = str(round(t.track_deg) % 360) if t.track_type == 1 and fresh(t.track_deg, t.trk_t) else ""
     vs = str(t.vs_fpm) if fresh(t.vs_fpm, t.vs_t) else ""
@@ -657,7 +658,7 @@ def target_json(t: Target, now: float, stale_s: float) -> str:
     elif t.alt_ft is not None and now - t.alt_t <= stale_s:
         s += f',"alt_baro":{t.alt_ft}'
     if t.gs_kt is not None and now - t.gs_t <= stale_s:
-        s += f',"gs":{t.gs_kt:.1f}'
+        s += f',"{("gs", "ias", "tas")[t.spd_type]}":{t.gs_kt:.1f}'
     if t.track_deg is not None and now - t.trk_t <= stale_s:   # GDL90 track type: 1 track, 2 mag/3 true heading
         field = {2: "mag_heading", 3: "true_heading"}.get(t.track_type, "track")
         s += f',"{field}":{t.track_deg:.1f}'

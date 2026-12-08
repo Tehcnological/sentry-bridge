@@ -72,7 +72,9 @@ aircraft the bridge is reporting, with the same `--stale` rules, and neither nee
   that falls behind is disconnected.
 - `--json FILE` rewrites FILE every interval in the shape of dump1090's `aircraft.json` (`now`,
   `messages` and an `aircraft` list with `hex`, `type`, `flight`, `alt_baro`, `gs`, `track`, `baro_rate`,
-  `lat`, `lon`, `seen_pos`, `seen`). It is written to `FILE.tmp` and renamed, so a reader never sees half a
+  `lat`, `lon`, `seen_pos`, `seen`). An aircraft that reports airspeed and heading instead of ground speed
+  and track gets `ias` or `tas` and `mag_heading` or `true_heading`; SBS lines leave those fields empty.
+  It is written to `FILE.tmp` and renamed, so a reader never sees half a
   file. Point a web map such as tar1090 at the folder that holds it.
 
 `--sbs` listens on 127.0.0.1, so only programs on the same computer can connect. The bridge usually runs on

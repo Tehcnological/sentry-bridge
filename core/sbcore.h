@@ -60,6 +60,7 @@ typedef enum { SB_MODE_UNKNOWN = 0, SB_MODE_PUBLIC = 1, SB_MODE_ENCRYPTED = 2 } 
 
 typedef struct {
     uint8_t used, addr_type, emitter, nic, nacp, emergency, track_type, uat, airborne;
+    uint8_t spd_type; /* what gs_kt holds: 0 ground speed, 1 indicated airspeed, 2 true airspeed */
     uint8_t has_pos, has_alt, has_gs, has_trk, has_vs, has_even, has_odd;
     /* has_pos/lat/lon/pos_t keep the last accepted position for plausibility checks. lost: a newer
        message was implausible, so nothing is reported until a fresh position passes those checks. */

@@ -109,7 +109,7 @@ static void print_modes(const uint8_t *m, double now) {
     if (r.has_alt) printf(",\"alt_ft\":%ld", (long)r.alt_ft);
     if (r.has_cpr) printf(",\"cpr\":\"%s\",\"surface\":%s", r.cpr_odd ? "odd" : "even", r.surface ? "true" : "false");
     if (r.has_vel) {
-        if (r.vel.has_spd) printf(",\"%s\":%.1f", r.vel.gs_type || r.surface ? "gs_kt" : "airspeed_kt", r.vel.spd);
+        if (r.vel.has_spd) printf(",\"%s\":%.1f", r.vel.gs_type || r.surface ? "gs_kt" : r.vel.tas ? "tas_kt" : "ias_kt", r.vel.spd);
         if (r.vel.has_trk) printf(",\"%s\":%.1f", r.vel.gs_type || r.surface ? "track_deg" : "heading_deg", r.vel.trk);
         if (r.vel.has_vs) printf(",\"vs_fpm\":%ld", (long)r.vel.vs);
     }
