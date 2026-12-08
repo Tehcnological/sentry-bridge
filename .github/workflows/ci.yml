@@ -113,6 +113,11 @@ jobs:
         run: |
           cmake -S . -B build/lint -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS=-Werror
           cmake --build build/lint --parallel
+      - name: C (clang static analyzer, findings as errors)
+        run: |
+          for f in core/sbcore.c cli/sbdecode.c cli/sentry_bridge.c firmware/common/fw_bridge.c; do
+            clang --analyze -std=c99 -Icore -Xclang -analyzer-werror "$f" -o /dev/null
+          done
 
   linux:
     name: Linux (Python ${{ matrix.python }})
@@ -142,6 +147,25 @@ jobs:
       - name: Report tests
         if: always() && hashFiles('dist/posix-test-report.json') != ''
         run: python tools/ci_report.py dist/posix-test-report.json
+
+  sanitizers:
+    name: Sanitizers
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - name: C core tests against an ASan and UBSan build
+        run: python tools/test_sanitizers.py
 
   windows:
     name: Windows
@@ -407,7 +431,7 @@ jobs:
   # The one required check. Skipped platforms pass here, so docs-only changes can merge.
   ci:
     name: CI
-    needs: [pick-runner, changes, lint, linux, windows, macos, android, ios, ios-ui, ios-lite]
+    needs: [pick-runner, changes, lint, linux, sanitizers, windows, macos, android, ios, ios-ui, ios-lite]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -418,4 +442,4 @@ jobs:
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           echo "$NEEDS" | jq -e '
             ([."pick-runner", .changes, .lint, .linux] | all(.result == "success"))
-            and ([.windows, .macos, .android, .ios, ."ios-ui", ."ios-lite"] | all(.result == "success" or .result == "skipped"))' > /dev/null
+            and ([.sanitizers, .windows, .macos, .android, .ios, ."ios-ui", ."ios-lite"] | all(.result == "success" or .result == "skipped"))' > /dev/null
