@@ -12,6 +12,7 @@
  *   -0B28...;rs=1;                     UAT downlink, dump978 format (corrected payload or raw FEC block)
  * Other lines (short Mode S, UAT uplinks, junk) are skipped. Positions come from the same tracker
  * the bridge uses, so a 1090ES target gets "lat"/"lon" once it has a CPR pair or, with --ref, at once.
+ * --sbs-out prints the tracked target as SBS (BaseStation) lines instead, once it has a position.
  */
 #if !defined(_WIN32)
 #define _POSIX_C_SOURCE 200112L /* clock_gettime under -std=c99 */
@@ -24,12 +25,15 @@
 #include <string.h>
 
 #ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
 #include <windows.h>
 #else
 #include <time.h>
 #endif
 
 static sb_bridge g_bridge; /* about 200 KB: not on the stack */
+static int g_sbs;           /* --sbs-out */
 
 static double mono_now(void) {
 #ifdef _WIN32
@@ -79,11 +83,41 @@ static void print_position(uint32_t icao, int addr_type, double now) {
     }
 }
 
+/* The BaseStation date and time fields, local time: "yyyy/mm/dd,HH:MM:SS.mmm" */
+static void sbs_when(char *out, size_t cap) {
+#ifdef _WIN32
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    snprintf(out, cap, "%04u/%02u/%02u,%02u:%02u:%02u.%03u", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute,
+             st.wSecond, st.wMilliseconds);
+#else
+    struct timespec ts;
+    struct tm lt;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    localtime_r(&ts.tv_sec, &lt);
+    snprintf(out, cap, "%04d/%02d/%02d,%02d:%02d:%02d.%03ld", lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday,
+             lt.tm_hour, lt.tm_min, lt.tm_sec, ts.tv_nsec / 1000000L);
+#endif
+}
+
+/* --sbs-out: the SBS lines of each tracked target with this address (one per address type) */
+static void print_sbs(uint32_t icao, double now) {
+    char when[96], out[512];
+    int i;
+    sbs_when(when, sizeof when);
+    for (i = 0; i < SB_MAX_TARGETS; i++) {
+        const sb_target *t = &g_bridge.targets[i];
+        if (t->used && t->icao == icao && sb_sbs_lines(t, now, g_bridge.cfg.stale_s, when, out, sizeof out))
+            fputs(out, stdout);
+    }
+}
+
 static void print_modes(const uint8_t *m, double now) {
     sbd_modes r;
     uint32_t placed_before = sb_get_stats(&g_bridge)->pos_decoded;
     if (!sbd_decode_modes(m, &r)) return;
     sb_feed_modes(&g_bridge, m, now);
+    if (g_sbs) { print_sbs(r.icao, now); return; }
     printf("{\"type\":\"1090es\",\"icao\":\"%06X\",\"df\":%d,\"tc\":%d,\"addr_type\":%d", r.icao, r.df, r.tc, r.addr_type);
     if (r.has_callsign) printf(",\"callsign\":\"%s\",\"emitter\":%d", r.callsign, r.emitter);
     if (r.has_alt) printf(",\"alt_ft\":%ld", (long)r.alt_ft);
@@ -107,6 +141,7 @@ static void print_uat(const uint8_t *d, size_t n, double now) {
     uint32_t placed_before = sb_get_stats(&g_bridge)->pos_decoded;
     if (!sbd_decode_uat(d, n, &r)) return;
     sb_feed_uat(&g_bridge, d, n, now);
+    if (g_sbs) { print_sbs(r.address, now); return; }
     printf("{\"type\":\"uat\",\"address\":\"%06X\",\"qualifier\":%d,\"payload_type\":%d,\"nic\":%d,\"airground\":%d",
            r.address, r.qualifier, r.payload_type, r.nic, r.airground);
     if (r.fec_errors) printf(",\"fec_errors\":%d", r.fec_errors);
@@ -138,9 +173,15 @@ int main(int argc, char **argv) {
         } else if (!strncmp(argv[i], "--ref=", 6)) {
             if (!sb_parse_ref(argv[i] + 6, &cfg.ref_lat, &cfg.ref_lon)) { fprintf(stderr, "bad --ref, want LAT,LON\n"); return 2; }
             cfg.has_ref = 1;
+        } else if (!strcmp(argv[i], "--sbs-out")) {
+            g_sbs = 1;
+#ifdef _WIN32
+            _setmode(_fileno(stdout), _O_BINARY); /* SBS lines end in CRLF already */
+#endif
         } else {
-            fprintf(stderr, "usage: sbdecode [--ref LAT,LON] < messages\n"
-                            "Decodes 1090ES (AVR or hex) and UAT (dump978) lines into JSON, one per line.\n");
+            fprintf(stderr, "usage: sbdecode [--ref LAT,LON] [--sbs-out] < messages\n"
+                            "Decodes 1090ES (AVR or hex) and UAT (dump978) lines into JSON, one per line,\n"
+                            "or with --sbs-out into SBS (BaseStation) lines for each positioned target.\n");
             return !strcmp(argv[i], "-h") || !strcmp(argv[i], "--help") ? 0 : 2;
         }
     }

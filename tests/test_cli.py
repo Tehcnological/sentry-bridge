@@ -304,9 +304,48 @@ class TestCli(unittest.TestCase):
                 self.assertEqual(p.returncode, 2, f"{name} {args}: {text}")
                 self.assertTrue("dest" in text or "unicast" in text, f"{name} {args}: {text}")
 
+    def test_sbs_and_aircraft_json_feeds(self):
+        """--sbs serves BaseStation lines on loopback by default, without --dest; --json keeps a whole
+        aircraft.json in place."""
+        import tempfile
+        import sim
+        for name, cmd in self.each():
+            port = free_udp()
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+                tcp = probe.getsockname()[1]
+            with tempfile.TemporaryDirectory() as tmp:
+                path = os.path.join(tmp, "aircraft.json")
+                run = Running(cmd, ["--listen-port", str(port), "--sentry-ip", "", "--announce-port", "0",
+                                    "--sbs", str(tcp), "--json", path])
+                try:
+                    self.assertTrue(run.wait_for(f"SBS feed on TCP 127.0.0.1:{tcp}"), run.log)
+                    client = socket.create_connection(("127.0.0.1", tcp), timeout=10)
+                    s = sim.SimSentry(gps_fix=True)
+                    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as tx:
+                        for t in range(12):
+                            for d in s.datagrams(float(t)):
+                                tx.sendto(d, ("127.0.0.1", port))
+                            time.sleep(0.25)
+                    text = b""
+                    while text.count(b"MSG,3,") < 2:
+                        text += client.recv(65536)
+                    client.close()
+                    with open(path) as f:
+                        doc = json.load(f)
+                finally:
+                    run.stop()
+            lines = text.decode().split("\r\n")
+            msg3 = [line.split(",") for line in lines if line.startswith("MSG,3,")]
+            self.assertTrue(all(len(f) == 22 for f in msg3), f"{name}: {lines}")
+            self.assertIn("A12345", [f[4] for f in msg3], name)
+            self.assertEqual(set(doc), {"now", "messages", "aircraft"}, name)
+            self.assertIn("a12345", [a["hex"] for a in doc["aircraft"]], name)
+            self.assertIn("SBS client connected", run.log)
+
     def test_rejects_invalid_timing_and_ports(self):
         for name, cmd in self.each():
-            for args in (["--interval", "0"], ["--interval", "-1"], ["--stale", "0"], ["--stats-every", "0"],
+            for args in (["--sbs", "70000"], ["--sbs-bind", "nope"], ["--interval", "0"],["--interval", "-1"], ["--stale", "0"], ["--stats-every", "0"],
                          ["--http-port", "0"], ["--announce-port", "70000"], ["--listen-port", "0"],
                          ["--ref", "91,0"], ["--ref", "0,181"], ["--ref", "nan,0"], ["--ref", "1e300,0"],
                          ["--ref", "33,-112,5"], ["--ref", "33, -112"], ["--ref", "0x21,-112"], ["--ref", ""]):

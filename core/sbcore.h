@@ -134,6 +134,18 @@ int sb_wants_enable(sb_bridge *b, double now);
 void sb_feed_modes(sb_bridge *b, const uint8_t msg[14], double now);
 void sb_feed_uat(sb_bridge *b, const uint8_t *data, size_t len, double now);
 
+/* Feeds for other traffic tools (Virtual Radar Server, tar1090), over one entry of the target table. Both
+   write nothing and return 0 unless the target is being reported, as sb_tick() decides (positioned, not lost,
+   position no older than stale_s), and include only fields no older than stale_s. Bounded: they return the
+   length written (NUL-terminated), or 0 with an empty buf when cap is too small. */
+const sb_target *sb_target_at(const sb_bridge *b, int i); /* &b->targets[i], NULL out of range */
+/* SBS-1 BaseStation lines, CRLF-terminated, as served on TCP port 30003: MSG,1 (identification) when there is
+   a callsign, MSG,3 (airborne position) or MSG,2 (surface position), and MSG,4 (airborne velocity) when a speed,
+   track or vertical rate is fresh. when: the date and time fields, "yyyy/mm/dd,HH:MM:SS.mmm" in local time. */
+int sb_sbs_lines(const sb_target *t, double now, double stale_s, const char *when, char *buf, size_t cap);
+/* One aircraft object of a dump1090-style aircraft.json: {"hex":"a1b2c3","type":"adsb_icao",...}. */
+int sb_target_json(const sb_target *t, double now, double stale_s, char *buf, size_t cap);
+
 sb_mode sb_get_mode(const sb_bridge *b);
 uint32_t sb_stream_starts(const sb_bridge *b); /* bumps on the first datagram and after each gap */
 const sb_stats *sb_get_stats(const sb_bridge *b);

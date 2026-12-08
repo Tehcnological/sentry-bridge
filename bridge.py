@@ -34,6 +34,7 @@ import http.client
 import ipaddress
 import json
 import math
+import os
 import queue
 import select
 import socket
@@ -593,6 +594,83 @@ class Bridge:
                 f"rejected={s.pos_rejected} crc_bad={s.crc_bad} parity_bad={s.modes_bad_parity} gps={'ok' if self.gps_valid else 'no'} ref={ref}")
 
 
+# ------------------------------------------------------------------ feeds for other traffic tools
+# Mirrors sb_sbs_lines and sb_target_json in core/sbcore.c; tests/test_core_parity.py compares them.
+
+_JSON_TYPE = ("adsb_icao", "adsb_other", "tisb_icao", "tisb_other")
+
+
+def _reported(t: Target, now: float, stale_s: float) -> bool:
+    return t.lat is not None and not t.lost and now - t.pos_t <= stale_s
+
+
+def _clean_callsign(cs: str) -> str:
+    """Letters and digits only, as in a Traffic Report: nothing in it needs escaping."""
+    return "".join(c for c in cs[:8] if "A" <= c <= "Z" or "0" <= c <= "9")
+
+
+def sbs_lines(t: Target, now: float, stale_s: float, when: str) -> str:
+    """SBS-1 BaseStation lines for one target, CRLF-terminated, as served on TCP port 30003: MSG,1 when there
+    is a callsign, MSG,3 (airborne) or MSG,2 (surface) position, and MSG,4 when a speed, track or vertical
+    rate is fresh. Empty unless the target is being reported. when: "yyyy/mm/dd,HH:MM:SS.mmm" (sbs_when)."""
+    if not _reported(t, now, stale_s):
+        return ""
+
+    def fresh(v, at):
+        return v is not None and now - at <= stale_s
+
+    alt = str(t.alt_ft) if fresh(t.alt_ft, t.alt_t) else ""
+    gs = str(round(t.gs_kt)) if fresh(t.gs_kt, t.gs_t) else ""
+    trk = str(round(t.track_deg) % 360) if fresh(t.track_deg, t.trk_t) else ""
+    vs = str(t.vs_fpm) if fresh(t.vs_fpm, t.vs_t) else ""
+    lat, lon = f"{t.lat:.5f}", f"{t.lon:.5f}"
+
+    def msg(kind, fields):   # fields 11-22: callsign ... IsOnGround
+        return f"MSG,{kind},1,1,{t.icao:06X},1,{when},{when}," + ",".join(fields) + "\r\n"
+
+    out = ""
+    cs = _clean_callsign(t.callsign)
+    if cs:
+        out += msg(1, [cs] + [""] * 11)
+    if t.airborne:
+        out += msg(3, ["", alt, "", "", lat, lon, "", "", "", "-1" if t.emergency else "0", "", "0"])
+        if gs or trk or vs:
+            out += msg(4, ["", "", gs, trk, "", "", vs, "", "", "", "", ""])
+    else:
+        out += msg(2, ["", alt, gs, trk, lat, lon, "", "", "", "", "", "-1"])
+    return out
+
+
+def target_json(t: Target, now: float, stale_s: float) -> str:
+    """One aircraft object of a dump1090-style aircraft.json, or "" unless the target is being reported."""
+    if not _reported(t, now, stale_s):
+        return ""
+    other = "" if t.addr_type in (0, 2) else "~"   # not an ICAO address, as dump1090 marks it
+    kind = _JSON_TYPE[t.addr_type] if 0 <= t.addr_type < 4 else "unknown"
+    s = f'{{"hex":"{other}{t.icao:06x}","type":"{kind}"'
+    cs = _clean_callsign(t.callsign)
+    if cs:
+        s += f',"flight":"{cs}"'
+    if not t.airborne:
+        s += ',"alt_baro":"ground"'
+    elif t.alt_ft is not None and now - t.alt_t <= stale_s:
+        s += f',"alt_baro":{t.alt_ft}'
+    if t.gs_kt is not None and now - t.gs_t <= stale_s:
+        s += f',"gs":{t.gs_kt:.1f}'
+    if t.track_deg is not None and now - t.trk_t <= stale_s:
+        s += f',"track":{t.track_deg:.1f}'
+    if t.vs_fpm is not None and now - t.vs_t <= stale_s:
+        s += f',"baro_rate":{t.vs_fpm}'
+    return s + (f',"lat":{t.lat:.6f},"lon":{t.lon:.6f},"seen_pos":{now - t.pos_t:.1f},"messages":{t.msgs},'
+                f'"seen":{now - t.last_seen:.1f}}}')
+
+
+def sbs_when(t: float | None = None) -> str:
+    """The BaseStation date and time fields, local time."""
+    t = time.time() if t is None else t
+    return time.strftime("%Y/%m/%d,%H:%M:%S", time.localtime(t)) + f".{int(t * 1000) % 1000:03d}"
+
+
 # ------------------------------------------------------------------ socket runner
 
 def _parse_dest(s: str) -> tuple[str, int]:
@@ -603,6 +681,7 @@ def _parse_dest(s: str) -> tuple[str, int]:
 ANNOUNCE_PORT = 63093
 ANNOUNCE_TTL_S = 30.0
 MAX_APPS = 32                  # announcements noted, not destinations
+MAX_SBS_CLIENTS = 8
 
 
 def local_route(address: str) -> str | None:
@@ -693,6 +772,36 @@ def check_power_savings(host: str, log, timeout: float = 3.0) -> bool | None:
     return on
 
 
+def write_feeds(bridge: Bridge, now: float, a, clients: list, state: dict, log):
+    """After each tick: SBS lines to every client, dropping one that cannot take them at once (slow or gone),
+    and aircraft.json rewritten through a temporary file so readers never see half of it."""
+    live = sorted(bridge.targets.values(), key=lambda t: t.slot)   # table order, as the C bridge
+    if clients:
+        when = sbs_when()
+        data = "".join(sbs_lines(t, now, bridge.stale_s, when) for t in live).encode()
+        for c in list(clients):
+            try:
+                sent = c.send(data) if data else 0
+            except OSError:
+                sent = -1
+            if sent != len(data):
+                c.close()
+                clients.remove(c)
+                log("SBS client dropped (closed, or not reading fast enough)")
+    if a.json:
+        aircraft = ",".join(j for j in (target_json(t, now, bridge.stale_s) for t in live) if j)
+        messages = bridge.stats.modes_msgs + bridge.stats.uat_msgs
+        try:
+            with open(a.json + ".tmp", "w", encoding="ascii", newline="\n") as f:
+                f.write(f'{{"now":{time.time():.1f},"messages":{messages},"aircraft":[{aircraft}]}}\n')
+            os.replace(a.json + ".tmp", a.json)
+            state["json_failed"] = False
+        except OSError as e:
+            if not state.get("json_failed"):
+                log(f"cannot write {a.json} ({e})")
+            state["json_failed"] = True
+
+
 def run(a) -> int:
     def log(msg):
         print(time.strftime("%H:%M:%S ") + msg, flush=True)
@@ -740,6 +849,25 @@ def run(a) -> int:
         return 2
     if shared:
         log(f"sharing UDP {a.listen_port} with the EFB on this device (bound to {bind_ip})")
+    sbs, clients, feed_state = None, [], {}
+    if a.sbs:
+        sbs = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            sbs.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        else:
+            sbs.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)   # restart while old ones linger
+        try:
+            sbs.bind((a.sbs_bind, a.sbs))
+            sbs.listen(4)
+        except OSError as e:
+            log(f"ERROR: cannot serve SBS on TCP {a.sbs_bind}:{a.sbs} ({e})")
+            sbs.close()
+            rx.close()
+            return 2
+        sbs.setblocking(False)
+        log(f"SBS feed on TCP {a.sbs_bind}:{a.sbs}")
+    if a.json:
+        log(f"aircraft.json: {a.json}")
     tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     rawlog = open(a.log_raw, "a", buffering=1) if a.log_raw else None
     log(f"listening :{a.listen_port} from {a.sentry_ip or 'any'}; sending to {dests}; relay={a.relay}")
@@ -801,7 +929,7 @@ def run(a) -> int:
 
     threading.Thread(target=web_worker, name="sentry-web", daemon=True).start()
     next_stat = time.monotonic() + a.stats_every
-    socks = [rx] + ([ann] if ann else [])
+    socks = [rx] + ([ann] if ann else []) + ([sbs] if sbs else [])
     next_route = time.monotonic() + 5
     try:
         while True:
@@ -827,6 +955,18 @@ def run(a) -> int:
                     if key not in dynamic:
                         log(f"app '{app}' announced at {src}:{port}; not sent (pass --dest)")
                     dynamic[key] = time.monotonic()
+            if sbs is not None and sbs in ready:
+                try:
+                    c, _ = sbs.accept()
+                except OSError:
+                    c = None
+                if c is not None and len(clients) < MAX_SBS_CLIENTS:
+                    c.setblocking(False)
+                    c.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 1 << 18)   # a whole second of a busy sky
+                    clients.append(c)
+                    log(f"SBS client connected ({len(clients)} of {MAX_SBS_CLIENTS})")
+                elif c is not None:
+                    c.close()
             if a.sentry_ip and bridge.stream_starts != checked_starts:
                 checked_starts = bridge.stream_starts
                 web.put(lambda: check_power_savings(http_host, log))
@@ -861,6 +1001,8 @@ def run(a) -> int:
                     del dynamic[d]
                     log(f"app at {d[0]}:{d[1]} stopped announcing, removed")
                 send(bridge.tick(now))
+                if sbs is not None or a.json:
+                    write_feeds(bridge, now, a, clients, feed_state, log)
                 next_tick = m + a.interval
             if m >= next_stat:
                 log(bridge.summary() + f" noted={len(dynamic)}")
@@ -903,7 +1045,7 @@ def _main(argv=None) -> int:
     ap.add_argument("--listen-port", type=int, default=4000)
     ap.add_argument("--sentry-ip", default="192.168.4.1", help="only accept data from this IP ('' = any)")
     ap.add_argument("--dest", action="append", default=None,
-                    help="unicast host:port to send GDL90 to, repeatable (required)")
+                    help="unicast host:port to send GDL90 to, repeatable (required without --sbs or --json)")
     ap.add_argument("--relay", action="store_true", help="also forward the Sentry's standard frames")
     ap.add_argument("--ownship-icao", help="this aircraft's ICAO hex, filtered from traffic")
     ap.add_argument("--ref", help="fallback reference LAT,LON when the Sentry has no GPS fix")
@@ -917,6 +1059,11 @@ def _main(argv=None) -> int:
                     help="re-enable compatibility mode when the Sentry comes up encrypted after a "
                          "stream gap (power cycle / bridge start); never after a mid-stream Disable")
     ap.add_argument("--http-port", type=int, default=80, help="Sentry web port (default 80)")
+    ap.add_argument("--sbs", type=int, default=0, metavar="PORT",
+                    help="serve traffic as SBS (BaseStation) text on this TCP port, e.g. 30003")
+    ap.add_argument("--sbs-bind", default="127.0.0.1", metavar="IP",
+                    help="address --sbs listens on (default 127.0.0.1: this computer only)")
+    ap.add_argument("--json", metavar="FILE", help="rewrite FILE as a dump1090-style aircraft.json every interval")
     a = ap.parse_args(argv)
     if not 0 < a.listen_port < 65536:
         ap.error("bad --listen-port")
@@ -924,6 +1071,14 @@ def _main(argv=None) -> int:
         ap.error("bad --http-port")
     if not 0 <= a.announce_port < 65536:
         ap.error("bad --announce-port")
+    if not 0 <= a.sbs < 65536:
+        ap.error("bad --sbs")
+    try:
+        ipaddress.IPv4Address(a.sbs_bind)
+    except ValueError:
+        ap.error("bad --sbs-bind")
+    if a.json is not None and not a.json:
+        ap.error("bad --json")
     # A zero or negative interval would resend traffic in a tight loop.
     if not (a.interval > 0 and a.stale > 0 and a.stats_every > 0):
         ap.error("--interval, --stale and --stats-every must be greater than 0")
@@ -936,8 +1091,9 @@ def _main(argv=None) -> int:
             lat = lon = float("nan")
         if not (-90 <= lat <= 90 and -180 <= lon <= 180):  # also rejects nan
             ap.error("bad --ref, want LAT,LON")
-    if not a.dest:
+    if not a.dest and not a.sbs and not a.json:
         ap.error("pass --dest HOST:PORT (unicast). Broadcast is not used.")
+    a.dest = a.dest or []
     for dest in a.dest:
         host = dest.rpartition(":")[0] or dest
         try:  # resolve once, as the C CLI does, so a placeholder or typo stops here

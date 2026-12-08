@@ -948,6 +948,109 @@ int sb_summary(const sb_bridge *b, char *buf, size_t cap) {
     return (int)pos;
 }
 
+/* ------------------------------------------------------------------ feeds for other traffic tools */
+
+const sb_target *sb_target_at(const sb_bridge *b, int i) {
+    return i >= 0 && i < SB_MAX_TARGETS ? &b->targets[i] : NULL;
+}
+
+typedef struct { char *p; size_t cap, n; int ok; } outbuf;
+
+static void put(outbuf *o, const char *fmt, ...) {
+    va_list ap;
+    int w;
+    if (!o->ok) return;
+    va_start(ap, fmt);
+    w = vsnprintf(o->p + o->n, o->cap - o->n, fmt, ap);
+    va_end(ap);
+    if (w < 0 || (size_t)w >= o->cap - o->n) o->ok = 0;
+    else o->n += (size_t)w;
+}
+
+static int done(outbuf *o) {
+    if (!o->ok) { o->p[0] = 0; return 0; }
+    return (int)o->n;
+}
+
+static int reported(const sb_target *t, double now, double stale_s) {
+    return t->used && t->has_pos && !t->lost && now - t->pos_t <= stale_s;
+}
+
+/* The callsign as letters and digits only, as in a Traffic Report: nothing in it needs escaping. */
+static void clean_callsign(const sb_target *t, char out[9]) {
+    int i, n = 0;
+    for (i = 0; i < 8 && t->callsign[i]; i++) {
+        char c = t->callsign[i];
+        if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) out[n++] = c;
+    }
+    out[n] = 0;
+}
+
+/* One BaseStation line: fields 1-10, then f[0..11] as fields 11-22 (callsign ... IsOnGround). */
+static void sbs_msg(outbuf *o, int kind, const sb_target *t, const char *when, const char *const f[12]) {
+    int i;
+    put(o, "MSG,%d,1,1,%06X,1,%s,%s", kind, (unsigned)t->icao, when, when);
+    for (i = 0; i < 12; i++) put(o, ",%s", f[i]);
+    put(o, "\r\n");
+}
+
+int sb_sbs_lines(const sb_target *t, double now, double stale_s, const char *when, char *buf, size_t cap) {
+    outbuf o;
+    char cs[9], alt[16] = "", gs[16] = "", trk[16] = "", vs[16] = "", lat[16], lon[16];
+    const char *f[12] = {"", "", "", "", "", "", "", "", "", "", "", ""};
+    if (!cap) return 0;
+    o.p = buf; o.cap = cap; o.n = 0; o.ok = 1;
+    if (!reported(t, now, stale_s)) { buf[0] = 0; return 0; }
+    if (t->has_alt && now - t->alt_t <= stale_s) snprintf(alt, sizeof alt, "%ld", (long)t->alt_ft);
+    if (t->has_gs && now - t->gs_t <= stale_s) snprintf(gs, sizeof gs, "%ld", pyround(t->gs_kt));
+    if (t->has_trk && now - t->trk_t <= stale_s) snprintf(trk, sizeof trk, "%ld", pymod_l(pyround(t->track_deg), 360));
+    if (t->has_vs && now - t->vs_t <= stale_s) snprintf(vs, sizeof vs, "%ld", (long)t->vs_fpm);
+    snprintf(lat, sizeof lat, "%.5f", t->lat);
+    snprintf(lon, sizeof lon, "%.5f", t->lon);
+    clean_callsign(t, cs);
+    if (cs[0]) {
+        f[0] = cs;
+        sbs_msg(&o, 1, t, when, f);
+        f[0] = "";
+    }
+    f[1] = alt; f[4] = lat; f[5] = lon;
+    if (t->airborne) {
+        f[9] = t->emergency ? "-1" : "0"; /* Emergency */
+        f[11] = "0";                      /* IsOnGround */
+        sbs_msg(&o, 3, t, when, f);
+        if (gs[0] || trk[0] || vs[0]) {
+            const char *v[12] = {"", "", gs, trk, "", "", vs, "", "", "", "", ""};
+            sbs_msg(&o, 4, t, when, v);
+        }
+    } else {
+        f[2] = gs; f[3] = trk; f[11] = "-1";
+        sbs_msg(&o, 2, t, when, f);
+    }
+    return done(&o);
+}
+
+int sb_target_json(const sb_target *t, double now, double stale_s, char *buf, size_t cap) {
+    static const char *const types[] = {"adsb_icao", "adsb_other", "tisb_icao", "tisb_other"};
+    outbuf o;
+    char cs[9];
+    if (!cap) return 0;
+    o.p = buf; o.cap = cap; o.n = 0; o.ok = 1;
+    if (!reported(t, now, stale_s)) { buf[0] = 0; return 0; }
+    /* "~" marks an address that is not an ICAO one, as dump1090 does */
+    put(&o, "{\"hex\":\"%s%06x\",\"type\":\"%s\"", t->addr_type == 0 || t->addr_type == 2 ? "" : "~",
+        (unsigned)t->icao, t->addr_type < 4 ? types[t->addr_type] : "unknown");
+    clean_callsign(t, cs);
+    if (cs[0]) put(&o, ",\"flight\":\"%s\"", cs);
+    if (!t->airborne) put(&o, ",\"alt_baro\":\"ground\"");
+    else if (t->has_alt && now - t->alt_t <= stale_s) put(&o, ",\"alt_baro\":%ld", (long)t->alt_ft);
+    if (t->has_gs && now - t->gs_t <= stale_s) put(&o, ",\"gs\":%.1f", t->gs_kt);
+    if (t->has_trk && now - t->trk_t <= stale_s) put(&o, ",\"track\":%.1f", t->track_deg);
+    if (t->has_vs && now - t->vs_t <= stale_s) put(&o, ",\"baro_rate\":%ld", (long)t->vs_fpm);
+    put(&o, ",\"lat\":%.6f,\"lon\":%.6f,\"seen_pos\":%.1f,\"messages\":%lu,\"seen\":%.1f}", t->lat, t->lon,
+        now - t->pos_t, (unsigned long)t->msgs, now - t->last_seen);
+    return done(&o);
+}
+
 /* ------------------------------------------------------------------ tiny JSON helpers */
 
 static const char *skip_ws(const char *p, const char *e) {

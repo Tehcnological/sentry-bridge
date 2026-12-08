@@ -113,6 +113,13 @@ def load(max_targets: int | None = None):
     lib.sb_parse_ipv4.restype = ctypes.c_int
     lib.sb_uat_correct.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.POINTER(ctypes.c_int)]
     lib.sb_uat_correct.restype = ctypes.c_int
+    lib.sb_target_at.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    lib.sb_target_at.restype = ctypes.c_void_p
+    lib.sb_sbs_lines.argtypes = [ctypes.c_void_p, ctypes.c_double, ctypes.c_double, ctypes.c_char_p,
+                                 ctypes.c_char_p, ctypes.c_size_t]
+    lib.sb_sbs_lines.restype = ctypes.c_int
+    lib.sb_target_json.argtypes = [ctypes.c_void_p, ctypes.c_double, ctypes.c_double, ctypes.c_char_p, ctypes.c_size_t]
+    lib.sb_target_json.restype = ctypes.c_int
     return lib
 
 
@@ -174,3 +181,12 @@ class CBridge:
         out = ctypes.create_string_buffer(1024)
         self.lib.sb_summary(self.buf, out, len(out))
         return out.value.decode()
+
+    def feeds(self, slot: int, now: float, when: str, cap: int = 512) -> tuple[str, str]:
+        """sb_sbs_lines and sb_target_json for one table slot, as (sbs, json)."""
+        t = self.lib.sb_target_at(self.buf, slot)
+        sbs, js = ctypes.create_string_buffer(cap), ctypes.create_string_buffer(cap)
+        n = self.lib.sb_sbs_lines(t, now, self._cfg.stale_s, when.encode(), sbs, cap)
+        m = self.lib.sb_target_json(t, now, self._cfg.stale_s, js, cap)
+        assert n == len(sbs.value) and m == len(js.value)
+        return sbs.value.decode(), js.value.decode()

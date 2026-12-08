@@ -51,7 +51,7 @@ class TestClockCorrections(unittest.TestCase):
                                        stale=15, relay=False, listen_port=4000,
                                        dest=["127.0.0.1:4001"], log_raw="capture.jsonl",
                                        announce_port=0, interval=1, http_port=80,
-                                       stats_every=60, auto_enable=True)
+                                       stats_every=60, auto_enable=True, sbs=0, sbs_bind="127.0.0.1", json=None)
                 with patch.object(bridge, "time", clocks), \
                      patch.object(bridge, "Bridge", return_value=b), \
                      patch.object(bridge.socket, "socket", side_effect=[rx, tx]), \
