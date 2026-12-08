@@ -214,8 +214,12 @@ class TestSbdecodeCli(unittest.TestCase):
             pos = sim.df17(0x4840D6, sim.me_airborne_position(33.4 + i * 0.0003, -112.1, 5000, i % 2))
             vel = sim.df17(0x4840D6, sim.me_velocity(120, 0, 0))
             lines += [f"@{ts:012X}{pos.hex()};", f"@{ts + 1:012X}{vel.hex()};"]
+        # a plain line first (arrival time, usually far past the 12 MHz clock) and an over-long junk line
+        # ending in a valid message must not freeze the clock or be decoded
+        lines = [f"*{IDENT.hex()};", "x" * 600 + f"*{VELOCITY.hex()};"] + lines
         code, out, _ = self.run_cli("\n".join(lines) + "\n")
         self.assertEqual(code, 0)
+        self.assertNotIn("485020", [o["icao"] for o in out])
         positions = [o for o in out if "cpr" in o]
         self.assertTrue(all("lat" in o for o in positions[1:]), "every position after the first pair is placed")
         self.assertAlmostEqual(positions[-1]["lat"], 33.4 + 59 * 0.0003, places=3)

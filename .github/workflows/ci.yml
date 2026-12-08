@@ -149,7 +149,7 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ${{ fromJSON(needs.pick-runner.outputs.windows) }}
     timeout-minutes: 45
-    # Not bash: on CMD1 the runner's PATH finds System32\bash.exe (WSL, with no distribution) before Git Bash.
+    # Not bash: on a self-hosted Windows runner, PATH can find System32\bash.exe (the WSL launcher) before Git Bash.
     defaults:
       run:
         shell: pwsh

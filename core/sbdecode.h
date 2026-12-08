@@ -56,7 +56,8 @@ typedef struct {
 int sbd_decode_modes(const uint8_t msg[14], sbd_modes *out);
 
 /* One UAT ADS-B message: a raw FEC block (48 bytes long, 30 bytes basic), which is Reed-Solomon
-   corrected first, or an already corrected payload (34 or 18 bytes, as dump978 prints). 1 ok, 0 not. */
+   corrected first, or an already corrected payload (34 or 18 bytes, as dump978 prints). 1 ok, 0 not.
+   The first call builds the shared Reed-Solomon tables: make one call before decoding on several threads. */
 int sbd_decode_uat(const uint8_t *data, size_t len, sbd_uat *out);
 
 /* CRC-24 remainder of a 14-byte message; 0 for a DF17/18 message with valid parity. */

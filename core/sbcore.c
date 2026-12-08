@@ -300,7 +300,7 @@ int sbd_decode_modes(const uint8_t m[14], sbd_modes *r) {
         r->has_alt = sbd_altitude(m, tc, &r->alt_ft);
         if (r->surface) sbd_surface_velocity(m, &r->vel);
         r->has_vel = r->surface && (r->vel.has_spd || r->vel.has_trk);
-    } else if (tc == 19) {
+    } else if (tc == 19 && ME(m, 5, 3) >= 1 && ME(m, 5, 3) <= 4) { /* subtypes 0 and 5-7 are reserved */
         sbd_airborne_velocity(m, &r->vel);
         r->has_vel = 1;
     } else if (tc == 31 && ME(m, 5, 3) <= 1) {

@@ -104,12 +104,14 @@ static void print_modes(const uint8_t *m, double now) {
 
 static void print_uat(const uint8_t *d, size_t n, double now) {
     sbd_uat r;
+    uint32_t placed_before = sb_get_stats(&g_bridge)->pos_decoded;
     if (!sbd_decode_uat(d, n, &r)) return;
     sb_feed_uat(&g_bridge, d, n, now);
     printf("{\"type\":\"uat\",\"address\":\"%06X\",\"qualifier\":%d,\"payload_type\":%d,\"nic\":%d,\"airground\":%d",
            r.address, r.qualifier, r.payload_type, r.nic, r.airground);
     if (r.fec_errors) printf(",\"fec_errors\":%d", r.fec_errors);
-    if (r.has_pos) printf(",\"lat\":%.6f,\"lon\":%.6f", r.lat, r.lon);
+    /* as for 1090ES: only a position the tracker accepted (in range, plausible speed) */
+    if (r.has_pos && sb_get_stats(&g_bridge)->pos_decoded != placed_before) printf(",\"lat\":%.6f,\"lon\":%.6f", r.lat, r.lon);
     if (r.has_alt) printf(",\"%s\":%ld", r.alt_geo ? "geo_alt_ft" : "alt_ft", (long)r.alt_ft);
     if (r.has_alt2) printf(",\"%s\":%ld", r.alt_geo ? "alt_ft" : "geo_alt_ft", (long)r.alt2_ft);
     if (r.has_gs) printf(",\"gs_kt\":%.1f", r.gs_kt);
@@ -126,7 +128,7 @@ static void print_uat(const uint8_t *d, size_t n, double now) {
 int main(int argc, char **argv) {
     sb_config cfg;
     char line[512];
-    double last_tick = 0, last_now = -1;
+    double last_tick = 0, last_now = -1, offset = 0;
     int i;
     sb_config_defaults(&cfg);
     for (i = 1; i < argc; i++) {
@@ -149,11 +151,20 @@ int main(int argc, char **argv) {
         double now = mono_now();
         size_t n;
         uint8_t ts[6];
+        if (!strchr(line, '\n') && !feof(stdin)) { /* longer than any message: skip all of it */
+            int c;
+            while ((c = getchar()) != EOF && c != '\n') {}
+            continue;
+        }
         /* AVR-MLAT "@" lines carry dump1090's 12 MHz receive clock: use it, so a saved capture replays with
            its real timing. Other lines are timed on arrival, which suits live streams only. */
         if (*p == '@' && parse_hex_n(p + 1, ts, 6))
             now = (double)(((uint64_t)ts[0] << 40) | ((uint64_t)ts[1] << 32) | ((uint64_t)ts[2] << 24) |
                            ((uint64_t)ts[3] << 16) | ((uint64_t)ts[4] << 8) | ts[5]) / 12e6;
+        now += offset;
+        /* A big step back (receiver restart, a switch between timestamped and plain lines): carry on from
+           the last time rather than freezing the tracker's clock. */
+        if (now < last_now - 5.0) { offset += last_now - now; now = last_now; }
         /* strictly increasing: CPR pairs are ordered by time, and print_position finds a message by it */
         if (now <= last_now) now = last_now + 1e-6;
         last_now = now;
