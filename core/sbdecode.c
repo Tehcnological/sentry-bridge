@@ -226,6 +226,7 @@ static void sbd_airborne_velocity(const uint8_t *msg, sbd_velocity *v)
             if (sub == 4) s *= 4;
             v->spd = (double)s;
             v->has_spd = 1;
+            v->tas = (int)sbd_me(msg, 24, 24);
         }
     }
     vr = sbd_me(msg, 37, 45);
