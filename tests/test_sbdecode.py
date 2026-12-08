@@ -230,6 +230,18 @@ class TestSbdecodeCli(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertAlmostEqual(out[0]["lat"], 52.2572, places=3)
 
+    def test_sbs_out(self):
+        payload = sim.uat_payload(0xA1B2C3, 33.4, -112.1, 4500, 120, 270, -500, callsign="N12345")
+        text = "\n".join((IDENT.hex(), EVEN.hex(), ODD.hex(), f"-{payload.hex()};")) + "\n"
+        p = subprocess.run([SBDECODE, "--sbs-out"], input=text, capture_output=True, text=True, timeout=30)
+        self.assertEqual(p.returncode, 0)
+        lines = [line.split(",") for line in p.stdout.splitlines()]   # nothing until a target is positioned
+        self.assertEqual([(f[1], f[4]) for f in lines], [("3", "40621D"), ("1", "A1B2C3"), ("3", "A1B2C3"), ("4", "A1B2C3")])
+        self.assertTrue(all(len(f) == 22 for f in lines))
+        self.assertEqual((lines[0][11], lines[0][14], lines[0][15]), ("38000", "52.26578", "3.93891"))
+        self.assertEqual((lines[1][10], lines[2][11], lines[3][12], lines[3][13], lines[3][16]),
+                         ("N12345", "4500", "120", "270", "-512"))   # UAT rates come in 64 fpm steps
+
     def test_bad_arguments(self):
         self.assertEqual(self.run_cli("", "--ref", "91,0")[0], 2)
         self.assertEqual(self.run_cli("", "--bogus")[0], 2)

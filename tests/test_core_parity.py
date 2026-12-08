@@ -262,6 +262,61 @@ class TestParity(unittest.TestCase):
                 self.assertEqual(len(py.targets), 20)
                 self.assertGreater(reports, bridge.MAX_TARGETS)
 
+    def test_feeds(self):
+        """sb_sbs_lines and sb_target_json give bridge.sbs_lines and bridge.target_json byte for byte, for
+        every table slot, sampled between ticks while stale fields are still set: 1090 and UAT, surface,
+        TIS-B and anonymous addresses, a short stale time, and the real recording."""
+        from test_traffic_semantics import modes, recording, surface_me, uat_frame
+        when = "2026/12/08,14:03:22.120"
+        s = sim.SimSentry(gps_fix=True, opstatus=True)
+        fix = [(1_700_000_000.0 + t, d) for t in range(60) for d in s.datagrams(t)]
+        mixed = []
+        for sec in range(40):
+            t = 1_700_000_000.0 + sec * 1.3
+            mixed.append((t, modes(surface_me(*REF, odd=sec % 2), addr=0xB00001)))
+            if sec < 25:   # then silent, so the UAT targets go stale and drop out
+                mixed += [(t + 0.1, uat_frame(qualifier=q, callsign="TEST1" if q else "")) for q in (0, 1, 2)]
+        heading = []   # airspeed and magnetic heading (TC 19 subtype 3): a heading, never a ground track
+        for sec in range(20):
+            t = 1_700_000_000.0 + sec
+            heading.append((t, modes(sim.me_airborne_position(REF[0] + 0.05, REF[1], 7000, sec % 2), addr=0xC00001)))
+            heading.append((t + 0.2, modes((19 << 51) | (3 << 48) | (1 << 42) | (round(250 / 360 * 1024) << 32)
+                                           | ((140 + 1) << 21), addr=0xC00001)))
+        seen = ""
+        for name, seq, kw in (("busy", busy_traffic(), {"stale_s": 5.0}), ("uat", uat_datagrams()[0], {}),
+                              ("heading", heading, {"ref": REF}),
+                              ("fix", fix, {}), ("mixed", mixed, {"ref": REF}),
+                              ("recording", recording(), {"ref": REF})):
+            py, c = self.pair(**kw)
+            next_tick, n = seq[0][0] + 1.0, 0
+            for t, d in seq:
+                while t >= next_tick:
+                    n += 1
+                    if n % 3 == 0 or name == "mixed":
+                        now = next_tick - 0.5
+                        want = {o.slot: (bridge.sbs_lines(o, now, py.stale_s, when), bridge.target_json(o, now, py.stale_s))
+                                for o in py.targets.values()}
+                        for i in range(bridge.MAX_TARGETS):
+                            got = c.feeds(i, now, when)
+                            self.assertEqual(got, want.get(i, ("", "")), f"{name}: slot {i} at +{now - seq[0][0]:.1f} s")
+                            seen += got[0] + got[1]
+                    py.tick(next_tick)
+                    c.tick(next_tick)
+                    next_tick += 1.0
+                py.feed(d, SENTRY, t)
+                c.feed(d, SENTRY, t)
+        for line in seen.replace("}", "}\r\n").split("\r\n"):
+            if line.startswith("MSG,"):
+                self.assertEqual(len(line.split(",")), 22, line)   # the BaseStation field count
+        for part in ("MSG,1,", "MSG,2,", "MSG,3,", "MSG,4,", ',,,,,,-1\r\n', '"alt_baro":"ground"', '"hex":"~',
+                     '"type":"tisb_icao"', '"flight":"TEST1"', '"baro_rate":', '"mag_heading":'):
+            self.assertIn(part, seen)
+        # Bounded: too small a buffer gives 0 and an empty string, never a cut-off line
+        py, c = self.pair(ref=REF)
+        c.feed(uat_frame(), SENTRY, 1.0)
+        self.assertEqual(c.feeds(0, 1.0, when, cap=40), ("", ""))
+        self.assertTrue(all(c.feeds(0, 1.0, when)))
+
     def test_helpers(self):
         for data in (b'{"App":"ForeFlight","GDL90":{"port":4000}}', b"i-want-to-play-ffm-udp",
                      b'{"GDL90":{"port":"x"}}', b'{"GDL90":{"port":4001}}', b'{"App":"X","GDL90":{"port":0}}',

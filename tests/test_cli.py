@@ -304,9 +304,74 @@ class TestCli(unittest.TestCase):
                 self.assertEqual(p.returncode, 2, f"{name} {args}: {text}")
                 self.assertTrue("dest" in text or "unicast" in text, f"{name} {args}: {text}")
 
+    def test_sbs_clients_that_close_free_their_slot_without_traffic(self):
+        for name, cmd in self.each():
+            port = free_udp()
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+                tcp = probe.getsockname()[1]
+            run = Running(cmd, ["--listen-port", str(port), "--sentry-ip", "", "--announce-port", "0", "--sbs", str(tcp)])
+            try:
+                self.assertTrue(run.wait_for(f"SBS feed on TCP 127.0.0.1:{tcp}"), run.log)
+                for i in range(10):   # more than the 8 slots, one at a time, with no traffic at all
+                    socket.create_connection(("127.0.0.1", tcp), timeout=5).close()
+                    self.assertTrue(run.wait_for("SBS client disconnected", timeout=5), f"{name}: {run.log}")
+                last = socket.create_connection(("127.0.0.1", tcp), timeout=2)
+                self.assertTrue(run.wait_for("SBS client connected", timeout=5), run.log)
+                last.settimeout(1.5)
+                with self.assertRaises(socket.timeout, msg=f"{name}: a free slot keeps the connection open"):
+                    last.recv(1)
+                last.close()
+                self.assertNotIn("refused", run.log, name)
+            finally:
+                run.stop()
+
+    def test_sbs_and_aircraft_json_feeds(self):
+        """--sbs serves BaseStation lines on loopback by default, without --dest; --json keeps a whole
+        aircraft.json in place."""
+        import tempfile
+        import sim
+        for name, cmd in self.each():
+            port = free_udp()
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+                tcp = probe.getsockname()[1]
+            with tempfile.TemporaryDirectory() as tmp:
+                path = os.path.join(tmp, "aircraft.json")
+                run = Running(cmd, ["--listen-port", str(port), "--sentry-ip", "", "--announce-port", "0",
+                                    "--sbs", str(tcp), "--json", path])
+                try:
+                    self.assertTrue(run.wait_for(f"SBS feed on TCP 127.0.0.1:{tcp}"), run.log)
+                    client = socket.create_connection(("127.0.0.1", tcp), timeout=10)
+                    s = sim.SimSentry(gps_fix=True)
+                    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as tx:
+                        for t in range(12):
+                            for d in s.datagrams(float(t)):
+                                tx.sendto(d, ("127.0.0.1", port))
+                            time.sleep(0.25)
+                    text = b""
+                    deadline = time.monotonic() + 20
+                    while text.count(b"MSG,3,") < 2:
+                        chunk = client.recv(65536)
+                        self.assertTrue(chunk, "the bridge closed the SBS connection")
+                        self.assertLess(time.monotonic(), deadline, "no SBS traffic")
+                        text += chunk
+                    client.close()
+                    with open(path) as f:
+                        doc = json.load(f)
+                finally:
+                    run.stop()
+            lines = text.decode().split("\r\n")
+            msg3 = [line.split(",") for line in lines if line.startswith("MSG,3,")]
+            self.assertTrue(all(len(f) == 22 for f in msg3), f"{name}: {lines}")
+            self.assertIn("A12345", [f[4] for f in msg3], name)
+            self.assertEqual(set(doc), {"now", "messages", "aircraft"}, name)
+            self.assertIn("a12345", [a["hex"] for a in doc["aircraft"]], name)
+            self.assertIn("SBS client connected", run.log)
+
     def test_rejects_invalid_timing_and_ports(self):
         for name, cmd in self.each():
-            for args in (["--interval", "0"], ["--interval", "-1"], ["--stale", "0"], ["--stats-every", "0"],
+            for args in (["--sbs", "70000"], ["--sbs-bind", "nope"], ["--interval", "0"],["--interval", "-1"], ["--stale", "0"], ["--stats-every", "0"],
                          ["--http-port", "0"], ["--announce-port", "70000"], ["--listen-port", "0"],
                          ["--ref", "91,0"], ["--ref", "0,181"], ["--ref", "nan,0"], ["--ref", "1e300,0"],
                          ["--ref", "33,-112,5"], ["--ref", "33, -112"], ["--ref", "0x21,-112"], ["--ref", ""]):

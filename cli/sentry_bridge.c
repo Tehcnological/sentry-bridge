@@ -66,6 +66,7 @@ static void sleep_ms(int ms) {
 #define ANNOUNCE_TTL_S 30.0
 #define MAX_DESTS 16
 #define MAX_APPS 32 /* announcements noted, not destinations */
+#define MAX_SBS_CLIENTS 8
 
 static volatile sig_atomic_t g_stop = 0;
 static void on_signal(int sig) { (void)sig; g_stop = 1; }
@@ -225,6 +226,9 @@ typedef struct {
     double ref_lat, ref_lon, stale, interval, stats_every;
     dest dests[MAX_DESTS];
     int ndest;
+    int sbs_port;          /* 0 = off */
+    uint32_t sbs_bind;
+    const char *json_path; /* NULL = off */
 } options;
 
 static const char *USAGE =
@@ -232,12 +236,13 @@ static const char *USAGE =
     "usage: sentry-bridge [--listen-port N] [--sentry-ip IP] [--dest HOST:PORT ...] [--relay]\n"
     "                     [--ownship-icao HEX] [--ref LAT,LON] [--stale S] [--interval S]\n"
     "                     [--stats-every S] [--announce-port N] [--auto-enable] [--http-port N]\n"
+    "                     [--sbs PORT] [--sbs-bind IP] [--json FILE]\n"
     "\n"
     "Turns a Sentry in Compatibility Mode into a standard GDL90 traffic source.\n"
     "\n"
     "  --listen-port N     UDP port the Sentry sends to (default 4000)\n"
     "  --sentry-ip IP      only accept data from this IP, '' = any (default 192.168.4.1)\n"
-    "  --dest HOST:PORT    where to send GDL90, repeatable unicast (required; no broadcast)\n"
+    "  --dest HOST:PORT    where to send GDL90, repeatable unicast (required without --sbs or --json)\n"
     "  --relay             also forward the Sentry's standard frames (for an EFB on another port)\n"
     "  --ownship-icao HEX  this aircraft's ICAO address, filtered from traffic\n"
     "  --ref LAT,LON       fallback position reference when the Sentry has no GPS fix\n"
@@ -247,6 +252,9 @@ static const char *USAGE =
     "  --announce-port N   note EFB announcements, do not send to them, 0 = off (default 63093)\n"
     "  --auto-enable       re-enable Compatibility Mode when the Sentry powers up encrypted\n"
     "  --http-port N       Sentry web port (default 80)\n"
+    "  --sbs PORT          serve traffic as SBS (BaseStation) text on this TCP port, e.g. 30003\n"
+    "  --sbs-bind IP       address --sbs listens on (default 127.0.0.1: this computer only)\n"
+    "  --json FILE         rewrite FILE as a dump1090-style aircraft.json every interval\n"
     "  --version\n"
     "\n"
     "Garmin Pilot (two devices): --dest <tablet-ipv4>:4000 --auto-enable. There is no broadcast default.\n"
@@ -308,6 +316,7 @@ static int parse_args(int argc, char **argv, options *o) {
     o->stale = 15.0;
     o->interval = 1.0;
     o->stats_every = 10.0;
+    o->sbs_bind = 0x7F000001u;
     for (i = 1; i < argc; i++) {
         const char *a = argv[i];
         if (!strcmp(a, "-h") || !strcmp(a, "--help")) { printf("%s", USAGE); return 1; }
@@ -317,7 +326,13 @@ static int parse_args(int argc, char **argv, options *o) {
         else if (!strcmp(a, "--listen-port")) { if (!need(i, argc, a)) return 2; o->listen_port = atoi(argv[++i]); }
         else if (!strcmp(a, "--announce-port")) { if (!need(i, argc, a)) return 2; o->announce_port = atoi(argv[++i]); }
         else if (!strcmp(a, "--http-port")) { if (!need(i, argc, a)) return 2; o->http_port = atoi(argv[++i]); }
-        else if (!strcmp(a, "--stale")) { if (!need(i, argc, a)) return 2; o->stale = atof(argv[++i]); }
+        else if (!strcmp(a, "--sbs")) { if (!need(i, argc, a)) return 2; o->sbs_port = atoi(argv[++i]); } /* 0 = off */
+        else if (!strcmp(a, "--sbs-bind")) { if (!need(i, argc, a)) return 2; if (!sb_parse_ipv4(argv[++i], &o->sbs_bind)) { fprintf(stderr, "bad --sbs-bind\n"); return 2; } }
+        else if (!strcmp(a, "--json")) {
+            if (!need(i, argc, a)) return 2;
+            o->json_path = argv[++i];
+            if (!*o->json_path || strlen(o->json_path) > 1000) { fprintf(stderr, "bad --json\n"); return 2; }
+        } else if (!strcmp(a, "--stale")) { if (!need(i, argc, a)) return 2; o->stale = atof(argv[++i]); }
         else if (!strcmp(a, "--interval")) { if (!need(i, argc, a)) return 2; o->interval = atof(argv[++i]); }
         else if (!strcmp(a, "--stats-every")) { if (!need(i, argc, a)) return 2; o->stats_every = atof(argv[++i]); }
         else if (!strcmp(a, "--ownship-icao")) {
@@ -347,12 +362,13 @@ static int parse_args(int argc, char **argv, options *o) {
     if (o->listen_port <= 0 || o->listen_port > 65535) { fprintf(stderr, "bad --listen-port\n"); return 2; }
     if (o->http_port <= 0 || o->http_port > 65535) { fprintf(stderr, "bad --http-port\n"); return 2; }
     if (o->announce_port < 0 || o->announce_port > 65535) { fprintf(stderr, "bad --announce-port\n"); return 2; }
+    if (o->sbs_port < 0 || o->sbs_port > 65535) { fprintf(stderr, "bad --sbs\n"); return 2; }
     /* A zero or negative interval would resend traffic in a tight loop */
     if (!(o->interval > 0) || !(o->stale > 0) || !(o->stats_every > 0)) {
         fprintf(stderr, "--interval, --stale and --stats-every must be greater than 0\n");
         return 2;
     }
-    if (o->ndest == 0) {
+    if (o->ndest == 0 && !o->sbs_port && !o->json_path) {
         fprintf(stderr, "pass --dest HOST:PORT (unicast). Broadcast is not used.\n%s", USAGE);
         return 2;
     }
@@ -559,13 +575,99 @@ static int web_start(const options *o) {
     return start_thread(web_worker);
 }
 
+/* ------------------------------------------------------------------ SBS and aircraft.json feeds */
+
+#include "cli_time.h"
+
+static void set_nonblock(sock_t s) {
+#ifdef _WIN32
+    u_long nb = 1;
+    ioctlsocket(s, FIONBIO, &nb);
+#else
+    fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK);
+#endif
+}
+
+static sock_t tcp_listen(uint32_t ip, int port, char *err, size_t cap) {
+    struct sockaddr_in sa;
+    int one = 1;
+    sock_t s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (s == SOCK_BAD) { snprintf(err, cap, "socket error %d", sock_err()); return SOCK_BAD; }
+#ifdef _WIN32
+    setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char *)&one, sizeof one);
+#else
+    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, (const char *)&one, sizeof one); /* restart while old ones linger */
+#endif
+    memset(&sa, 0, sizeof sa);
+    sa.sin_family = AF_INET;
+    sa.sin_port = htons((unsigned short)port);
+    sa.sin_addr.s_addr = htonl(ip);
+    if (bind(s, (struct sockaddr *)&sa, sizeof sa) != 0 || listen(s, 4) != 0) {
+        snprintf(err, cap, "error %d", sock_err());
+        closesock(s);
+        return SOCK_BAD;
+    }
+    set_nonblock(s);
+    return s;
+}
+
+/* After each tick: SBS lines to every client, dropping one that cannot take them at once (slow or gone),
+   and aircraft.json rewritten through a temporary file so readers never see half of it. */
+static void write_feeds(const sb_bridge *b, double now, const options *o, sock_t *clients, int *nclients) {
+    static int json_failed = 0;
+    char when[96], line[512], tmp[1024];
+    FILE *f = NULL;
+    int i, k, first = 1;
+    sbs_when(when, sizeof when);
+    if (o->json_path) {
+        snprintf(tmp, sizeof tmp, "%s.tmp", o->json_path);
+        f = fopen(tmp, "wb");
+        if (f) fprintf(f, "{\"now\":%.1f,\"messages\":%lu,\"aircraft\":[", wall_now(),
+                       (unsigned long)sb_get_stats(b)->modes_msgs + sb_get_stats(b)->uat_msgs);
+    }
+    for (i = 0; i < SB_MAX_TARGETS; i++) {
+        const sb_target *t = sb_target_at(b, i);
+        int n;
+        if (!t->used) continue;
+        if (*nclients && (n = sb_sbs_lines(t, now, o->stale, when, line, sizeof line)) > 0) {
+            for (k = 0; k < *nclients;) {
+                if ((int)send(clients[k], line, n, 0) == n) { k++; continue; }
+                closesock(clients[k]);
+                clients[k] = clients[--*nclients];
+                logm("SBS client dropped (closed, or not reading fast enough)");
+            }
+        }
+        if (f && sb_target_json(t, now, o->stale, line, sizeof line) > 0) {
+            fprintf(f, "%s%s", first ? "" : ",", line);
+            first = 0;
+        }
+    }
+    if (o->json_path) {
+        int ok = f != NULL, err = f ? 0 : errno;
+        if (f) {
+            fputs("]}\n", f);
+            ok = !ferror(f);
+            ok = fclose(f) == 0 && ok;
+            if (!ok) err = errno;
+        }
+#ifdef _WIN32
+        if (ok && !MoveFileExA(tmp, o->json_path, MOVEFILE_REPLACE_EXISTING)) { ok = 0; err = (int)GetLastError(); }
+#else
+        if (ok && rename(tmp, o->json_path) != 0) { ok = 0; err = errno; }
+#endif
+        if (!ok) remove(tmp);
+        if (!ok && !json_failed) logm("cannot write %s (error %d)", o->json_path, err);
+        json_failed = !ok;
+    }
+}
+
 static int run(options *o) {
     static sb_bridge b; /* large: keep it off the stack */
     sb_config cfg;
-    sock_t rx, ann = SOCK_BAD, tx;
+    sock_t rx, ann = SOCK_BAD, tx, sbs = SOCK_BAD, clients[MAX_SBS_CLIENTS];
     char err[128], sentry[20], dl[512];
     app_dest apps[MAX_APPS];
-    int napps = 0, i;
+    int napps = 0, nclients = 0, i;
     uint32_t checked_starts = 0;
     double next_tick, next_stat, last_rx = -1, last_contact = -1, next_route;
     int shared = 0;
@@ -612,6 +714,18 @@ static int run(options *o) {
         ip_str(bind_ip, local, sizeof local);
         logm("sharing UDP %d with the EFB on this device (bound to %s)", o->listen_port, local);
     }
+    if (o->sbs_port) {
+        char ip[20];
+        ip_str(o->sbs_bind, ip, sizeof ip);
+        sbs = tcp_listen(o->sbs_bind, o->sbs_port, err, sizeof err);
+        if (sbs == SOCK_BAD) {
+            logm("ERROR: cannot serve SBS on TCP %s:%d (%s)", ip, o->sbs_port, err);
+            closesock(rx);
+            return 2;
+        }
+        logm("SBS feed on TCP %s:%d", ip, o->sbs_port);
+    }
+    if (o->json_path) logm("aircraft.json: %s", o->json_path);
     tx = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (o->announce_port) {
         ann = udp_bind(0, o->announce_port, 0, err, sizeof err);
@@ -639,7 +753,7 @@ static int run(options *o) {
         fd_set rf;
         struct timeval tv;
         double wait = next_tick - mono_now(), now, m;
-        int maxfd = (int)rx, r;
+        int maxfd = (int)rx, r, k;
         if (wait < 0) wait = 0;
         if (wait > 0.5) wait = 0.5;
         tv.tv_sec = (long)wait;
@@ -647,6 +761,8 @@ static int run(options *o) {
         FD_ZERO(&rf);
         FD_SET(rx, &rf);
         if (ann != SOCK_BAD) { FD_SET(ann, &rf); if ((int)ann > maxfd) maxfd = (int)ann; }
+        if (sbs != SOCK_BAD) { FD_SET(sbs, &rf); if ((int)sbs > maxfd) maxfd = (int)sbs; }
+        for (k = 0; k < nclients; k++) { FD_SET(clients[k], &rf); if ((int)clients[k] > maxfd) maxfd = (int)clients[k]; }
         r = select(maxfd + 1, &rf, NULL, NULL, &tv);
         if (r < 0) {
 #ifndef _WIN32
@@ -692,6 +808,33 @@ static int run(options *o) {
                 }
             }
         }
+        if (r > 0 && sbs != SOCK_BAD && FD_ISSET(sbs, &rf)) {
+            sock_t c = accept(sbs, NULL, NULL);
+            if (c != SOCK_BAD && nclients < MAX_SBS_CLIENTS) {
+                int sz = 1 << 18; /* a whole second of a busy sky */
+                set_nonblock(c);
+                setsockopt(c, SOL_SOCKET, SO_SNDBUF, (const char *)&sz, sizeof sz);
+                clients[nclients++] = c;
+                logm("SBS client connected (%d of %d)", nclients, MAX_SBS_CLIENTS);
+            } else if (c != SOCK_BAD) {
+                closesock(c);
+                logm("SBS client refused: all %d connections in use", MAX_SBS_CLIENTS);
+            }
+        }
+        /* A client that closed is noticed here, not only when a send to it fails (none while no traffic). */
+        for (k = 0; r > 0 && k < nclients;) {
+            char scratch[256];
+            int got;
+            if (!FD_ISSET(clients[k], &rf) || (got = (int)recv(clients[k], scratch, sizeof scratch, 0)) > 0) { k++; continue; }
+#ifdef _WIN32
+            if (got < 0 && WSAGetLastError() == WSAEWOULDBLOCK) { k++; continue; }
+#else
+            if (got < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) { k++; continue; }
+#endif
+            closesock(clients[k]);
+            clients[k] = clients[--nclients];
+            logm("SBS client disconnected");
+        }
         if (o->has_sentry && sb_stream_starts(&b) != checked_starts) {
             checked_starts = sb_stream_starts(&b);
             web_queue(1, 0);
@@ -734,6 +877,7 @@ static int run(options *o) {
             }
             napps = k;
             sb_tick(&b, now, emit_all, &snd);
+            if (sbs != SOCK_BAD || o->json_path) write_feeds(&b, now, o, clients, &nclients);
             next_tick = m + o->interval;
         }
         if (m >= next_stat) {
@@ -747,6 +891,8 @@ static int run(options *o) {
     closesock(rx);
     closesock(tx);
     if (ann != SOCK_BAD) closesock(ann);
+    if (sbs != SOCK_BAD) closesock(sbs);
+    for (i = 0; i < nclients; i++) closesock(clients[i]);
     return 0;
 }
 
@@ -775,6 +921,9 @@ int main(int argc, char **argv) {
 #endif
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
+#ifndef _WIN32
+    signal(SIGPIPE, SIG_IGN); /* an SBS client that disconnects is dropped on the failed send */
+#endif
     if (dc) {
         printf("%s\n", BANNER);
         rc = 0;

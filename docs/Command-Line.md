@@ -12,11 +12,12 @@ not a release download); `bridge.py` is the Python version. Both take the same o
 sentry-bridge [--listen-port N] [--sentry-ip IP] [--dest HOST:PORT ...] [--relay]
               [--ownship-icao HEX] [--ref LAT,LON] [--stale S] [--interval S]
               [--stats-every S] [--announce-port N] [--auto-enable] [--http-port N]
+              [--sbs PORT] [--sbs-bind IP] [--json FILE]
 ```
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--dest HOST:PORT` | required | Where to send GDL90 (an EFB's address and port). Repeat for several EFBs. Broadcast addresses are refused |
+| `--dest HOST:PORT` | required without `--sbs` or `--json` | Where to send GDL90 (an EFB's address and port). Repeat for several EFBs. Broadcast addresses are refused |
 | `--auto-enable` | off | Switch Compatibility Mode back on when the Sentry powers up in ForeFlight mode |
 | `--relay` | off | Also pass on the Sentry's own GPS and heartbeat frames, for an EFB on another port |
 | `--ownship-icao HEX` | none | Your aircraft's ICAO address, so it is not shown as traffic |
@@ -28,6 +29,9 @@ sentry-bridge [--listen-port N] [--sentry-ip IP] [--dest HOST:PORT ...] [--relay
 | `--interval S` | 1 | Seconds between traffic reports |
 | `--stats-every S` | 10 | Seconds between status lines |
 | `--announce-port N` | 63093 | Listen for EFB announcements, for information only (0 = off) |
+| `--sbs PORT` | off | Serve traffic as SBS (BaseStation) text on this TCP port; 30003 is the usual one. See [Traffic feeds](#traffic-feeds-sbs-and-aircraftjson) |
+| `--sbs-bind IP` | 127.0.0.1 | Address `--sbs` listens on |
+| `--json FILE` | off | Rewrite FILE as a dump1090-style `aircraft.json` every interval |
 
 `bridge.py` also has `--log-raw FILE` to record every received datagram.
 
@@ -55,6 +59,40 @@ mode=PUBLIC dgrams=926 ... targets=16 positioned=13 (uat 2) sent=2200 ...
 ```
 
 `mode` is `PUBLIC` (Compatibility Mode), `ENCRYPTED` (ForeFlight mode: nothing to bridge) or `?`.
+
+### Traffic feeds: SBS and aircraft.json
+
+Two optional outputs let map and logging tools show the same traffic the EFB gets. Both carry only
+aircraft the bridge is reporting, with the same `--stale` rules, and neither needs `--dest`.
+
+- `--sbs PORT` serves SBS-1 (BaseStation) text over TCP, the format dump1090 offers on port 30003 and
+  Virtual Radar Server and many loggers read. Each interval every reported aircraft gets
+  an `MSG,1` line (callsign, when known), an `MSG,3` line (airborne position and altitude) or `MSG,2`
+  (on the ground), and an `MSG,4` line (speed, track and vertical rate, when known). Up to 8 clients; a client
+  that falls behind is disconnected.
+- `--json FILE` rewrites FILE every interval in the shape of dump1090's `aircraft.json` (`now`,
+  `messages` and an `aircraft` list with `hex`, `type`, `flight`, `alt_baro`, `gs`, `track`, `baro_rate`,
+  `lat`, `lon`, `seen_pos`, `seen`). It is written to `FILE.tmp` and renamed, so a reader never sees half a
+  file. Point a web map such as tar1090 at the folder that holds it.
+
+`--sbs` listens on 127.0.0.1, so only programs on the same computer can connect. The bridge usually runs on
+the Sentry's WiFi, which other devices can join, and the feed has no password. To serve another computer,
+give its network address with `--sbs-bind`, for example `--sbs-bind 0.0.0.0` for every address, only on a
+network you trust.
+
+Virtual Radar Server on the same computer:
+
+```bash
+sentry-bridge --sbs 30003 --auto-enable
+```
+
+In Virtual Radar Server, open **Tools → Options → Receivers**, add a receiver with format **BaseStation**,
+connection type **Network**, address `127.0.0.1` and port `30003`, and set the receiver's location for the map.
+The bridge can still send GDL90 to an EFB at the same time with `--dest`.
+
+```
+MSG,3,1,1,A12345,1,2026/12/08,14:03:22.120,2026/12/08,14:03:22.120,,4500,,,40.10001,-100.03699,,,,0,,0
+```
 
 ## sentry_ctl.py (sentry-ctl.exe)
 
@@ -138,6 +176,14 @@ tracker's speed check.
 ```bash
 nc localhost 30002 | build/sbdecode --ref=52.2,3.9
 # {"type":"1090es","icao":"40621D","df":17,"tc":11,"addr_type":0,"alt_ft":38000,"cpr":"odd","surface":false,"lat":52.265780,"lon":3.938913}
+```
+
+`--sbs-out` prints SBS (BaseStation) lines instead, the same lines as the bridge's `--sbs` feed: after each
+message, the lines of the aircraft it belongs to, once that aircraft has a position.
+
+```bash
+nc localhost 30002 | build/sbdecode --sbs-out
+# MSG,3,1,1,40621D,1,2026/12/08,14:03:22.120,2026/12/08,14:03:22.120,,38000,,,52.26578,3.93891,,,,0,,0
 ```
 
 ## License texts
