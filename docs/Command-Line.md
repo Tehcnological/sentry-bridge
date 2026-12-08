@@ -112,6 +112,30 @@ python3 bridge.py --sentry-ip 127.0.0.1 --dest 127.0.0.1:4100 &
 python3 sim.py --dest 127.0.0.1:4000          # --uat adds UAT traffic, --fisb a weather frame
 ```
 
+## sbdecode
+
+A general-purpose decoder built from the same C core as the bridge. It reads 1090ES and UAT ADS-B
+messages from any receiver, one per line on standard input, and prints one JSON object per decoded
+message. It is built with the native bridge ([Building](Building.md)) and is not in the release downloads.
+
+| Input line | Source |
+|---|---|
+| `*8D4840D6202CC371C32CE0576098;` | 1090ES in AVR format: dump1090 port 30002, rtl_adsb |
+| `@0123456789AB8D4840D6...;` | AVR with a timestamp (the timestamp is ignored) |
+| `8D4840D6202CC371C32CE0576098` | 1090ES as bare hex |
+| `-0B28...;rs=1;` | UAT downlink in dump978 format, a corrected payload or a raw FEC block |
+
+Short Mode S messages, UAT uplinks and other lines are skipped, as are 1090ES messages whose parity
+does not check. Positions use the bridge's tracker: a 1090ES target gets `lat` and `lon` once an even
+and an odd position message arrive within 10 seconds. `--ref LAT,LON` gives the receiver's position, in the
+same format as the bridge's `--ref`: a single message then places an aircraft within 60 NM of it, and
+positions more than 300 NM from it are rejected.
+
+```bash
+nc localhost 30002 | build/sbdecode --ref=52.2,3.9
+# {"type":"1090es","icao":"40621D","df":17,"tc":11,"addr_type":0,"alt_ft":38000,"cpr":"odd","surface":false,"lat":52.265780,"lon":3.938913}
+```
+
 ## License texts
 
 `sentry-bridge --license` and `sentry-ctl --license` print the license texts. The app shows them in

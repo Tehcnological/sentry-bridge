@@ -3,10 +3,11 @@
  * See NOTICE.txt.
  */
 /* libFuzzer target for the core's text and framing helpers: the EFB announcement and receiver settings
- * JSON readers (untrusted UDP and HTTP input), sb_parse_ipv4, sb_frame and sb_uat_correct on arbitrary
- * blocks. Build and run: tools/libfuzzer/run.sh
+ * JSON readers (untrusted UDP and HTTP input), sb_parse_ipv4, sb_parse_ref, sb_frame, sb_uat_correct on
+ * arbitrary blocks, and the stateless decoders (sbdecode.h) on arbitrary messages. Build and run: tools/libfuzzer/run.sh
  */
 #include "sbcore.h"
+#include "sbdecode.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -42,6 +43,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             n = strlen(text);
             if (strspn(text, "0123456789.") != n || n < 7 || n > 15) abort();
         }
+        {
+            double lat, lon;
+            if (sb_parse_ref(text, &lat, &lon) && !(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180)) abort();
+        }
         free(text);
         break;
     }
@@ -76,6 +81,13 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         if (sb_uat_correct(data, n, out, &nerr)) {
             if (n != 30 && n != 48) abort();
             if (nerr < 0 || nerr > (n == 48 ? 7 : 6)) abort();
+        }
+        { /* every length, corrected payloads included; a decoded 1090ES message always has valid parity */
+            sbd_uat u;
+            sbd_modes m;
+            if (sbd_decode_uat(data, n, &u) && n != 48 && n != 30 && n != 34 && n != 18) abort();
+            if (size >= 34) { sbd_decode_uat(data, 34, &u); sbd_decode_uat(data, 18, &u); }
+            if (size >= 14 && sbd_decode_modes(data, &m) && (sbd_crc24(data) || (m.df != 17 && m.df != 18))) abort();
         }
         break;
     }

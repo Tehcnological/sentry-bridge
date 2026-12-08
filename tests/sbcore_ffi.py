@@ -62,7 +62,7 @@ def _lib_name() -> str:
 
 def _build(max_targets: int | None = None) -> Path | None:
     out = ROOT / "build" / (_lib_name() if max_targets is None else f"{max_targets}-{_lib_name()}")
-    sources = [ROOT / "core" / n for n in ("sbcore.c", "sbcore.h", "sbdecode.c")] + [ROOT / "firmware/common" / n for n in ("fw_bridge.c", "fw_bridge.h")]
+    sources = [ROOT / "core" / n for n in ("sbcore.c", "sbcore.h", "sbdecode.c", "sbdecode.h")] + [ROOT / "firmware/common" / n for n in ("fw_bridge.c", "fw_bridge.h")]
     if out.exists() and out.stat().st_mtime >= max(p.stat().st_mtime for p in sources):
         return out
     cc = next((c for c in (os.environ.get("CC"), "cc", "gcc", "clang") if c and shutil.which(c)), None)

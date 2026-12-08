@@ -127,6 +127,13 @@ int sb_tick(sb_bridge *b, double now, sb_emit_fn emit, void *ctx);
    re-enable attempt is due: at most 3 per episode, 20 s apart. Never after a mid-stream switch. */
 int sb_wants_enable(sb_bridge *b, double now);
 
+/* Feed one message from any receiver instead of Sentry datagrams (dump1090, dump978, an SDR): a 14-byte
+   1090ES message with parity, or a UAT ADS-B message as a raw FEC block (48 or 30 bytes) or a corrected
+   payload (34 or 18 bytes). Tracked targets come out of sb_tick() as from a Sentry, and the table is
+   b->targets. Stateless decoding of single messages: sbdecode.h. */
+void sb_feed_modes(sb_bridge *b, const uint8_t msg[14], double now);
+void sb_feed_uat(sb_bridge *b, const uint8_t *data, size_t len, double now);
+
 sb_mode sb_get_mode(const sb_bridge *b);
 uint32_t sb_stream_starts(const sb_bridge *b); /* bumps on the first datagram and after each gap */
 const sb_stats *sb_get_stats(const sb_bridge *b);
@@ -137,6 +144,7 @@ int sb_summary(const sb_bridge *b, char *buf, size_t cap); /* one-line status, l
 int sb_parse_announce(const char *data, size_t len, char *app, size_t app_cap);
 int sb_power_savings_on(const char *json, size_t len);                          /* 1, 0, or -1 */
 int sb_parse_ipv4(const char *s, uint32_t *out);                                /* 1 ok, 0 bad */
+int sb_parse_ref(const char *s, double *lat, double *lon);  /* "LAT,LON" in decimal degrees: 1 ok, 0 bad */
 extern const char sb_enable_body[];  /* {"publicGDL90":true} */
 extern const char sb_enable_path[];  /* /settings/?action=set */
 extern const char sb_settings_path[];/* /settings/?action=get */

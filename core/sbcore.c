@@ -274,6 +274,46 @@ static int nic_for(int tc, int version, int sup_a, int sup_b) {
     return nic;
 }
 
+/* GDL90 address type of a DF17/18 message, or -1 for a DF18 control field with no ADS-B payload */
+static int modes_addr_type(const uint8_t *m) {
+    int cf = m[0] & 7;
+    if ((m[0] >> 3) != 18) return 0;
+    if (cf == 3 || cf == 4 || cf == 7) return -1;
+    return (cf == 1) ? 1 : (cf == 2) ? 2 : (cf == 5) ? 3 : 0;
+}
+
+int sbd_decode_modes(const uint8_t m[14], sbd_modes *r) {
+    int tc;
+    memset(r, 0, sizeof *r);
+    r->df = m[0] >> 3;
+    if ((r->df != 17 && r->df != 18) || sbd_crc24(m) || (r->addr_type = modes_addr_type(m)) < 0) return 0;
+    r->icao = ((uint32_t)m[1] << 16) | ((uint32_t)m[2] << 8) | m[3];
+    r->tc = tc = m[4] >> 3;
+    if (tc >= 1 && tc <= 4) {
+        r->has_callsign = 1;
+        sbd_callsign(m, r->callsign);
+        r->emitter = emitter_for(tc, m[4] & 7);
+    } else if ((tc >= 5 && tc <= 18) || (tc >= 20 && tc <= 22)) {
+        r->has_cpr = 1;
+        r->surface = tc <= 8;
+        r->cpr_odd = sbd_cpr_odd(m);
+        r->has_alt = sbd_altitude(m, tc, &r->alt_ft);
+        if (r->surface) sbd_surface_velocity(m, &r->vel);
+        r->has_vel = r->surface && (r->vel.has_spd || r->vel.has_trk);
+    } else if (tc == 19) {
+        sbd_airborne_velocity(m, &r->vel);
+        r->has_vel = 1;
+    } else if (tc == 31 && ME(m, 5, 3) <= 1) {
+        r->has_opstatus = 1;
+        r->adsb_version = (int)ME(m, 40, 3);
+        if (r->adsb_version >= 1) {
+            r->nic_sup_a = (int)ME(m, 43, 1);
+            r->nacp = (int)ME(m, 44, 4);
+        }
+    }
+    return 1;
+}
+
 /* ------------------------------------------------------------------ UAT (DO-282B) Reed-Solomon */
 
 static uint8_t gf_exp[512], gf_log[256];
@@ -388,18 +428,10 @@ int sb_uat_correct(const uint8_t *block, size_t n, uint8_t *out, int *nerr_out) 
 }
 
 static int uat_decode_frame(const uint8_t *msg, size_t len, sbd_uat *r) {
-    const uint8_t *body;
-    size_t blen;
-    uint8_t data[48];
-    int nerr;
-    if (len < 4 || msg[0] != 0x24) return 0;
-    body = msg + 4; /* bytes 1-3: GDL90 time of reception (ff ff ff = not valid), skipped whatever its value */
-    blen = len - 4;
-    if (blen != 48 && blen != 30) return 0;
-    if (!sb_uat_correct(body, blen, data, &nerr)) return 0;
-    if (!sbd_uat_mdb(data, blen == 48 ? 34 : 18, r)) return 0;
-    r->fec_errors = nerr;
-    return 1;
+    /* bytes 1-3: GDL90 time of reception (ff ff ff = not valid), skipped whatever its value. The Sentry
+       sends raw FEC blocks only. */
+    if (len < 4 || msg[0] != 0x24 || (len - 4 != 48 && len - 4 != 30)) return 0;
+    return sbd_decode_uat(msg + 4, len - 4, r);
 }
 
 /* ------------------------------------------------------------------ bridge */
@@ -607,7 +639,7 @@ static void do_surface(sb_bridge *b, sb_target *t, const uint8_t *m, int tc, dou
 static void raw_modes(sb_bridge *b, const uint8_t *msg, size_t len, double now) {
     const uint8_t *body;
     uint8_t m[14];
-    int df, tc, addr_type = 0;
+    int df, tc, addr_type;
     uint32_t icao;
     sb_target *t;
     /* ID, 3-byte GDL90 time of reception (ff ff ff = not valid), then the 14-byte message with its parity.
@@ -617,11 +649,7 @@ static void raw_modes(sb_bridge *b, const uint8_t *msg, size_t len, double now) 
     df = body[0] >> 3;
     if (df != 17 && df != 18) { b->stats.modes_other++; return; }
     if (sbd_crc24(body)) { b->stats.modes_bad_parity++; return; } /* DF17/18: plain parity, remainder 0 */
-    if (df == 18) {
-        int cf = body[0] & 7;
-        if (cf == 3 || cf == 4 || cf == 7) { b->stats.modes_other++; return; }
-        addr_type = (cf == 1) ? 1 : (cf == 2) ? 2 : (cf == 5) ? 3 : 0;
-    }
+    if ((addr_type = modes_addr_type(body)) < 0) { b->stats.modes_other++; return; }
     icao = ((uint32_t)body[1] << 16) | ((uint32_t)body[2] << 8) | body[3];
     if ((addr_type == 0 || addr_type == 2) && b->cfg.ownship_icao >= 0 &&
         icao == (uint32_t)b->cfg.ownship_icao) return;
@@ -664,12 +692,11 @@ static void raw_modes(sb_bridge *b, const uint8_t *msg, size_t len, double now) 
     }
 }
 
-static void raw_uat(sb_bridge *b, const uint8_t *msg, size_t len, double now) {
-    sbd_uat r;
+static void track_uat(sb_bridge *b, const sbd_uat *rp, double now) {
+    sbd_uat r = *rp;
     int addr_type;
     sb_target *t;
     static const int qmap[8] = {0, 1, 2, 3, 4, -1, 0, -1};
-    if (!uat_decode_frame(msg, len, &r)) { b->stats.uat_bad++; return; }
     b->stats.uat_msgs++;
     if (r.fec_errors) b->stats.uat_fixed++;
     addr_type = qmap[r.qualifier];
@@ -713,6 +740,24 @@ static void raw_uat(sb_bridge *b, const uint8_t *msg, size_t len, double now) {
         b->stats.pos_decoded++;
     } else
         b->stats.pos_rejected++;
+}
+
+static void raw_uat(sb_bridge *b, const uint8_t *msg, size_t len, double now) {
+    sbd_uat r;
+    if (uat_decode_frame(msg, len, &r)) track_uat(b, &r, now);
+    else b->stats.uat_bad++;
+}
+
+void sb_feed_modes(sb_bridge *b, const uint8_t msg[14], double now) {
+    uint8_t m[18] = {0x21, 0xFF, 0xFF, 0xFF}; /* as the Sentry frames it: ID, time of reception not valid */
+    memcpy(m + 4, msg, 14);
+    raw_modes(b, m, sizeof m, now);
+}
+
+void sb_feed_uat(sb_bridge *b, const uint8_t *data, size_t len, double now) {
+    sbd_uat r;
+    if (sbd_decode_uat(data, len, &r)) track_uat(b, &r, now);
+    else b->stats.uat_bad++;
 }
 
 static void set_mode(sb_bridge *b, sb_mode mode) {
@@ -987,5 +1032,18 @@ int sb_parse_ipv4(const char *s, uint32_t *out) {
     }
     if (*s) return 0;
     *out = v;
+    return 1;
+}
+
+int sb_parse_ref(const char *s, double *lat, double *lon) {
+    int used = -1;
+    double la, lo;
+    /* the same characters bridge.py accepts: no spaces, hex, nan or inf. Range-checked: NaN or a huge
+       value would reach float-to-integer conversions in CPR decoding. */
+    if (strspn(s, "0123456789.+-eE,") != strlen(s) || sscanf(s, "%lf,%lf%n", &la, &lo, &used) != 2 ||
+        used < 0 || s[used] || !(la >= -90 && la <= 90) || !(lo >= -180 && lo <= 180))
+        return 0;
+    *lat = la;
+    *lon = lo;
     return 1;
 }

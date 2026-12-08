@@ -9,6 +9,10 @@ cmake --build build --config Release
 # build/sentry-bridge   (build/Release/sentry-bridge.exe with MSVC)
 ```
 
+The same build makes `sbdecode`, a general-purpose 1090ES and UAT decoder ([Command-line tools](Command-Line.md#sbdecode)).
+Other programs can link the core (`sbcore` in CMake) and use `core/sbdecode.h` to decode single
+messages, or `sb_feed_modes` and `sb_feed_uat` in `core/sbcore.h` to track targets from any receiver.
+
 On Windows the C runtime is linked statically, so the exe runs on a clean machine.
 
 ## Python bridge
@@ -164,7 +168,7 @@ the sanitizers. Semantic tests remain necessary alongside it.
 | --- | --- |
 | `fuzz_feed` | `sb_feed` and `sb_tick` from a script of datagrams. The harness fills in Mode S parity, UAT Reed-Solomon parity and GDL90 CRCs, so mutations reach the 1090ES and UAT decoders. It also checks that up to 6 (short) or 7 (long) UAT symbol errors are always corrected, every emitted frame is valid, and positions stay in range. |
 | `fuzz_feed_40` | the same, with a 40-slot table so eviction and newcomer refusal happen in short inputs |
-| `fuzz_helpers` | EFB announcement and receiver settings JSON, `sb_parse_ipv4`, `sb_frame` at 64 output capacities up to 1020 bytes, `sb_uat_correct` on arbitrary blocks |
+| `fuzz_helpers` | EFB announcement and receiver settings JSON, `sb_parse_ipv4`, `sb_parse_ref`, `sb_frame` at 64 output capacities up to 1020 bytes, `sb_uat_correct` on arbitrary blocks, and the stateless decoders in `sbdecode.h` on arbitrary messages |
 | `fuzz_ws` | the iOS receiver client in `BridgeIO.c`: WebSocket handshake response, WebSocket frames, HTTP status line, served over loopback |
 
 On Linux or WSL with Clang and compiler-rt (`libclang-rt-<version>-dev` on Debian and Ubuntu):

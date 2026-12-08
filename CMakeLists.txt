@@ -48,6 +48,10 @@ else()
   target_link_libraries(sentry-bridge PRIVATE Threads::Threads)
 endif()
 
+# General-purpose decoder: 1090ES and UAT lines from any receiver on stdin, JSON out (docs/Command-Line.md)
+add_executable(sbdecode cli/sbdecode.c)
+target_link_libraries(sbdecode PRIVATE sbcore)
+
 # Desktop JNI replay exercises the Android wrapper; no Java desktop graphics are needed.
 find_package(JNI QUIET COMPONENTS JVM)
 if(JNI_FOUND)
