@@ -149,6 +149,10 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ${{ fromJSON(needs.pick-runner.outputs.windows) }}
     timeout-minutes: 45
+    # Not bash: on CMD1 the runner's PATH finds System32\bash.exe (WSL, with no distribution) before Git Bash.
+    defaults:
+      run:
+        shell: pwsh
     steps:
       # The release source checks compare exact bytes, so keep the committed LF line endings.
       - run: git config --global core.autocrlf false
