@@ -13,6 +13,9 @@
  * Other lines (short Mode S, UAT uplinks, junk) are skipped. Positions come from the same tracker
  * the bridge uses, so a 1090ES target gets "lat"/"lon" once it has a CPR pair or, with --ref, at once.
  */
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200112L /* clock_gettime under -std=c99 */
+#endif
 #include "sbcore.h"
 #include "sbdecode.h"
 

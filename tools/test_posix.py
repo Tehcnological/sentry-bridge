@@ -96,7 +96,8 @@ def main(argv=None):
         libraries = {"SBCORE_LIB": build / ("libsbcore" + suffix),
                      "SBCORE256_LIB": build / ("libsbcore256" + suffix),
                      "SENTRY_JNI_LIB": build / ("libsbjni" + suffix),
-                     "SENTRY_BRIDGE_BIN": build / "sentry-bridge"}
+                     "SENTRY_BRIDGE_BIN": build / "sentry-bridge",
+                     "SBDECODE_BIN": build / "sbdecode"}
         for name, path in libraries.items():
             if not path.is_file():
                 raise RuntimeError(f"Required native build missing: {path}")
