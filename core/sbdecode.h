@@ -62,13 +62,14 @@ int sbd_decode_uat(const uint8_t *data, size_t len, sbd_uat *out);
 /* CRC-24 remainder of a 14-byte message; 0 for a DF17/18 message with valid parity. */
 uint32_t sbd_crc24(const uint8_t *msg);
 
-/* Airborne position from an even and an odd position message (receive times in seconds; the newer one
-   is placed). 1 ok, 0 when the pair straddles a latitude zone boundary. */
+/* Airborne position from an even and an odd airborne position message (both TC 9-18, or both 20-22; a
+   surface pair decodes wrong). Receive times in seconds; the newer one is placed. 1 ok, 0 when the pair
+   straddles a latitude zone boundary. */
 int sbd_cpr_global(const uint8_t *even, const uint8_t *odd, double t_even, double t_odd,
                    double *lat, double *lon);
 
 /* Position from one message near a reference: span 360 for airborne, 90 for surface. Only right
-   within about 180 NM (airborne) or 45 NM (surface) of the reference. */
+   within 180 NM (airborne) or 45 NM (surface) of the reference; the bridge trusts it to 170 NM. */
 void sbd_cpr_local(const uint8_t *msg, double span, double lat_ref, double lon_ref,
                    double *lat, double *lon);
 

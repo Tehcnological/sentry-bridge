@@ -27,7 +27,7 @@ def native_binary():
         return env
     for p in (ROOT / "build-c" / f"sentry-bridge{EXE}", ROOT / "build" / f"sentry-bridge{EXE}"):
         if p.exists() and p.stat().st_mtime >= max((ROOT / n).stat().st_mtime for n in
-                                                    ("cli/sentry_bridge.c", "core/sbcore.c", "core/sbdecode.c")):
+                                                    ("cli/sentry_bridge.c", "core/sbcore.c", "core/sbdecode.c", "core/sbcore.h", "core/sbdecode.h")):
             return str(p)
     cc = next((c for c in (os.environ.get("CC"), "cc", "gcc", "clang") if c and shutil.which(c)), None)
     if not cc or sys.platform == "win32":

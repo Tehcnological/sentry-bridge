@@ -121,7 +121,7 @@ message. It is built with the native bridge ([Building](Building.md)) and is not
 | Input line | Source |
 |---|---|
 | `*8D4840D6202CC371C32CE0576098;` | 1090ES in AVR format: dump1090 port 30002, rtl_adsb |
-| `@0123456789AB8D4840D6...;` | AVR with a timestamp (the timestamp is ignored) |
+| `@0123456789AB8D4840D6...;` | AVR with dump1090's 12 MHz receive timestamp, which sbdecode uses as the message time |
 | `8D4840D6202CC371C32CE0576098` | 1090ES as bare hex |
 | `-0B28...;rs=1;` | UAT downlink in dump978 format, a corrected payload or a raw FEC block |
 
@@ -130,6 +130,10 @@ does not check. Positions use the bridge's tracker: a 1090ES target gets `lat` a
 and an odd position message arrive within 10 seconds. `--ref LAT,LON` gives the receiver's position, in the
 same format as the bridge's `--ref`: a single message then places an aircraft within 60 NM of it, and
 positions more than 300 NM from it are rejected.
+
+Lines without a timestamp are timed as they arrive, which suits a live stream. To replay a saved capture
+with its real timing, save it with timestamps (`@` lines, as dump1090 writes them with its `--mlat` option); without timestamps a replay reads too fast for later positions to pass the
+tracker's speed check.
 
 ```bash
 nc localhost 30002 | build/sbdecode --ref=52.2,3.9

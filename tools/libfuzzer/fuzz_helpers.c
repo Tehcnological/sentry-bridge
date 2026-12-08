@@ -87,7 +87,16 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             sbd_modes m;
             if (sbd_decode_uat(data, n, &u) && n != 48 && n != 30 && n != 34 && n != 18) abort();
             if (size >= 34) { sbd_decode_uat(data, 34, &u); sbd_decode_uat(data, 18, &u); }
-            if (size >= 14 && sbd_decode_modes(data, &m) && (sbd_crc24(data) || (m.df != 17 && m.df != 18))) abort();
+            if (size >= 14) { /* with its parity filled in, so the field decoding is reached, not only the reject */
+                uint8_t msg[14];
+                uint32_t crc;
+                memcpy(msg, data, 14);
+                msg[11] = msg[12] = msg[13] = 0;
+                crc = sbd_crc24(msg);
+                msg[11] = (uint8_t)(crc >> 16); msg[12] = (uint8_t)(crc >> 8); msg[13] = (uint8_t)crc;
+                if (sbd_decode_modes(data, &m) && sbd_crc24(data)) abort();
+                if (sbd_decode_modes(msg, &m) && (sbd_crc24(msg) || (m.df != 17 && m.df != 18))) abort();
+            }
         }
         break;
     }

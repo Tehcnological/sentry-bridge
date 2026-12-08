@@ -207,6 +207,20 @@ class TestSbdecodeCli(unittest.TestCase):
         self.assertEqual((out[3]["lat"], out[3]["lon"]), (52.26578, 3.938913))
         self.assertEqual((out[4]["address"], out[4]["callsign"], out[4]["alt_ft"]), ("A1B2C3", "N12345", 4500))
 
+    def test_timestamped_replay_keeps_tracking_and_only_position_lines_get_lat(self):
+        lines = []
+        for i in range(60):  # 30 s at 0.5 s, about 120 kt north: past the speed check without timestamps
+            ts = int(i * 0.5 * 12e6)
+            pos = sim.df17(0x4840D6, sim.me_airborne_position(33.4 + i * 0.0003, -112.1, 5000, i % 2))
+            vel = sim.df17(0x4840D6, sim.me_velocity(120, 0, 0))
+            lines += [f"@{ts:012X}{pos.hex()};", f"@{ts + 1:012X}{vel.hex()};"]
+        code, out, _ = self.run_cli("\n".join(lines) + "\n")
+        self.assertEqual(code, 0)
+        positions = [o for o in out if "cpr" in o]
+        self.assertTrue(all("lat" in o for o in positions[1:]), "every position after the first pair is placed")
+        self.assertAlmostEqual(positions[-1]["lat"], 33.4 + 59 * 0.0003, places=3)
+        self.assertFalse(any("lat" in o for o in out if "cpr" not in o))
+
     def test_ref_places_a_single_message(self):
         code, out, _ = self.run_cli(EVEN.hex() + "\n", "--ref=52.2,3.9")
         self.assertEqual(code, 0)

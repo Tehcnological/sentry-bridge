@@ -55,23 +55,33 @@ static size_t parse_hex(const char *s, uint8_t *out, size_t cap) {
     return (*s == '\0' || *s == ';' || *s == '\r' || *s == '\n' || *s == ' ') ? n : 0;
 }
 
-/* The tracked position of a target, when this message set it. */
-static const sb_target *placed(uint32_t icao, double now) {
+/* Exactly n bytes of hex at s, whatever follows. 1 ok, 0 not. */
+static int parse_hex_n(const char *s, uint8_t *out, size_t n) {
+    char tmp[2 * 8 + 1];
+    size_t i;
+    if (n > 8) return 0;
+    for (i = 0; i < 2 * n; i++)
+        if (!isxdigit((unsigned char)s[i])) return 0;
+    memcpy(tmp, s, 2 * n);
+    tmp[2 * n] = 0;
+    return parse_hex(tmp, out, n) == n;
+}
+
+/* The position this message gave its target (each message has its own time, so pos_t identifies it). */
+static void print_position(uint32_t icao, int addr_type, double now) {
     int i;
     for (i = 0; i < SB_MAX_TARGETS; i++) {
         const sb_target *t = &g_bridge.targets[i];
-        if (t->used && t->icao == icao && t->has_pos && !t->lost && t->pos_t == now) return t;
+        if (t->used && t->icao == icao && t->addr_type == addr_type && t->has_pos && !t->lost && t->pos_t == now) {
+            printf(",\"lat\":%.6f,\"lon\":%.6f", t->lat, t->lon);
+            return;
+        }
     }
-    return NULL;
-}
-
-static void print_position(uint32_t icao, double now) {
-    const sb_target *t = placed(icao, now);
-    if (t) printf(",\"lat\":%.6f,\"lon\":%.6f", t->lat, t->lon);
 }
 
 static void print_modes(const uint8_t *m, double now) {
     sbd_modes r;
+    uint32_t placed_before = sb_get_stats(&g_bridge)->pos_decoded;
     if (!sbd_decode_modes(m, &r)) return;
     sb_feed_modes(&g_bridge, m, now);
     printf("{\"type\":\"1090es\",\"icao\":\"%06X\",\"df\":%d,\"tc\":%d,\"addr_type\":%d", r.icao, r.df, r.tc, r.addr_type);
@@ -87,8 +97,9 @@ static void print_modes(const uint8_t *m, double now) {
         printf(",\"adsb_version\":%d", r.adsb_version);
         if (r.adsb_version >= 1) printf(",\"nacp\":%d", r.nacp);
     }
-    print_position(r.icao, now);
+    if (r.has_cpr && sb_get_stats(&g_bridge)->pos_decoded != placed_before) print_position(r.icao, r.addr_type, now);
     printf("}\n");
+    fflush(stdout); /* a pipe is fully buffered otherwise, and MSVC has no line buffering */
 }
 
 static void print_uat(const uint8_t *d, size_t n, double now) {
@@ -109,12 +120,13 @@ static void print_uat(const uint8_t *d, size_t n, double now) {
         if (r.callsign_is_flight_id && r.callsign[0]) printf(",\"callsign\":\"%s\"", r.callsign);
     }
     printf("}\n");
+    fflush(stdout);
 }
 
 int main(int argc, char **argv) {
     sb_config cfg;
     char line[512];
-    double last_tick = 0;
+    double last_tick = 0, last_now = -1;
     int i;
     sb_config_defaults(&cfg);
     for (i = 1; i < argc; i++) {
@@ -136,6 +148,15 @@ int main(int argc, char **argv) {
         const char *p = line;
         double now = mono_now();
         size_t n;
+        uint8_t ts[6];
+        /* AVR-MLAT "@" lines carry dump1090's 12 MHz receive clock: use it, so a saved capture replays with
+           its real timing. Other lines are timed on arrival, which suits live streams only. */
+        if (*p == '@' && parse_hex_n(p + 1, ts, 6))
+            now = (double)(((uint64_t)ts[0] << 40) | ((uint64_t)ts[1] << 32) | ((uint64_t)ts[2] << 24) |
+                           ((uint64_t)ts[3] << 16) | ((uint64_t)ts[4] << 8) | ts[5]) / 12e6;
+        /* strictly increasing: CPR pairs are ordered by time, and print_position finds a message by it */
+        if (now <= last_now) now = last_now + 1e-6;
+        last_now = now;
         if (now - last_tick >= 1.0) { sb_tick(&g_bridge, now, NULL, NULL); last_tick = now; } /* ages and drops targets */
         if (*p == '-') {
             n = parse_hex(p + 1, buf, sizeof buf);
