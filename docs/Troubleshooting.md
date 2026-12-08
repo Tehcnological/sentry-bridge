@@ -40,7 +40,7 @@ suggests the address when a target sits on top of your own position.
 An APK signed with a different key cannot replace the installed app. Export anything you want to keep,
 uninstall the app, then install the new APK. Uninstalling removes the app's settings and files.
 
-## Battery, CO and temperature show "-"
+## Battery, CO and other readings show "-"
 
 They appear only while the bridge is forwarding and the Sentry is reachable. After the Sentry restarts
 they return within about 15 seconds of it reconnecting.

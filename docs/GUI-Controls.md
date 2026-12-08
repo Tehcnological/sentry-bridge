@@ -13,7 +13,7 @@ The Windows and Android apps share the same three screens: **Bridge**, **Setting
 | Find EFB | Lists EFBs that announce themselves on the WiFi, and the other devices that answer on it ("Device"); **Add** puts one on the list, a listed one shows **Added** |
 | Check setup | Checks the addresses and port before you start |
 | Status | Receiver state, GPS, traffic count, weather frames and time since the last packet |
-| Battery, CO, Temperature | The Sentry's own readings, while forwarding. CO turns red at the Sentry's alarm level |
+| Battery, CO, Temperature and other readings | The Sentry's own readings, while forwarding (listed in `config/sensors.json`). CO turns red at the Sentry's alarm level |
 
 ## Settings
 
@@ -60,7 +60,7 @@ The iPhone and iPad app uses these controls. The available background choices de
 | GPS cross-reference | Adds a comparison with this device's GPS and on-screen warnings. Needs Always location for background use. It never changes the position or traffic sent to the EFB |
 | Bridge Session / Session length | Where offered, asks iOS for background time, up to four hours. iOS may refuse it or end it early |
 | Keep screen awake while visible | Keeps the display awake while Sentry Bridge is on screen; it does not keep the app running after you leave it |
-| Battery, CO, Temperature | The Sentry's readings on the bridge screen. The iPhone and iPad CO warning uses a fixed 50 ppm threshold |
+| Battery, CO, Temperature and other readings | The Sentry's readings on the bridge screen. The iPhone and iPad CO warning uses a fixed 50 ppm threshold |
 | Diagnostics | Shows recent bridge events for troubleshooting |
 | Demo with sample data | Shows simulated data inside Sentry Bridge only; sends nothing to an EFB |
 

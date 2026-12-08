@@ -44,8 +44,9 @@ public class AndroidDiagnosticsReplay {
             check(d.sweep(local, java.util.Set.of(), () -> true, address -> true).isEmpty(), "a cancelled sweep finds nothing");
             System.out.println("follow rule passed");
         } else if (args[0].equals("sensors")) {
-            // One line per /stats message: the readings the app shows.
-            for (int i = 1; i < args.length; i++) System.out.println(d.sensorValues(args[i]));
+            // args[1] is config/sensors.json; then one line per /stats message: the readings the app shows.
+            JSONArray table = new JSONArray(java.nio.file.Files.readString(java.nio.file.Path.of(args[1])));
+            for (int i = 2; i < args.length; i++) System.out.println(d.sensorValues(args[i], table));
         } else if (args[0].equals("mode")) {
             System.out.println(d.describeMode(new JSONObject(args[1])));
         } else if (args[0].equals("power")) {

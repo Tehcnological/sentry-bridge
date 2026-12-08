@@ -90,7 +90,7 @@ android {
 
 val syncGuiAssets by tasks.registering(Sync::class) {
     from(rootProject.file("../web")) { include("app.html", "app.css", "app.js", "privacy.html", "legal.html", "legal.js") }
-    from(rootProject.file("../config")) { include("android-simulator.json") }
+    from(rootProject.file("../config")) { include("android-simulator.json", "sensors.json") }
     from(rootProject.file("../LICENSE"))
     from(rootProject.file("../NOTICE.txt"))
     from(rootProject.file("../notices")) { into("notices") }

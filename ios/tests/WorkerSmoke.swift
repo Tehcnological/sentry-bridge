@@ -3,6 +3,9 @@ import Foundation
 @main struct WorkerSmoke {
     static func main() {
         guard CommandLine.arguments.count >= 4 else { exit(2) }
+        // The app bundles config/sensors.json; this host binary reads it from the checkout.
+        let sensors = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../config/sensors.json")
+        ReceiverReadings.table = try! JSONDecoder().decode([Sensor].self, from: Data(contentsOf: sensors))
         let mode = CommandLine.arguments.count > 3 ? CommandLine.arguments[3] : "replay"
         var settings = BridgeSettings()
         settings.source = "127.0.0.1"; settings.thisDevice = true
@@ -384,23 +387,23 @@ import Foundation
             let message = try! JSONSerialization.data(withJSONObject: item["message"]!)
             let expected = item["expected"] as! [String: Any]
             let got = ReceiverReadings.parse(message)
-            let want = ReceiverReadings(batteryPercent: (expected["batteryPercent"] as? NSNumber)?.intValue,
-                                        coPpm: (expected["coPpm"] as? NSNumber)?.intValue,
-                                        temperatureC: (expected["temperatureC"] as? NSNumber)?.doubleValue)
+            let want = ReceiverReadings(values: expected.mapValues { ($0 as! NSNumber).doubleValue })
             check(got == want, "stats case \(index): \(String(describing: got)) != \(want)")
         }
         // Document order decides between two plausible values, as desktop and Android read them.
-        check(ReceiverReadings.parse(Data(#"{"b":{"batteryCapacity_%":40},"a":{"batteryCapacity_%":60}}"#.utf8))?.batteryPercent == 40, "first value in document order")
+        check(ReceiverReadings.parse(Data(#"{"b":{"batteryCapacity_%":40},"a":{"batteryCapacity_%":60}}"#.utf8))?.values["batteryPercent"] == 40, "first value in document order")
         check(ReceiverReadings.parse(Data(#"{"x":{"CO_SENSOR_PPM":7},"x":{"CO_SENSOR_PPM":9}}"#.utf8))?.coPpm == 9, "repeated member keeps its last value")
         check(ReceiverReadings.parse(Data(#"{"sensor":{"ats":{"temp_c":NaN},"baro":{"temp_c":20.04}},"batteryCapacity_%":49.5}"#.utf8))
-              == ReceiverReadings(batteryPercent: 50, temperatureC: 20.0), "NaN skipped, half up")
+              == ReceiverReadings(values: ["batteryPercent": 50, "temperatureC": 20.0]), "NaN skipped, half up")
         for invalid in [#"{"batteryCapacity_%":50,}"#, #"{"batteryCapacity_%":050}"#, "{\"a\":\"\u{1}\"}", #"[1] x"#, ""] {
             check(ReceiverReadings.parse(Data(invalid.utf8)) == nil, "invalid JSON rejected: \(invalid)")
         }
         check(ReceiverReadings.parse(Data([0xff, 0x7b])) == nil, "non-UTF-8 rejected")
-        check(ReceiverReadings(coPpm: 49).coWarning == nil, "no CO warning below 50 ppm")
-        check(ReceiverReadings(coPpm: 50).coWarning == "Carbon monoxide 50 ppm, at or above 50 ppm.", "CO warning wording")
-        check(ReceiverReadings(batteryPercent: 65, coPpm: 3, temperatureC: 28.2).temperature == "28.2°C", "temperature text")
+        check(ReceiverReadings(values: ["coPpm": 49]).coWarning == nil, "no CO warning below 50 ppm")
+        check(ReceiverReadings(values: ["coPpm": 50]).coWarning == "Carbon monoxide 50 ppm, at or above 50 ppm.", "CO warning wording")
+        let text = { (name: String, value: Double) in ReceiverReadings(values: [name: value]).text(ReceiverReadings.table.first { $0.name == name }!) }
+        check(text("temperatureC", 28.2) == "28.2°C" && text("coPpm", 3) == "3 ppm" && text("batteryVolts", 3.84) == "3.84 V", "reading text")
+        check(ReceiverReadings().text(ReceiverReadings.table[0]) == "-", "absent reading text")
         // The /24 rule.
         check(EFBSweep.onNetwork("192.168.4.20", "192.168.4.1"), "same /24")
         check(!EFBSweep.onNetwork("192.168.5.20", "192.168.4.1") && !EFBSweep.onNetwork("10.0.0.2", "192.168.4.1"), "another network")
@@ -653,7 +656,8 @@ import Foundation
         let read = DispatchSemaphore(value: 0), finished = DispatchSemaphore(value: 0)
         var signalled = false
         worker.run(settings, duration: nil, update: { status in
-            if !signalled, status.readings == ReceiverReadings(batteryPercent: 65, coPpm: 3, temperatureC: 28.2) { signalled = true; read.signal() }
+            if !signalled, status.readings?.values["batteryPercent"] == 65, status.readings?.coPpm == 3,
+               status.readings?.values["temperatureC"] == 28.2 { signalled = true; read.signal() }
         }, finish: { error, _ in check(error == nil, "readings run: \(error ?? "")"); finished.signal() })
         check(read.wait(timeout: .now() + 10) == .success, "no readings from the statistics stream")
         let stopped = sbio_now()

@@ -14,7 +14,7 @@ def generate(time_sensitive=True):
         kind = 'sourcecode.swift' if name.endswith('.swift') else 'sourcecode.c.c' if name.endswith('.c') else 'sourcecode.c.h' if name.endswith('.h') else 'text.plist.entitlements' if name.endswith('.entitlements') else 'text.plist.xml'
         refs.append(obj(name, f'isa = PBXFileReference; lastKnownFileType = {kind}; path = {quoted("SentryBridge/" + name)}; sourceTree = "<group>";'))
         if name in sources: builds.append(obj(name+'build', f'isa = PBXBuildFile; fileRef = {ident(name)};'))
-    for name, path, kind in [('core', '../core/sbcore.c', 'sourcecode.c.c'), ('appicon', 'SentryBridge/AppIcon.icon', 'folder.iconcomposer.icon'), ('privacy', 'SentryBridge/PrivacyInfo.xcprivacy', 'text.xml'), ('demo', 'SentryBridge/DemoReceiver.bin', 'file'), ('notice', '../NOTICE.txt', 'text'), ('license', '../LICENSE', 'text')]:
+    for name, path, kind in [('core', '../core/sbcore.c', 'sourcecode.c.c'), ('appicon', 'SentryBridge/AppIcon.icon', 'folder.iconcomposer.icon'), ('privacy', 'SentryBridge/PrivacyInfo.xcprivacy', 'text.xml'), ('demo', 'SentryBridge/DemoReceiver.bin', 'file'), ('notice', '../NOTICE.txt', 'text'), ('license', '../LICENSE', 'text'), ('sensors', '../config/sensors.json', 'text.json')]:
         refs.append(obj(name, f'isa = PBXFileReference; lastKnownFileType = {kind}; path = {quoted(path)}; sourceTree = "<group>";'))
         obj(name+'build', f'isa = PBXBuildFile; fileRef = {ident(name)};')
     builds.append(ident('corebuild'))
@@ -25,7 +25,7 @@ def generate(time_sensitive=True):
     products = obj('products', f'isa = PBXGroup; children = ({product},); name = Products; sourceTree = "<group>";')
     group = obj('group', f'isa = PBXGroup; children = ({",".join(refs + [products])},); sourceTree = "<group>";')
     sourcephase = obj('sources', f'isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ({",".join(builds)},); runOnlyForDeploymentPostprocessing = 0;')
-    resourcephase = obj('resources', f'isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ({ident("appiconbuild")},{ident("privacybuild")},{ident("demobuild")},{ident("noticebuild")},{ident("licensebuild")},); runOnlyForDeploymentPostprocessing = 0;')
+    resourcephase = obj('resources', f'isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ({ident("appiconbuild")},{ident("privacybuild")},{ident("demobuild")},{ident("noticebuild")},{ident("licensebuild")},{ident("sensorsbuild")},); runOnlyForDeploymentPostprocessing = 0;')
     # Info.plist describes the Sideload build (the release IPA). A Lite build drops background audio from the
     # built copy, so no second plist can drift; the input path orders this after Info.plist processing.
     flavor_script = ('case "$SB_FLAVOR" in Sideload) ;; Lite) /usr/bin/plutil -replace UIBackgroundModes -json \'["location"]\' '

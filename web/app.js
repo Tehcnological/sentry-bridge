@@ -6,6 +6,7 @@ let live = false, status = null, pending = false, uiError = "", filesRevision = 
 // The EFB setup: This device (127.0.0.1) and up to MAX_EFBS Other device addresses, all on the EFB port.
 const MAX_EFBS = 16;
 let efbAddresses = [], routeLocked = false, lastFound = [], shownEfbs = "";
+let sensorTable = [];  // the receiver readings shown: config/sensors.json, the table desktop, Android and iOS read
 function element(tag, text, className) {
   const el = document.createElement(tag);
   if (text !== undefined) el.textContent = text;
@@ -362,13 +363,14 @@ function renderLive(s) {
   $("age").textContent = s.lastPacketSeconds === null ? "-" : Math.round(s.lastPacketSeconds*10)/10+"s";  // Android sends the raw float
   // Read from the receiver's statistics WebSocket while forwarding; null when stale or not sent.
   const sensors = s.sensors || {};
-  $("battery").textContent = sensors.batteryPercent == null ? "-" : sensors.batteryPercent+"%";
-  $("co").textContent = sensors.coPpm == null ? "-" : sensors.coPpm+" ppm";
-  $("temperature").textContent = sensors.temperatureC == null ? "-" : sensors.temperatureC.toFixed(1)+"°C";
+  for (const sensor of sensorTable) {
+    const value = sensors[sensor.name];
+    $("sensor-"+sensor.name).textContent = value == null ? "-" : value.toFixed(sensor.digits)+sensor.unit;
+  }
   // The receiver's own alarm level when it reported one; otherwise 50 ppm, not called the receiver's.
   const reported = s.device?.settings?.coAlarmLevel > 0, coLevel = reported ? s.device.settings.coAlarmLevel : 50;
   const co = sensors.coPpm >= coLevel ? "Carbon monoxide "+sensors.coPpm+" ppm, at or above "+(reported ? "the receiver's alarm level ("+coLevel+" ppm)." : "50 ppm.") : "";
-  $("co").classList.toggle("alarm",!!co);
+  $("sensor-coPpm")?.classList.toggle("alarm",!!co);
   const power = s.device?.settings?.Power?.powerSavings;
   const problem = co || uiError || s.error || (s.job.state === "failed" ? s.job.action+": "+s.job.error : "") || (s.state === "lost" ? "No receiver data. Check Sentry power and WiFi." : s.state === "mode" ? "Compatibility Mode is off. Enable it in Settings." : power === true ? "Power Savings is on. Disable it in Sentry's web settings before flight." : "");
   $("warning").textContent = problem; $("warning").hidden = !problem;
@@ -512,8 +514,20 @@ function restoreRoutes(request) {
 }
 appearance(); sampleState();
 $("check").disabled = true; $("start").disabled = true;
+async function loadSensors() {
+  const response = await fetch("/sensors.json");
+  if (!response.ok) throw new Error("Sensor table unavailable.");
+  sensorTable = await response.json();
+  $("sensors").replaceChildren(...sensorTable.map(sensor => {
+    const row = element("div"), value = element("dd","-");
+    value.id = "sensor-"+sensor.name;
+    row.append(element("dt",sensor.label),value);
+    return row;
+  }));
+}
 async function initialize() {
   try {
+    await loadSensors().catch(() => {});  // without the table no readings show; the bridge still works
     const adapter = await fetch("/api/status");
     if (adapter.ok) {
       status = await adapter.json(); live = status.adapter === "local";

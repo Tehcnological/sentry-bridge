@@ -12,8 +12,8 @@ section for your device to understand what works and what still needs testing.
 - **EFBs receive traffic and GPS.** Weather data is passed on, but weather display in EFBs has not
   been confirmed yet.
 - **No attitude (AHRS), CO, temperature, air-pressure or battery readings in the EFB.** Compatibility Mode does not
-  include them, for any app, ForeFlight included. Sentry Bridge reads battery, CO and temperature
-  separately and shows them on its own screen, with a warning at the Sentry's CO alarm level (at
+  include them, for any app, ForeFlight included. Sentry Bridge reads battery, CO, temperature,
+  humidity, pressure and other readings separately and shows them on its own screen, with a warning at the Sentry's CO alarm level (at
   50 ppm on iPhone and iPad).
 - **Turn off Power Savings** in the Sentry's web settings. It switches the Sentry off after 30 minutes
   without ForeFlight connected. ForeFlight is not required.

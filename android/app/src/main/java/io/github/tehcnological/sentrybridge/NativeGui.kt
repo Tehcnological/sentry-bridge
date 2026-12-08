@@ -264,9 +264,9 @@ object NativeGui {
                         output.write(("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"${fileName(id)}\"\r\nContent-Length: ${data.length()}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n").toByteArray())
                         data.inputStream().use { it.copyTo(output, 65536) }
                     }
-                    path in listOf("/", "/app.html", "/app.css", "/app.js", "/privacy.html", "/legal.html", "/legal.js") -> {
+                    path in listOf("/", "/app.html", "/app.css", "/app.js", "/privacy.html", "/legal.html", "/legal.js", "/sensors.json") -> {
                         val name = if (path == "/") "app.html" else path.drop(1)
-                        val type = when (name) { "app.css" -> "text/css"; "app.js", "legal.js" -> "text/javascript"; else -> "text/html" }
+                        val type = when (name) { "app.css" -> "text/css"; "app.js", "legal.js" -> "text/javascript"; "sensors.json" -> "application/json"; else -> "text/html" }
                         reply(200, context.assets.open(name).use { it.readBytes() }, "$type; charset=utf-8", true)
                     }
                     else -> reply(404, "{}".toByteArray())
@@ -424,7 +424,9 @@ object NativeGui {
     @Volatile private var sensors: JSONObject? = null
     @Volatile private var sensorsAt = 0L
     private var sensorThread: Thread? = null
-    /** While forwarding, listen to the receiver's /stats WebSocket for battery, CO and temperature. Read-only, like its
+    /** config/sensors.json, shipped as an asset (build.gradle.kts syncGuiAssets). */
+    private val sensorTable by lazy { JSONArray(context.assets.open("sensors.json").bufferedReader().use { it.readText() }) }
+    /** While forwarding, listen to the receiver's /stats WebSocket for the config/sensors.json readings. Read-only, like its
      *  own statistics page. The static simulator has no WebSocket, so it shows none. */
     private fun watchSensors() {
         if (simulator || sensorThread?.isAlive == true) return
@@ -437,7 +439,7 @@ object NativeGui {
                     var heard = SystemClock.elapsedRealtime()
                     NativeDiagnostics.websocket(network, config, "/stats", 1e7, null, onText = { text ->
                         heard = SystemClock.elapsedRealtime()
-                        val values = NativeDiagnostics.sensorValues(text)
+                        val values = NativeDiagnostics.sensorValues(text, sensorTable)
                         if (values.length() > 0) { sensors = values; sensorsAt = heard }
                     }) {
                         if (!forwarding()) throw IOException("Stopped.")

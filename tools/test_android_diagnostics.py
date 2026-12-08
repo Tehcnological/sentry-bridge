@@ -58,7 +58,7 @@ def main():
         assert run("lognames", "%zz.csv", "log.csv").stdout.splitlines() == ["-", "log.csv"]
         # Receiver sensors: the same readings as ws_probe.sensor_values for the shared cases.
         cases = json.loads((ROOT / "tests/data/stats-cases.json").read_text(encoding="utf-8"))
-        shown = [json.loads(line) for line in run("sensors", *(json.dumps(case["message"]) for case in cases)).stdout.splitlines()]
+        shown = [json.loads(line) for line in run("sensors", ROOT / "config/sensors.json", *(json.dumps(case["message"]) for case in cases)).stdout.splitlines()]
         assert shown == [case["expected"] for case in cases], shown
         assert "passed" in run("follow").stdout
         assert "passed" in run("power").stdout
