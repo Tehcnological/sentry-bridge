@@ -621,7 +621,8 @@ def sbs_lines(t: Target, now: float, stale_s: float, when: str) -> str:
 
     alt = str(t.alt_ft) if fresh(t.alt_ft, t.alt_t) else ""
     gs = str(round(t.gs_kt)) if fresh(t.gs_kt, t.gs_t) else ""
-    trk = str(round(t.track_deg) % 360) if fresh(t.track_deg, t.trk_t) else ""
+    # SBS has only a ground track field: a heading (track_type 2 or 3) is not one
+    trk = str(round(t.track_deg) % 360) if t.track_type == 1 and fresh(t.track_deg, t.trk_t) else ""
     vs = str(t.vs_fpm) if fresh(t.vs_fpm, t.vs_t) else ""
     lat, lon = f"{t.lat:.5f}", f"{t.lon:.5f}"
 
@@ -657,8 +658,9 @@ def target_json(t: Target, now: float, stale_s: float) -> str:
         s += f',"alt_baro":{t.alt_ft}'
     if t.gs_kt is not None and now - t.gs_t <= stale_s:
         s += f',"gs":{t.gs_kt:.1f}'
-    if t.track_deg is not None and now - t.trk_t <= stale_s:
-        s += f',"track":{t.track_deg:.1f}'
+    if t.track_deg is not None and now - t.trk_t <= stale_s:   # GDL90 track type: 1 track, 2 mag/3 true heading
+        field = {2: "mag_heading", 3: "true_heading"}.get(t.track_type, "track")
+        s += f',"{field}":{t.track_deg:.1f}'
     if t.vs_fpm is not None and now - t.vs_t <= stale_s:
         s += f',"baro_rate":{t.vs_fpm}'
     return s + (f',"lat":{t.lat:.6f},"lon":{t.lon:.6f},"seen_pos":{now - t.pos_t:.1f},"messages":{t.msgs},'

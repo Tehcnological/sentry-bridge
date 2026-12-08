@@ -1003,7 +1003,8 @@ int sb_sbs_lines(const sb_target *t, double now, double stale_s, const char *whe
     if (!reported(t, now, stale_s)) { buf[0] = 0; return 0; }
     if (t->has_alt && now - t->alt_t <= stale_s) snprintf(alt, sizeof alt, "%ld", (long)t->alt_ft);
     if (t->has_gs && now - t->gs_t <= stale_s) snprintf(gs, sizeof gs, "%ld", pyround(t->gs_kt));
-    if (t->has_trk && now - t->trk_t <= stale_s) snprintf(trk, sizeof trk, "%ld", pymod_l(pyround(t->track_deg), 360));
+    /* SBS has only a ground track field: a heading (track_type 2 or 3) is not one */
+    if (t->has_trk && t->track_type == 1 && now - t->trk_t <= stale_s) snprintf(trk, sizeof trk, "%ld", pymod_l(pyround(t->track_deg), 360));
     if (t->has_vs && now - t->vs_t <= stale_s) snprintf(vs, sizeof vs, "%ld", (long)t->vs_fpm);
     snprintf(lat, sizeof lat, "%.5f", t->lat);
     snprintf(lon, sizeof lon, "%.5f", t->lon);
@@ -1045,7 +1046,9 @@ int sb_target_json(const sb_target *t, double now, double stale_s, char *buf, si
     if (!t->airborne) put(&o, ",\"alt_baro\":\"ground\"");
     else if (t->has_alt && now - t->alt_t <= stale_s) put(&o, ",\"alt_baro\":%ld", (long)t->alt_ft);
     if (t->has_gs && now - t->gs_t <= stale_s) put(&o, ",\"gs\":%.1f", t->gs_kt);
-    if (t->has_trk && now - t->trk_t <= stale_s) put(&o, ",\"track\":%.1f", t->track_deg);
+    if (t->has_trk && now - t->trk_t <= stale_s) /* GDL90 track type: 1 true track, 2 magnetic heading, 3 true heading */
+        put(&o, ",\"%s\":%.1f", t->track_type == 2 ? "mag_heading" : t->track_type == 3 ? "true_heading" : "track",
+            t->track_deg);
     if (t->has_vs && now - t->vs_t <= stale_s) put(&o, ",\"baro_rate\":%ld", (long)t->vs_fpm);
     put(&o, ",\"lat\":%.6f,\"lon\":%.6f,\"seen_pos\":%.1f,\"messages\":%lu,\"seen\":%.1f}", t->lat, t->lon,
         now - t->pos_t, (unsigned long)t->msgs, now - t->last_seen);

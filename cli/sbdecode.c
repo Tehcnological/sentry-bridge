@@ -95,6 +95,7 @@ static void print_sbs(uint32_t icao, double now) {
         if (t->used && t->icao == icao && sb_sbs_lines(t, now, g_bridge.cfg.stale_s, when, out, sizeof out))
             fputs(out, stdout);
     }
+    fflush(stdout); /* as the JSON output: a pipe is fully buffered otherwise */
 }
 
 static void print_modes(const uint8_t *m, double now) {
