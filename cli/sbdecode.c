@@ -32,6 +32,8 @@
 #include <time.h>
 #endif
 
+#include "cli_time.h"
+
 static sb_bridge g_bridge; /* about 200 KB: not on the stack */
 static int g_sbs;           /* --sbs-out */
 
@@ -81,23 +83,6 @@ static void print_position(uint32_t icao, int addr_type, double now) {
             return;
         }
     }
-}
-
-/* The BaseStation date and time fields, local time: "yyyy/mm/dd,HH:MM:SS.mmm" */
-static void sbs_when(char *out, size_t cap) {
-#ifdef _WIN32
-    SYSTEMTIME st;
-    GetLocalTime(&st);
-    snprintf(out, cap, "%04u/%02u/%02u,%02u:%02u:%02u.%03u", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute,
-             st.wSecond, st.wMilliseconds);
-#else
-    struct timespec ts;
-    struct tm lt;
-    clock_gettime(CLOCK_REALTIME, &ts);
-    localtime_r(&ts.tv_sec, &lt);
-    snprintf(out, cap, "%04d/%02d/%02d,%02d:%02d:%02d.%03ld", lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday,
-             lt.tm_hour, lt.tm_min, lt.tm_sec, ts.tv_nsec / 1000000L);
-#endif
 }
 
 /* --sbs-out: the SBS lines of each tracked target with this address (one per address type) */

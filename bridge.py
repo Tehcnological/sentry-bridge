@@ -597,7 +597,7 @@ class Bridge:
 # ------------------------------------------------------------------ feeds for other traffic tools
 # Mirrors sb_sbs_lines and sb_target_json in core/sbcore.c; tests/test_core_parity.py compares them.
 
-_JSON_TYPE = ("adsb_icao", "adsb_other", "tisb_icao", "tisb_other")
+_JSON_TYPE = ("adsb_icao", "adsb_other", "tisb_icao", "tisb_other", "adsb_other")  # 4: UAT surface vehicle
 
 
 def _reported(t: Target, now: float, stale_s: float) -> bool:
@@ -646,7 +646,7 @@ def target_json(t: Target, now: float, stale_s: float) -> str:
     if not _reported(t, now, stale_s):
         return ""
     other = "" if t.addr_type in (0, 2) else "~"   # not an ICAO address, as dump1090 marks it
-    kind = _JSON_TYPE[t.addr_type] if 0 <= t.addr_type < 4 else "unknown"
+    kind = _JSON_TYPE[t.addr_type] if 0 <= t.addr_type < len(_JSON_TYPE) else "unknown"
     s = f'{{"hex":"{other}{t.icao:06x}","type":"{kind}"'
     cs = _clean_callsign(t.callsign)
     if cs:
@@ -797,6 +797,10 @@ def write_feeds(bridge: Bridge, now: float, a, clients: list, state: dict, log):
             os.replace(a.json + ".tmp", a.json)
             state["json_failed"] = False
         except OSError as e:
+            try:
+                os.remove(a.json + ".tmp")
+            except OSError:
+                pass
             if not state.get("json_failed"):
                 log(f"cannot write {a.json} ({e})")
             state["json_failed"] = True
@@ -934,7 +938,7 @@ def run(a) -> int:
     try:
         while True:
             timeout = max(0.0, next_tick - time.monotonic())
-            ready, _, _ = select.select(socks, [], [], timeout)
+            ready, _, _ = select.select(socks + clients, [], [], timeout)
             now = time.monotonic()
             if rx in ready:
                 data, (src, _) = rx.recvfrom(65535)
@@ -967,6 +971,19 @@ def run(a) -> int:
                     log(f"SBS client connected ({len(clients)} of {MAX_SBS_CLIENTS})")
                 elif c is not None:
                     c.close()
+                    log(f"SBS client refused: all {MAX_SBS_CLIENTS} connections in use")
+            # A client that closed is noticed here, not only when a send to it fails (none while no traffic).
+            for c in [c for c in clients if c in ready]:
+                try:
+                    gone = not c.recv(256)
+                except BlockingIOError:
+                    gone = False
+                except OSError:
+                    gone = True
+                if gone:
+                    c.close()
+                    clients.remove(c)
+                    log("SBS client disconnected")
             if a.sentry_ip and bridge.stream_starts != checked_starts:
                 checked_starts = bridge.stream_starts
                 web.put(lambda: check_power_savings(http_host, log))

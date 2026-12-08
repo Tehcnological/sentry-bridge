@@ -577,6 +577,8 @@ static int web_start(const options *o) {
 
 /* ------------------------------------------------------------------ SBS and aircraft.json feeds */
 
+#include "cli_time.h"
+
 static void set_nonblock(sock_t s) {
 #ifdef _WIN32
     u_long nb = 1;
@@ -609,23 +611,6 @@ static sock_t tcp_listen(uint32_t ip, int port, char *err, size_t cap) {
     return s;
 }
 
-/* The BaseStation date and time fields, local time: "yyyy/mm/dd,HH:MM:SS.mmm" */
-static void sbs_when(char *out, size_t cap) {
-#ifdef _WIN32
-    SYSTEMTIME st;
-    GetLocalTime(&st);
-    snprintf(out, cap, "%04u/%02u/%02u,%02u:%02u:%02u.%03u", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute,
-             st.wSecond, st.wMilliseconds);
-#else
-    struct timespec ts;
-    struct tm lt;
-    clock_gettime(CLOCK_REALTIME, &ts);
-    localtime_r(&ts.tv_sec, &lt);
-    snprintf(out, cap, "%04d/%02d/%02d,%02d:%02d:%02d.%03ld", lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday,
-             lt.tm_hour, lt.tm_min, lt.tm_sec, ts.tv_nsec / 1000000L);
-#endif
-}
-
 /* After each tick: SBS lines to every client, dropping one that cannot take them at once (slow or gone),
    and aircraft.json rewritten through a temporary file so readers never see half of it. */
 static void write_feeds(const sb_bridge *b, double now, const options *o, sock_t *clients, int *nclients) {
@@ -637,7 +622,7 @@ static void write_feeds(const sb_bridge *b, double now, const options *o, sock_t
     if (o->json_path) {
         snprintf(tmp, sizeof tmp, "%s.tmp", o->json_path);
         f = fopen(tmp, "wb");
-        if (f) fprintf(f, "{\"now\":%.1f,\"messages\":%lu,\"aircraft\":[", (double)time(NULL),
+        if (f) fprintf(f, "{\"now\":%.1f,\"messages\":%lu,\"aircraft\":[", wall_now(),
                        (unsigned long)sb_get_stats(b)->modes_msgs + sb_get_stats(b)->uat_msgs);
     }
     for (i = 0; i < SB_MAX_TARGETS; i++) {
@@ -658,18 +643,20 @@ static void write_feeds(const sb_bridge *b, double now, const options *o, sock_t
         }
     }
     if (o->json_path) {
-        int ok = f != NULL;
+        int ok = f != NULL, err = f ? 0 : errno;
         if (f) {
             fputs("]}\n", f);
             ok = !ferror(f);
             ok = fclose(f) == 0 && ok;
+            if (!ok) err = errno;
         }
 #ifdef _WIN32
-        ok = ok && MoveFileExA(tmp, o->json_path, MOVEFILE_REPLACE_EXISTING);
+        if (ok && !MoveFileExA(tmp, o->json_path, MOVEFILE_REPLACE_EXISTING)) { ok = 0; err = (int)GetLastError(); }
 #else
-        ok = ok && rename(tmp, o->json_path) == 0;
+        if (ok && rename(tmp, o->json_path) != 0) { ok = 0; err = errno; }
 #endif
-        if (!ok && !json_failed) logm("cannot write %s", o->json_path);
+        if (!ok) remove(tmp);
+        if (!ok && !json_failed) logm("cannot write %s (error %d)", o->json_path, err);
         json_failed = !ok;
     }
 }
@@ -766,7 +753,7 @@ static int run(options *o) {
         fd_set rf;
         struct timeval tv;
         double wait = next_tick - mono_now(), now, m;
-        int maxfd = (int)rx, r;
+        int maxfd = (int)rx, r, k;
         if (wait < 0) wait = 0;
         if (wait > 0.5) wait = 0.5;
         tv.tv_sec = (long)wait;
@@ -775,6 +762,7 @@ static int run(options *o) {
         FD_SET(rx, &rf);
         if (ann != SOCK_BAD) { FD_SET(ann, &rf); if ((int)ann > maxfd) maxfd = (int)ann; }
         if (sbs != SOCK_BAD) { FD_SET(sbs, &rf); if ((int)sbs > maxfd) maxfd = (int)sbs; }
+        for (k = 0; k < nclients; k++) { FD_SET(clients[k], &rf); if ((int)clients[k] > maxfd) maxfd = (int)clients[k]; }
         r = select(maxfd + 1, &rf, NULL, NULL, &tv);
         if (r < 0) {
 #ifndef _WIN32
@@ -828,7 +816,24 @@ static int run(options *o) {
                 setsockopt(c, SOL_SOCKET, SO_SNDBUF, (const char *)&sz, sizeof sz);
                 clients[nclients++] = c;
                 logm("SBS client connected (%d of %d)", nclients, MAX_SBS_CLIENTS);
-            } else if (c != SOCK_BAD) closesock(c);
+            } else if (c != SOCK_BAD) {
+                closesock(c);
+                logm("SBS client refused: all %d connections in use", MAX_SBS_CLIENTS);
+            }
+        }
+        /* A client that closed is noticed here, not only when a send to it fails (none while no traffic). */
+        for (k = 0; r > 0 && k < nclients;) {
+            char scratch[256];
+            int got;
+            if (!FD_ISSET(clients[k], &rf) || (got = (int)recv(clients[k], scratch, sizeof scratch, 0)) > 0) { k++; continue; }
+#ifdef _WIN32
+            if (got < 0 && WSAGetLastError() == WSAEWOULDBLOCK) { k++; continue; }
+#else
+            if (got < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) { k++; continue; }
+#endif
+            closesock(clients[k]);
+            clients[k] = clients[--nclients];
+            logm("SBS client disconnected");
         }
         if (o->has_sentry && sb_stream_starts(&b) != checked_starts) {
             checked_starts = sb_stream_starts(&b);

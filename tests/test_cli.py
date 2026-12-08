@@ -304,6 +304,28 @@ class TestCli(unittest.TestCase):
                 self.assertEqual(p.returncode, 2, f"{name} {args}: {text}")
                 self.assertTrue("dest" in text or "unicast" in text, f"{name} {args}: {text}")
 
+    def test_sbs_clients_that_close_free_their_slot_without_traffic(self):
+        for name, cmd in self.each():
+            port = free_udp()
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+                tcp = probe.getsockname()[1]
+            run = Running(cmd, ["--listen-port", str(port), "--sentry-ip", "", "--announce-port", "0", "--sbs", str(tcp)])
+            try:
+                self.assertTrue(run.wait_for(f"SBS feed on TCP 127.0.0.1:{tcp}"), run.log)
+                for i in range(10):   # more than the 8 slots, one at a time, with no traffic at all
+                    socket.create_connection(("127.0.0.1", tcp), timeout=5).close()
+                    self.assertTrue(run.wait_for("SBS client disconnected", timeout=5), f"{name}: {run.log}")
+                last = socket.create_connection(("127.0.0.1", tcp), timeout=2)
+                self.assertTrue(run.wait_for("SBS client connected", timeout=5), run.log)
+                last.settimeout(1.5)
+                with self.assertRaises(socket.timeout, msg=f"{name}: a free slot keeps the connection open"):
+                    last.recv(1)
+                last.close()
+                self.assertNotIn("refused", run.log, name)
+            finally:
+                run.stop()
+
     def test_sbs_and_aircraft_json_feeds(self):
         """--sbs serves BaseStation lines on loopback by default, without --dest; --json keeps a whole
         aircraft.json in place."""
@@ -328,8 +350,12 @@ class TestCli(unittest.TestCase):
                                 tx.sendto(d, ("127.0.0.1", port))
                             time.sleep(0.25)
                     text = b""
+                    deadline = time.monotonic() + 20
                     while text.count(b"MSG,3,") < 2:
-                        text += client.recv(65536)
+                        chunk = client.recv(65536)
+                        self.assertTrue(chunk, "the bridge closed the SBS connection")
+                        self.assertLess(time.monotonic(), deadline, "no SBS traffic")
+                        text += chunk
                     client.close()
                     with open(path) as f:
                         doc = json.load(f)

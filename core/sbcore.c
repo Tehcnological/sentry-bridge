@@ -1030,7 +1030,8 @@ int sb_sbs_lines(const sb_target *t, double now, double stale_s, const char *whe
 }
 
 int sb_target_json(const sb_target *t, double now, double stale_s, char *buf, size_t cap) {
-    static const char *const types[] = {"adsb_icao", "adsb_other", "tisb_icao", "tisb_other"};
+    /* GDL90 address types 0-4; a UAT surface vehicle (4) has no dump1090 type of its own */
+    static const char *const types[] = {"adsb_icao", "adsb_other", "tisb_icao", "tisb_other", "adsb_other"};
     outbuf o;
     char cs[9];
     if (!cap) return 0;
@@ -1038,7 +1039,7 @@ int sb_target_json(const sb_target *t, double now, double stale_s, char *buf, si
     if (!reported(t, now, stale_s)) { buf[0] = 0; return 0; }
     /* "~" marks an address that is not an ICAO one, as dump1090 does */
     put(&o, "{\"hex\":\"%s%06x\",\"type\":\"%s\"", t->addr_type == 0 || t->addr_type == 2 ? "" : "~",
-        (unsigned)t->icao, t->addr_type < 4 ? types[t->addr_type] : "unknown");
+        (unsigned)t->icao, t->addr_type < 5 ? types[t->addr_type] : "unknown");
     clean_callsign(t, cs);
     if (cs[0]) put(&o, ",\"flight\":\"%s\"", cs);
     if (!t->airborne) put(&o, ",\"alt_baro\":\"ground\"");
