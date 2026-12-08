@@ -9,8 +9,9 @@ are free for public repositories. The Windows and macOS jobs can instead run on 
 
 | Check | Runner | What it does |
 |---|---|---|
-| Lint | `ubuntu-latest` | Python syntax and pyflakes rules (ruff), C with warnings as errors (GCC) |
+| Lint | `ubuntu-latest` | Python syntax and pyflakes rules (ruff), C with warnings as errors (GCC), clang static analyzer with findings as errors |
 | Linux (Python 3.10, 3.13) | `ubuntu-latest` | `tools/test_posix.py`: native build, full test suite, UDP smoke test, 100,000 corruption inputs under ASan and UBSan |
+| Sanitizers | `ubuntu-latest` | `tools/test_sanitizers.py`: the tests that drive the C core (parity, traffic, firmware, CLI, sbdecode) against an AddressSanitizer and UndefinedBehaviorSanitizer build; any report or skip fails |
 | Windows | `windows-latest` | `tools/Test-Local.ps1`: MSVC build, full test suite, packaged control tool and GUI smoke tests, 100,000 corruption inputs under ASan |
 | macOS | `macos-latest` | `tools/test_posix.py` |
 | Android | `ubuntu-latest` | Unsigned release APK with the pinned SDK, NDK and Gradle; package name and JNI exports in all three ABIs; `tools/test_android_diagnostics.py` |
@@ -21,6 +22,10 @@ are free for public repositories. The Windows and macOS jobs can instead run on 
 
 No test may be skipped on any runner: `tools/ci_report.py` fails the job if one is, and shows failed
 tests as annotations on the pull request.
+
+CodeQL ([`.github/workflows/codeql.yml`](../.github/workflows/codeql.yml)) analyzes the C and Python code
+on every pull request, every push to `master` and weekly, and posts its findings under Security > Code
+scanning. It is not part of the required check.
 
 ## Keeping runs down
 
