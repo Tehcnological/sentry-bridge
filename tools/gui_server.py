@@ -441,7 +441,7 @@ class Controller:
             reported.discard(current)
 
     def _read_sensors(self, cancel, host, port, previous=None):
-        """While forwarding, listen to the receiver's /stats WebSocket for battery, CO and temperature.
+        """While forwarding, listen to the receiver's /stats WebSocket for the config/sensors.json readings.
         Read-only, like its own statistics page: the handshake, pong replies and a close. Every wait
         checks cancel at least every ws_probe.STEP_S, and a replacement starts after the reader it replaces."""
         if previous is not None:

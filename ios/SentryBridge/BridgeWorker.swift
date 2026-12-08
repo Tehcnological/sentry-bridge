@@ -91,7 +91,7 @@ struct BridgeSnapshot {
     var receiverContact: String?
     /// Latest shared-input rebind result after a WiFi address change; nil when none happened.
     var inputRebind: String?
-    /// Fresh battery, CO and temperature from the receiver's statistics stream; nil when none or stale.
+    /// Fresh config/sensors.json readings from the receiver's statistics stream; nil when none or stale.
     var readings: ReceiverReadings?
     /// The EFB addresses this run now sends to after following a moved EFB; nil while unchanged.
     var followedAddresses: [String]?

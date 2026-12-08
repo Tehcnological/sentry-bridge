@@ -1,0 +1,11 @@
+[
+  {"name": "batteryPercent", "suffixes": ["batterycapacity_%"], "low": 0, "high": 100, "digits": 0, "unit": "%", "label": "Battery"},
+  {"name": "coPpm", "suffixes": ["co_sensor_ppm"], "low": 0, "high": 2000, "digits": 0, "unit": " ppm", "label": "CO"},
+  {"name": "temperatureC", "suffixes": ["ats.temp_c", "baro.temp_c"], "low": -40, "high": 85, "digits": 1, "unit": "°C", "label": "Temperature"},
+  {"name": "humidityPercent", "suffixes": ["ats.humidity_prh"], "low": 0, "high": 100, "digits": 0, "unit": "%", "label": "Humidity"},
+  {"name": "pressureMbar", "suffixes": ["baro.pressure_mbar"], "low": 300, "high": 1100, "digits": 0, "unit": " mbar", "label": "Pressure"},
+  {"name": "pressureAltitudeFt", "suffixes": ["baro.altitude_m"], "low": -600, "high": 10000, "scale": 3.28084, "digits": 0, "unit": " ft", "label": "Pressure altitude"},
+  {"name": "batteryVolts", "suffixes": ["batteryvoltage_mv"], "low": 2500, "high": 5000, "scale": 0.001, "digits": 2, "unit": " V", "label": "Battery voltage"},
+  {"name": "lightLux", "suffixes": ["als_lux"], "low": 0, "high": 200000, "digits": 0, "unit": " lux", "label": "Light"},
+  {"name": "uptimeMin", "suffixes": ["uptime_s"], "low": 0, "high": 1000000000, "scale": 0.016666666666666666, "digits": 0, "unit": " min", "label": "Uptime"}
+]

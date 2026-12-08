@@ -18,7 +18,8 @@ ASSETS = {"/": ("web/app.html", "text/html; charset=utf-8"),
           "/legal.js": ("web/legal.js", "text/javascript; charset=utf-8"),
           "/privacy.html": ("web/privacy.html", "text/html; charset=utf-8"),
           "/legal.html": ("web/legal.html", "text/html; charset=utf-8"),
-          "/favicon.svg": ("web/favicon.svg", "image/svg+xml")}
+          "/favicon.svg": ("web/favicon.svg", "image/svg+xml"),
+          "/sensors.json": ("config/sensors.json", "application/json; charset=utf-8")}
 
 
 class Handler(BaseHTTPRequestHandler):

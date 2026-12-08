@@ -28,7 +28,7 @@ bridge runs, the bridge warns instead of switching it back.
 3. **Sends** one standard GDL90 traffic report per aircraft per second to the EFB. Positions are never
    predicted; an aircraft is dropped 15 seconds after its last position.
 4. **Keeps the Sentry in Compatibility Mode** after power cycles, and warns if Power Savings is on.
-5. **Shows the Sentry's battery, CO and temperature** on its own screen. The Sentry publishes these on
+5. **Shows the Sentry's battery, CO, temperature and other sensor readings** on its own screen. The Sentry publishes these on
    a separate statistics feed, not in the data EFBs receive.
 
 ## One decoder, several apps

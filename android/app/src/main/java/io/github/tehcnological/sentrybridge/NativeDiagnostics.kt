@@ -356,13 +356,6 @@ object NativeDiagnostics {
             .put("weatherDisplayVerified", false).toString(2)
     }
 
-    // Sensor values shown from the receiver's /stats WebSocket: the same table as ws_probe.SENSORS
-    // (tests/data/stats-cases.json). Matched on the end of the flattened path; the first plausible number wins.
-    private class Sensor(val name: String, val suffixes: List<String>, val low: Double, val high: Double, val digits: Int)
-    private val sensors = listOf(Sensor("batteryPercent", listOf("batterycapacity_%"), 0.0, 100.0, 0),
-        Sensor("coPpm", listOf("co_sensor_ppm"), 0.0, 2000.0, 0),
-        Sensor("temperatureC", listOf("ats.temp_c", "baro.temp_c"), -40.0, 85.0, 1))  // the baro sensor reads the warm board
-
     private fun flatten(value: Any?, prefix: String, out: MutableList<Pair<String, Any?>>) {
         when (value) {
             is JSONObject -> value.keys().forEach { flatten(value.opt(it), if (prefix.isEmpty()) it else "$prefix.$it", out) }
@@ -371,20 +364,26 @@ object NativeDiagnostics {
         }
     }
 
-    /** Plausible battery, CO and temperature readings in a /stats message; absent ones are left out. */
-    fun sensorValues(text: String): JSONObject {
+    /** Plausible readings in a /stats message; absent ones are left out. table is config/sensors.json (the same
+     *  table as ws_probe.SENSORS and iOS): matched on the end of the flattened path, the first plausible raw
+     *  number wins, then it is multiplied by the optional scale and rounded half up to digits. */
+    fun sensorValues(text: String, table: JSONArray): JSONObject {
         val flat = mutableListOf<Pair<String, Any?>>()
         flatten(runCatching { JSONObject(text) }.getOrNull() ?: return JSONObject(), "", flat)
         val out = JSONObject()
-        for (sensor in sensors) {
-            val found = sensor.suffixes.firstNotNullOfOrNull { suffix ->
+        for (i in 0 until table.length()) {
+            val sensor = table.getJSONObject(i)
+            val suffixes = sensor.getJSONArray("suffixes")
+            val low = sensor.getDouble("low"); val high = sensor.getDouble("high"); val digits = sensor.getInt("digits")
+            val found = (0 until suffixes.length()).firstNotNullOfOrNull { s ->
+                val suffix = suffixes.getString(s)
                 flat.firstNotNullOfOrNull { (key, value) ->
-                    (value as? Number)?.toDouble()?.takeIf { (key == suffix || key.endsWith(".$suffix")) && it in sensor.low..sensor.high }
+                    (value as? Number)?.toDouble()?.takeIf { (key == suffix || key.endsWith(".$suffix")) && it in low..high }
                 }
             } ?: continue
-            val scale = Math.pow(10.0, sensor.digits.toDouble())
-            val rounded = Math.floor(found * scale + 0.5)  // half up, as ws_probe rounds
-            if (sensor.digits == 0) out.put(sensor.name, rounded.toLong()) else out.put(sensor.name, rounded / scale)
+            val scale = Math.pow(10.0, digits.toDouble())
+            val rounded = Math.floor(found * sensor.optDouble("scale", 1.0) * scale + 0.5)  // half up, as ws_probe rounds
+            if (digits == 0) out.put(sensor.getString("name"), rounded.toLong()) else out.put(sensor.getString("name"), rounded / scale)
         }
         return out
     }

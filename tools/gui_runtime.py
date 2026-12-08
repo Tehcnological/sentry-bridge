@@ -485,8 +485,11 @@ class Simulator:
                 self.close_connection = True
                 try:
                     while not owner.stop_event.is_set():
-                        body = json.dumps({"CO_SENSOR_PPM": 0, "batteryCapacity_%": 80, "CO_SENSOR_STATE": 1,
-                                           "sensor": {"ats": {"temp_c": 21.5}, "baro": {"temp_c": 27.0}}}).encode()
+                        body = json.dumps({"uptime_s": 600, "CO_SENSOR_PPM": 0, "batteryCapacity_%": 80,
+                                           "batteryVoltage_mv": 3900, "CO_SENSOR_STATE": 1,
+                                           "sensor": {"als_Lux": 120, "ats": {"humidity_pRH": 40.2, "temp_c": 21.5},
+                                                      "baro": {"temp_c": 27.0, "pressure_mbar": 1013.2,
+                                                               "altitude_m": 0.5}}}).encode()
                         self.wfile.write(bytes([0x81, 126]) + len(body).to_bytes(2, "big") + body)
                         self.wfile.flush()
                         owner.stop_event.wait(.5)

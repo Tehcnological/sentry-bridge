@@ -240,26 +240,27 @@ def flatten(obj, prefix: str = "") -> dict:
     return out
 
 
-# Sensor values the bridge shows from the Sentry's /stats WebSocket. Matched on the end of the flattened
-# path, so the nesting may change; the first listed suffix with a plausible number wins. Android applies
-# the same table (NativeDiagnostics.sensorValues; tests/data/stats-cases.json keeps them in step).
-SENSORS = (("batteryPercent", ("batterycapacity_%",), 0, 100, 0),
-           ("coPpm", ("co_sensor_ppm",), 0, 2000, 0),
-           ("temperatureC", ("ats.temp_c", "baro.temp_c"), -40, 85, 1))  # the baro sensor reads the warm board
+# Sensor values the bridge shows from the Sentry's /stats WebSocket: config/sensors.json, which Android
+# and iOS read too (tests/data/stats-cases.json checks all three). Matched on the end of the flattened
+# path, so the nesting may change; the first listed suffix with a plausible raw number (low..high) wins,
+# then it is multiplied by the optional scale and rounded half up to digits.
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "config", "sensors.json"), encoding="utf-8") as _table:
+    SENSORS = json.load(_table)
 
 
 def sensor_values(obj) -> dict:
-    """Plausible battery, CO and temperature readings in a /stats message; absent ones are left out."""
+    """Plausible readings in a /stats message, by sensor name; absent ones are left out."""
     flat = {key.lower(): value for key, value in flatten(obj).items()}
     out = {}
-    for name, suffixes, low, high, digits in SENSORS:
-        for suffix in suffixes:
+    for sensor in SENSORS:
+        low, high, digits = sensor["low"], sensor["high"], sensor["digits"]
+        for suffix in sensor["suffixes"]:
             found = [v for k, v in flat.items() if (k == suffix or k.endswith("." + suffix))
                      and isinstance(v, (int, float)) and not isinstance(v, bool) and low <= v <= high]
             if found:
-                scale = 10 ** digits  # half up, as the Kotlin copy rounds
-                value = math.floor(found[0] * scale + .5)
-                out[name] = value / scale if digits else int(value)
+                scale = 10 ** digits  # half up, as Android and iOS round
+                value = math.floor(found[0] * sensor.get("scale", 1) * scale + .5)
+                out[sensor["name"]] = value / scale if digits else int(value)
                 break
     return out
 

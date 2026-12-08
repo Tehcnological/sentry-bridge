@@ -1,14 +1,22 @@
 import Foundation
 
-/// Battery, CO and temperature from the receiver's /stats WebSocket, the same table as desktop
-/// (ws_probe.SENSORS) and Android (NativeDiagnostics.sensorValues); tests/data/stats-cases.json keeps
-/// them in step. Values are matched on the end of the flattened path, so the nesting may change; the
-/// first listed suffix with a plausible number wins.
+/// One row of config/sensors.json, the table desktop (ws_probe.SENSORS) and Android
+/// (NativeDiagnostics.sensorValues) read too; tests/data/stats-cases.json checks all three.
+struct Sensor: Decodable {
+    let name: String, suffixes: [String], low: Double, high: Double, digits: Int, unit: String, label: String
+    let scale: Double?
+}
+
+/// Readings from the receiver's /stats WebSocket, by Sensor.name. Values are matched on the end of
+/// the flattened path, so the nesting may change; the first listed suffix with a plausible raw
+/// number wins, then it is multiplied by the optional scale and rounded half up to digits.
 struct ReceiverReadings: Equatable {
-    var batteryPercent: Int?
-    var coPpm: Int?
-    var temperatureC: Double?
-    var isEmpty: Bool { batteryPercent == nil && coPpm == nil && temperatureC == nil }
+    /// The bundled config/sensors.json; the host tests set it from the checkout.
+    static var table: [Sensor] = Bundle.main.url(forResource: "sensors", withExtension: "json")
+        .flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode([Sensor].self, from: $0) } ?? []
+    var values: [String: Double] = [:]
+    var isEmpty: Bool { values.isEmpty }
+    var coPpm: Int? { values["coPpm"].map { Int($0) } }
     /// CO level the warning starts at. iOS does not read the receiver's own alarm level, so the
     /// warning never calls this level the receiver's (the same wording as desktop and Android then).
     static let coWarningPpm = 50
@@ -16,29 +24,27 @@ struct ReceiverReadings: Equatable {
         guard let coPpm, coPpm >= Self.coWarningPpm else { return nil }
         return "Carbon monoxide \(coPpm) ppm, at or above 50 ppm."
     }
-    var battery: String { batteryPercent.map { "\($0)%" } ?? "-" }
-    var co: String { coPpm.map { "\($0) ppm" } ?? "-" }
-    var temperature: String { temperatureC.map { String(format: "%.1f°C", $0) } ?? "-" }
+    func text(_ sensor: Sensor) -> String {
+        values[sensor.name].map { String(format: "%.\(sensor.digits)f", $0) + sensor.unit } ?? "-"
+    }
 
     /// Plausible readings in one /stats message; nil when it is not UTF-8 JSON (the message is skipped).
     static func parse(_ data: Data) -> ReceiverReadings? {
         guard let text = String(data: data, encoding: .utf8), let value = StatsJSON.parse(text) else { return nil }
         let flat = flatten(value)
-        // The first suffix with a plausible number wins; the baro sensor reads the warm board.
-        func reading(_ suffixes: [String], _ low: Double, _ high: Double, scale: Double) -> Double? {
-            for suffix in suffixes {
+        var out = ReceiverReadings()
+        for sensor in table {
+            for suffix in sensor.suffixes {
                 if let found = flat.first(where: { (key, number) in
-                    (key == suffix || key.hasSuffix("." + suffix)) && number.map { low <= $0 && $0 <= high } == true
+                    (key == suffix || key.hasSuffix("." + suffix)) && number.map { sensor.low <= $0 && $0 <= sensor.high } == true
                 })?.1 {
-                    return (found * scale + 0.5).rounded(.down) / scale  // half up, as desktop and Android round
+                    let scale = pow(10, Double(sensor.digits))
+                    // Half up, as desktop and Android round.
+                    out.values[sensor.name] = (found * (sensor.scale ?? 1) * scale + 0.5).rounded(.down) / scale
+                    break
                 }
             }
-            return nil
         }
-        var out = ReceiverReadings()
-        out.batteryPercent = reading(["batterycapacity_%"], 0, 100, scale: 1).map { Int($0) }
-        out.coPpm = reading(["co_sensor_ppm"], 0, 2000, scale: 1).map { Int($0) }
-        out.temperatureC = reading(["ats.temp_c", "baro.temp_c"], -40, 85, scale: 10)
         return out
     }
     /// Lower-case flattened paths ("sensor.ats.temp_c", "list[0].x") in document order, with the

@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ("sentry-bridge-gui.exe", "sentry-ctl.exe", "sentry-bridge.apk", "sentry-bridge.ipa")
 # What the IPA is built from (the Xcode project's inputs, including the license texts it bundles);
 # its report pins these blobs.
-IPA_SOURCES, IPA_FILES = ("ios/", "core/"), ("LICENSE", "NOTICE.txt")
+IPA_SOURCES, IPA_FILES = ("ios/", "core/"), ("LICENSE", "NOTICE.txt", "config/sensors.json")
 CERTIFICATE = "1afa17aec207256b2352089f9d4e0a1417d09c859e11fa349aef8d45d0a019c5"
 DISTRIBUTION_ASSETS = ASSETS + ("sentry-bridge-source.zip", "LICENSE", "NOTICE.txt")
 IOS_DISTRIBUTION_ASSETS = ("sentry-bridge.ipa", "sentry-bridge-source.zip", "LICENSE", "NOTICE.txt")
@@ -28,7 +28,7 @@ SOURCE_DIRS = ("notices", "core", "cli", "firmware", "android", "tests", "tools"
 ROOT_FILES = (".gitignore", "Run-Gui.cmd", "CMakeLists.txt", "LICENSE", "NOTICE.txt", "README.md", "bridge.py", "capture.py",
               "gdl90.py", "sentry_ctl.py", "sim.py", "uat.py", "ws_probe.py",
               "requirements.txt", "requirements-dev.txt", "requirements-build.txt")
-PUBLIC_ASSETS = ("config/android-simulator.json", "tests/data/stats-cases.json", "web/app.html", "web/app.css", "web/app.js",
+PUBLIC_ASSETS = ("config/android-simulator.json", "config/sensors.json", "tests/data/stats-cases.json", "web/app.html", "web/app.css", "web/app.js",
                  "web/favicon.svg", "web/privacy.html", "web/legal.html", "web/legal.js",
                  # Build inputs listed by name: a suffix rule would also pick up untracked local files
                  # such as android/local.properties.

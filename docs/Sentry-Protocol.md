@@ -118,7 +118,11 @@ clear a stored password. To change one setting, send only that key.
 
 A WebSocket at `ws://192.168.4.1/stats` sends a JSON message about twice a second. It carries the
 sensor readings that Compatibility Mode leaves out of the data stream, and they keep updating in
-Compatibility Mode. Sentry Bridge shows battery, CO and temperature from it.
+Compatibility Mode. Sentry Bridge shows battery charge and voltage, CO, temperature, humidity, pressure,
+pressure altitude (converted to feet), ambient light and uptime from it. Which fields it reads, their
+plausible ranges and how they are rounded are listed once in `config/sensors.json`, which the desktop,
+Android and iOS apps all read; `low` and `high` apply to the raw value, then the optional `scale` converts
+the unit. The CO sensor state and attitude are not shown.
 
 | Field | Meaning |
 |---|---|

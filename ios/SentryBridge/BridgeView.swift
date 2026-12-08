@@ -113,7 +113,7 @@ struct BridgeView: View {
         }
     }
     private func metric(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading) { Text(value).font(.title2.monospacedDigit().bold()); Text(label).font(.caption).foregroundStyle(secondary) }
+        VStack(alignment: .leading) { Text(value).font(.title2.monospacedDigit().bold()).lineLimit(1).minimumScaleFactor(0.6); Text(label).font(.caption).foregroundStyle(secondary) }
             .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .ignore)
             .accessibilityLabel(label).accessibilityValue(value)
     }
@@ -166,10 +166,14 @@ struct BridgeView: View {
             // Read from the receiver's statistics stream while forwarding, Compatibility Mode included.
             if model.busy && !model.demo && model.settings.contactsReceiver {
                 let readings = model.snapshot.readings ?? ReceiverReadings()
-                (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout())) {
-                    metric("Battery", readings.battery)
-                    metric("CO", readings.co)
-                    metric("Temperature", readings.temperature)
+                let table = ReceiverReadings.table
+                // Three per row, in config/sensors.json order.
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(Array(stride(from: 0, to: table.count, by: 3)), id: \.self) { start in
+                        (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout())) {
+                            ForEach(table[start..<min(start + 3, table.count)], id: \.name) { metric($0.label, readings.text($0)) }
+                        }
+                    }
                 }.accessibilityIdentifier("bridge.readings")
                 if let alert = readings.coWarning {
                     Label(alert, systemImage: "exclamationmark.triangle.fill").foregroundStyle(warning)

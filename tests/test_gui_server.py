@@ -149,7 +149,9 @@ class TestGUI(unittest.TestCase):
         self.c.action("start", self.route(self.efb_port()))
         wait_for(lambda: self.c.status()["sensors"] is not None)
         # The cabin sensor, not the warmer baro sensor on the board.
-        self.assertEqual(self.c.status()["sensors"], {"batteryPercent": 80, "coPpm": 0, "temperatureC": 21.5})
+        self.assertEqual(self.c.status()["sensors"], {"batteryPercent": 80, "coPpm": 0, "temperatureC": 21.5,
+                                                      "humidityPercent": 40, "pressureMbar": 1013, "pressureAltitudeFt": 2,
+                                                      "batteryVolts": 3.9, "lightLux": 120, "uptimeMin": 10})
         self.c.action("stop", {})
         wait_for(lambda: not self.c.sensor_thread.is_alive())
         self.assertIsNone(self.c.status()["sensors"])
