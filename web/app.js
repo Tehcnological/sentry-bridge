@@ -393,7 +393,7 @@ function renderHistory(h) {
   const charts = sensorTable.filter(sensor => Array.isArray(h?.[sensor.name]) && h[sensor.name].some(v => v != null)).flatMap(sensor => {
     const values = h[sensor.name], known = values.filter(v => v != null), text = v => v.toFixed(sensor.digits)+sensor.unit;
     const low = Math.min(...known), high = Math.max(...known), span = high - low || 1;
-    const x = i => values.length > 1 ? 296*i/(values.length-1) : 148, y = v => high === low ? 36 : 66 - 60*(v-low)/span;
+    const x = i => 296*i/Math.max(values.length-1,1), y = v => high === low ? 6 : 66 - 60*(v-low)/span;  // flat: on its label's line
     let d = "", pen = false;  // a gap breaks the line; a lone minute is a dot (round cap)
     values.forEach((v,i) => { if (v == null) { pen = false; return; } d += (pen ? "L" : "M")+x(i).toFixed(1)+","+y(v).toFixed(1)+(pen ? "" : "h0"); pen = true; });
     const first = h.first, last = h.first + values.length - 1, latest = known[known.length-1];

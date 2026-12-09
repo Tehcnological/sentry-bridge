@@ -327,10 +327,9 @@ class Controller:
             self.sensor_cancel.set()
             s = self.runtime.settings
             self.sensor_session, self.sensor_cancel = session, threading.Event()
-            self.sensor_history = ws_probe.SensorHistory()
             self.sensor_thread = threading.Thread(target=self._read_sensors, name="gui-sensors", daemon=True,
                                                   args=(self.sensor_cancel, s["sentryIp"], s["httpPort"], self.sensor_thread,
-                                                        self.sensor_history))
+                                                        self.sensor_history, session))
             self.sensor_thread.start()
         if session != self.follow_session or self.follow_thread is None or not self.follow_thread.is_alive():
             self.follow_cancel.set()
@@ -446,13 +445,12 @@ class Controller:
                              "device on the receiver's WiFi.")
             reported.discard(current)
 
-    def _read_sensors(self, cancel, host, port, previous=None, history=None):
+    def _read_sensors(self, cancel, host, port, previous=None, history=None, started=0.0):
         """While forwarding, listen to the receiver's /stats WebSocket for the config/sensors.json readings.
         Read-only, like its own statistics page: the handshake, pong replies and a close. Every wait
         checks cancel at least every ws_probe.STEP_S, and a replacement starts after the reader it replaces."""
         if previous is not None:
             previous.join()
-        started = time.monotonic()
         forwarding = lambda: (not cancel.is_set() and self.runtime.forwarding and self.runtime.active()
                               and not self.closing.is_set())
         while forwarding():
@@ -1047,6 +1045,7 @@ class Controller:
                     raise ValueError("Simulator traffic can only be sent to This device.")
                 self.runtime.capture_only = False
                 self.save_flight()
+                self.sensor_history = ws_probe.SensorHistory()  # minutes count from this Start (runtime.started_at)
                 self.runtime.start(routes)
                 self.routes_request = request
                 self.save()

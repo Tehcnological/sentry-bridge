@@ -345,7 +345,7 @@ struct BridgeView: View {
                     let history = model.snapshot.sensorHistory
                     let charted = ReceiverReadings.table.filter { SensorHistory.names.contains($0.name) && history.series($0.name).contains { $0 != nil } }
                     if !charted.isEmpty {
-                        ForEach(charted, id: \.name) { HistoryChart(sensor: $0, history: history, ink: linkInk, secondary: secondary) }
+                        ForEach(charted, id: \.name) { HistoryChart(sensor: $0, history: history, ink: linkInk, secondary: secondary).equatable() }
                         Text("One point a minute: minutes after Start. CO is the highest reading in each minute.")
                             .font(.caption).foregroundStyle(secondary)
                     }
@@ -494,9 +494,13 @@ struct BridgeView: View {
 }
 
 /// One receiver sensor since Start, as the web GUI draws it (web/app.js renderHistory): a gap breaks the line.
-private struct HistoryChart: View {
+/// Equatable, so a snapshot tick that brings no new reading does not redraw up to 600 marks.
+private struct HistoryChart: View, Equatable {
     let sensor: Sensor, history: SensorHistory
     let ink: Color, secondary: Color
+    static func == (a: Self, b: Self) -> Bool {
+        a.sensor.name == b.sensor.name && a.history == b.history && a.ink == b.ink && a.secondary == b.secondary
+    }
     var body: some View {
         let values = history.series(sensor.name), known = values.compactMap { $0 }
         let segments = Self.segments(values)

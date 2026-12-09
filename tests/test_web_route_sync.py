@@ -226,7 +226,7 @@ console.log(JSON.stringify(out));
         self.assertEqual(result.returncode, 0, result.stderr)
         out = json.loads(result.stdout)
         self.assertEqual(out["shown"], [["Battery", "87%"], ["Temperature", "21.5°C"]])   # no CO chart without a reading
-        self.assertEqual(out["paths"], ["M0.0,6.0h0M197.3,46.0h0L296.0,66.0", "M0.0,36.0h0"])
+        self.assertEqual(out["paths"], ["M0.0,6.0h0M197.3,46.0h0L296.0,66.0", "M0.0,6.0h0"])
         self.assertEqual(out["label"], "Battery from 90% to 87%, lowest 87%, highest 90%, minutes 2 to 5 after Start")
         self.assertIn("One point a minute", out["caption"])
         self.assertEqual(out["empty"], [0, "No receiver readings since Start."])

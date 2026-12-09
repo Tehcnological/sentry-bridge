@@ -221,6 +221,7 @@ class BridgeService : Service() {
             generation++
             targets = fixed
         }
+        NativeGui.newSensorHistory()
 
         fun wifiSocket(): DatagramSocket? {
             if (wifiChanged || txWifi == null) {

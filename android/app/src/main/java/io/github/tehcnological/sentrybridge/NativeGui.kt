@@ -427,7 +427,10 @@ object NativeGui {
 
     @Volatile private var sensors: JSONObject? = null
     @Volatile private var sensorsAt = 0L
-    @Volatile private var sensorHistory = SensorHistory()  // the last run's, until the next Start
+    /** The last run's sensor history and when that run started, until the next Start. */
+    @Volatile private var sensorHistory = SensorHistory() to 0L
+    /** At each Start (BridgeService), so the history never shows an earlier run's readings. */
+    fun newSensorHistory() { sensorHistory = SensorHistory() to SystemClock.elapsedRealtime() }
     private var sensorThread: Thread? = null
     private var sensorGeneration = -1
     /** config/sensors.json, shipped as an asset (build.gradle.kts syncGuiAssets). */
@@ -439,9 +442,8 @@ object NativeGui {
         val generation = BridgeService.generation
         if (sensorThread?.isAlive == true && sensorGeneration == generation) return
         sensorGeneration = generation
-        val history = SensorHistory().also { sensorHistory = it }  // each Start begins afresh
         if (simulator) return
-        val started = SystemClock.elapsedRealtime()
+        val (history, started) = sensorHistory
         sensorThread = Thread({
             val forwarding = { BridgeService.status.running && !closing && BridgeService.generation == generation }
             while (forwarding()) {
@@ -1005,7 +1007,7 @@ object NativeGui {
             .put("updateSupported", updateSupported).put("update", currentUpdate() ?: JSONObject.NULL)
             .put("efbs", currentEfbs())
             .put("range", JSONArray().apply { for (band in 0..1) put(JSONArray().apply { for (i in 0 until 36) put(Math.round(st.range[band * 36 + i] * 10) / 10.0) }) })
-            .put("sensorHistory", sensorHistory.json())
+            .put("sensorHistory", sensorHistory.first.json())
             .put("sensors", sensors?.takeIf { st.running && SystemClock.elapsedRealtime() - sensorsAt <= 5000 } ?: JSONObject.NULL)
     }
 }
