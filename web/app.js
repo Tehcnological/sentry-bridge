@@ -360,6 +360,8 @@ function speakCallouts(list) {
   for (const [seq,text] of list) if (seq > calloutSeen) speechSynthesis.speak(new SpeechSynthesisUtterance(text));
   calloutSeen = last;
 }
+// A hidden page stops polling: on its return, callouts made meanwhile are stale and stay unspoken.
+document.addEventListener("visibilitychange",() => { if (document.hidden) calloutSeen = null; });
 // Range plot (Diagnostics): s.range is [1090ES, UAT], 36 ten-degree sectors each, in NM; north up.
 function renderRange(range) {
   const bands = Array.isArray(range) && range.length === 2 ? range : [[],[]];

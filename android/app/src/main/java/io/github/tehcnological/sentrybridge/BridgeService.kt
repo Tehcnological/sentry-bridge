@@ -417,8 +417,9 @@ class BridgeService : Service() {
                     nextTick = SystemClock.elapsedRealtime() + (s.intervalSeconds * 1000).toLong()
                     SbCore.tick(h, now)?.let { liveTraffic = it.size; send(it) }
                     for (line in SbCore.drainLog(h)) log(line)
-                    if (forwarding && s.trafficCallouts) for (line in SbCore.callouts(h, now).lines())
-                        if (line.isNotEmpty() && ttsReady) tts?.speak(line, TextToSpeech.QUEUE_ADD, null, "callout")
+                    // Only once speech is ready: the core calls each aircraft once, so one made earlier would be lost.
+                    if (forwarding && s.trafficCallouts && ttsReady) for (line in SbCore.callouts(h, now).lines())
+                        if (line.isNotEmpty()) tts?.speak(line, TextToSpeech.QUEUE_ADD, null, "callout")
                     val out = flight
                     // Once per UTC second, whatever the report interval
                     val sec = System.currentTimeMillis() / 1000

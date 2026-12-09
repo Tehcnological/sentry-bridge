@@ -256,14 +256,13 @@ class Bridge:
     def callouts(self, now: float) -> str:
         """Traffic callout lines to speak, as sb_callouts writes them: "Traffic, 2 o'clock, 1.5 miles, 500 feet
         above" for each target newly within CALLOUT_NM and CALLOUT_FT. Called about once a second."""
-        if self.own_lat is None or now - self.own_t >= 10 or self.own_alt is None or self.own_trk is None:
-            return ""
+        own = self.own_lat is not None and now - self.own_t < 10 and self.own_alt is not None and self.own_trk is not None
         out = ""
         for t in self.targets.values():
             if not _reported(t, now, self.stale_s):
-                t.called = False
+                t.called = False    # even without ownship
                 continue
-            if not t.airborne or t.alt_ft is None or now - t.alt_t > self.stale_s:
+            if not own or not t.airborne or t.alt_ft is None or now - t.alt_t > self.stale_s:
                 continue
             d = dist_nm(self.own_lat, self.own_lon, t.lat, t.lon)
             dalt = t.alt_ft - self.own_alt
@@ -455,7 +454,7 @@ class Bridge:
             return
         self.own_lat, self.own_lon, self.own_t = r.lat, r.lon, now
         self.own_alt = r.alt_ft
-        self.own_trk = r.track_deg
+        self.own_trk = r.track_deg if r.track_type in (1, 3) else None   # true track or heading only
 
     def _raw_modes(self, msg: bytes, now: float):
         # ID, 3-byte GDL90 time of reception (ff ff ff = not valid), then the 14-byte message with its

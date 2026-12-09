@@ -183,7 +183,7 @@ int sb_flight_export(const char *log, size_t len, int kml, long long *first_utc,
    "Traffic, 2 o'clock, 1.5 miles, 500 feet above". A target is called once when it is reported, airborne with a
    fresh altitude, within SB_CALLOUT_NM and SB_CALLOUT_FT of ownship, and again only after it has gone past
    SB_CALLOUT_CLEAR_NM or SB_CALLOUT_CLEAR_FT or stopped being reported. Needs ownship's fix (no older than
-   10 s), altitude and track; a target within 0.2 NM and 300 ft is taken for ownship's own transponder and
+   10 s), altitude and true track or heading; a target within 0.2 NM and 300 ft is taken for ownship's own transponder and
    skipped. Whole lines only; a target that does not fit is called next time. Returns the length written. */
 #define SB_CALLOUT_NM 2.0
 #define SB_CALLOUT_FT 1000

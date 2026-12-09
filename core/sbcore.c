@@ -161,7 +161,7 @@ static void decode_ownship(const uint8_t *m, own_report *r) {
     r->lon = (double)s24(lon24) * res;
     r->has_alt = alt != 0xFFF;
     r->alt_ft = alt * 25 - 1000;
-    r->has_trk = (m[12] & 3) != 0; /* GDL90 track type: 0 invalid */
+    r->has_trk = (m[12] & 3) == 1 || (m[12] & 3) == 3; /* GDL90 track type: true track or true heading */
     r->trk = m[17] * 360.0 / 256;
 }
 
@@ -1442,16 +1442,16 @@ int sb_parse_ref(const char *s, double *lat, double *lon) {
 int sb_callouts(sb_bridge *b, double now, char *buf, size_t cap) {
     char line[96], height[32];
     size_t n = 0;
-    int i, w;
+    int i, w, own;
     if (!cap) return 0;
     buf[0] = 0;
-    if (!b->has_own || now - b->own_t >= 10 || !b->has_own_alt || !b->has_own_trk) return 0;
+    own = b->has_own && now - b->own_t < 10 && b->has_own_alt && b->has_own_trk;
     for (i = 0; i < SB_MAX_TARGETS; i++) {
         sb_target *t = &b->targets[i];
         double d;
         long dalt, clock, h;
-        if (!reported(t, now, b->cfg.stale_s)) { t->called = 0; continue; }
-        if (!t->airborne || !t->has_alt || now - t->alt_t > b->cfg.stale_s) continue;
+        if (!reported(t, now, b->cfg.stale_s)) { t->called = 0; continue; } /* even without ownship */
+        if (!own || !t->airborne || !t->has_alt || now - t->alt_t > b->cfg.stale_s) continue;
         d = dist_nm(b->own_lat, b->own_lon, t->lat, t->lon);
         dalt = (long)t->alt_ft - b->own_alt;
         if (d > SB_CALLOUT_CLEAR_NM || labs(dalt) > SB_CALLOUT_CLEAR_FT) { t->called = 0; continue; }

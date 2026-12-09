@@ -60,7 +60,7 @@ The iPhone and iPad app uses these controls. The available background choices de
 | Find EFB | Lists devices on the Sentry's WiFi; **Add** puts one on the list. A result called Device is not necessarily an EFB; confirm its address |
 | Restore Compatibility Mode | Requests the Sentry mode the bridge needs. Leave it on |
 | Save flight logs | As on the other platforms; the files are listed under Flight logs in Diagnostics, to share or delete |
-| Traffic callouts | As on the other platforms. Speech mixes with your EFB's audio and continues in the background |
+| Traffic callouts | As on the other platforms. Speech mixes with your EFB's audio and continues in the background when the app has background audio |
 | Background running | Chooses what keeps forwarding when you switch apps. Stop before changing it |
 | Background audio | Plays silence to help keep the bridge running alongside your EFB; phone calls interrupt it |
 | GPS cross-reference | Adds a comparison with this device's GPS and on-screen warnings. Needs Always location for background use. It never changes the position or traffic sent to the EFB |

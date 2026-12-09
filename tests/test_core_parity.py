@@ -246,11 +246,27 @@ class TestParity(unittest.TestCase):
             said += [(t, line) for line in b.splitlines()]
         # Called once as it comes inside 2 NM; it passes behind and opens past 3 NM without coming back
         self.assertEqual(said, [(said[0][0], "Traffic, 12 o'clock, 2.0 miles, 500 feet below")], said)
-        # Without ownship's track there is no clock position, so nothing is said
-        own = gdl90.Report(address=0xADF00D, lat=la, lon=lo, alt_ft=5500, track_deg=None, track_type=0, nic=9)
-        for impl in (py, c):
-            impl.feed(gdl90.encode_report(own, gdl90.MSG_OWNSHIP), SENTRY, 3_150.0)
-            self.assertEqual(impl.callouts(3_150.0), "")
+        # Heard again after a silence long enough to lose both ownship and the target: called again
+        py2, c2 = self.pair()
+        again = []
+        for t in range(60):
+            if t < 31 or t > 50:   # called at about 29 s, then nothing heard from 31 to 50
+                for d in s.datagrams(t):
+                    py2.feed(d, SENTRY, 4_000.0 + t)
+                    c2.feed(d, SENTRY, 4_000.0 + t)
+            py2.tick(4_000.0 + t)
+            c2.tick(4_000.0 + t)
+            a, b = py2.callouts(4_000.0 + t), c2.callouts(4_000.0 + t)
+            self.assertEqual(sorted(a.splitlines()), sorted(b.splitlines()), t)
+            again += [t for line in b.splitlines() if "12 o'clock" in line]
+        self.assertEqual(len(again), 2, again)
+        # Without ownship's true track (none, or a magnetic heading) there is no clock position, so nothing is said
+        for tt in (0, 2):
+            own = gdl90.Report(address=0xADF00D, lat=la, lon=lo, alt_ft=5500, track_deg=None if tt == 0 else 10.0,
+                               track_type=tt, nic=9)
+            for impl in (py, c):
+                impl.feed(gdl90.encode_report(own, gdl90.MSG_OWNSHIP), SENTRY, 3_150.0)
+                self.assertEqual(impl.callouts(3_150.0), "", tt)
         # Small buffers take whole lines only
         self.assertEqual(c.callouts(3_150.0, cap=1), "")
 
