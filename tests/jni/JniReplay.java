@@ -1,8 +1,11 @@
 import io.github.tehcnological.sentrybridge.SbCore;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
@@ -22,6 +25,7 @@ public class JniReplay {
         double next = -1;
         int tickNo = 0;
         StringBuilder out = new StringBuilder();
+        StringBuilder flight = new StringBuilder();
         for (String line : lines) {
             if (line.isEmpty() || line.startsWith("#")) continue;
             String[] p = line.split(" ");
@@ -33,6 +37,18 @@ public class JniReplay {
                 for (byte[] f : SbCore.tick(h, next)) frames.add(hex.formatHex(f));
                 Collections.sort(frames);
                 for (String f : frames) out.append("T ").append(tickNo).append(' ').append(f).append('\n');
+                // Flight log: ownship, then the traffic sorted (table order is not Python's insertion order)
+                String fp = SbCore.flightPoints(h, next, 1_800_000_000.0 + tickNo);
+                if (!fp.isEmpty()) {
+                    String[] fl = fp.split("\n");
+                    List<String> rows = new ArrayList<>(Arrays.asList(fl).subList(1, fl.length));
+                    Collections.sort(rows);
+                    rows.add(0, fl[0]);
+                    for (String r : rows) {
+                        out.append("F ").append(tickNo).append(' ').append(r).append('\n');
+                        flight.append(r).append('\n');
+                    }
+                }
                 tickNo++;
                 next += 1.0;
             }
@@ -51,6 +67,13 @@ public class JniReplay {
         StringBuilder range = new StringBuilder("G");
         for (double nm : SbCore.rangeNm(h)) range.append(' ').append(String.format(java.util.Locale.ROOT, "%.3f", nm));
         out.append(range).append('\n');
+        byte[] log = flight.toString().getBytes(StandardCharsets.US_ASCII);
+        for (boolean kml : new boolean[] {false, true}) {
+            long[] first = new long[1];
+            byte[] doc = SbCore.flightExport(log, kml, first);
+            out.append(kml ? "K " : "X ").append(doc == null ? "failed" : doc.length == 0 ? "null"
+                : hex.formatHex(MessageDigest.getInstance("SHA-256").digest(doc)) + " " + first[0]).append('\n');
+        }
         out.append("V ").append(SbCore.version()).append('\n');
         for (String l : SbCore.drainLog(h)) out.append("L ").append(l).append('\n');
         out.append("P ").append(SbCore.powerSavingsOn("{\"Power\":{\"autoOnEnabled\":false,\"powerSavings\":true}}"))

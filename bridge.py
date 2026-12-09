@@ -30,12 +30,14 @@ last position (default 15 s) and is dropped after 60 s of silence.
 from __future__ import annotations
 
 import argparse
+import datetime
 import http.client
 import ipaddress
 import json
 import math
 import os
 import queue
+import re
 import select
 import socket
 import sys
@@ -56,6 +58,10 @@ except ImportError:  # pragma: no cover
 
 NM_PER_RAD = 3440.065
 RANGE_SECTORS = 36              # range plot: 10-degree bearing sectors, clockwise from true north
+FLIGHT_NM = 10.0               # flight log: traffic this close to ownship (sb_flight_points)
+FLIGHT_GAP_S = 60              # a longer gap between two points of one aircraft starts a new segment
+FLIGHT_MAX_AIRCRAFT = 256      # traffic tracks per export
+FLIGHT_MIN_UTC, FLIGHT_MAX_UTC = 946684800, 253402300800   # log times: 2000-01-01 to the end of 9999
 MAX_LOCAL_REF_NM = 170.0       # airborne local CPR decode is valid within ~180 NM of ref
 MAX_GLOBAL_REF_NM = 300.0      # beyond 1090 radio range: a global fix farther from ownship is bad data
 # A one-message decode against ownship is ambiguous: an aircraft d NM away (180 < d <= 300) lands about
@@ -221,6 +227,23 @@ class Bridge:
             brg += 360.0
         s = min(int(brg / (360.0 / RANGE_SECTORS)), RANGE_SECTORS - 1)   # a hair below 0 rounds up to 360
         self.range_nm[band][s] = max(self.range_nm[band][s], d)
+
+    def flight_points(self, now: float, utc: float) -> str:
+        """Flight log lines for one second, as sb_flight_points writes them: ownship, then each reported
+        target within FLIGHT_NM. Empty without a GPS fix no older than 10 s."""
+        if self.own_lat is None or now - self.own_t >= 10:
+            return ""
+        sec = math.floor(utc)
+        alt = "" if self.own_alt is None else str(self.own_alt)
+        out = f"O,{sec},{self.own_lat:.6f},{self.own_lon:.6f},{alt}\n"
+        for t in self.targets.values():
+            if not _reported(t, now, self.stale_s) or dist_nm(self.own_lat, self.own_lon, t.lat, t.lon) > FLIGHT_NM:
+                continue
+            fresh = t.airborne and t.alt_ft is not None and now - t.alt_t <= self.stale_s
+            other = "" if t.addr_type in (0, 2) else "~"
+            out += (f"T,{sec},{other}{t.icao:06X},{_clean_callsign(t.callsign)},{t.lat:.6f},{t.lon:.6f},"
+                    f"{t.alt_ft if fresh else ''}\n")
+        return out
 
     # ----------------------------------------------------------- input
     def feed(self, datagram: bytes, src: str | None, now: float) -> list[bytes]:
@@ -688,6 +711,114 @@ def target_json(t: Target, now: float, stale_s: float) -> str:
         s += f',"baro_rate":{t.vs_fpm}'
     return s + (f',"lat":{t.lat:.6f},"lon":{t.lon:.6f},"seen_pos":{now - t.pos_t:.1f},"messages":{t.msgs},'
                 f'"seen":{now - t.last_seen:.1f}}}')
+
+
+# ------------------------------------------------------------------ flight log
+# Mirrors sb_flight_export in core/sbcore.c; tests/test_core_parity.py compares them.
+
+def _plain(s: str, sign: bool, frac: bool) -> bool:
+    return re.fullmatch(("-?" if sign else "") + "[0-9]+" + (r"(?:\.[0-9]+)?" if frac else ""), s) is not None
+
+
+def _parse_flight(line: str):
+    """(own, utc, id, callsign, lat, lon, alt_ft or None) for a well-formed log line, else None."""
+    if len(line) >= 96 or "\0" in line:
+        return None
+    f = line.split(",")
+    if (f[0], len(f)) not in (("O", 5), ("T", 7)):
+        return None
+    own = f[0] == "O"
+    if not _plain(f[1], False, False) or len(f[1]) > 12 or not FLIGHT_MIN_UTC <= int(f[1]) < FLIGHT_MAX_UTC:
+        return None
+    ident = cs = ""
+    if not own:
+        if not re.fullmatch("~?[0-9A-F]{6}", f[2]) or not re.fullmatch("[A-Z0-9]{0,8}", f[3]):
+            return None
+        ident, cs = f[2], f[3]
+    i = 2 if own else 4
+    if not all(_plain(v, True, True) and len(v) <= 12 for v in f[i:i + 2]):
+        return None
+    lat, lon = float(f[i]), float(f[i + 1])
+    if abs(lat) > 90 or abs(lon) > 180:
+        return None
+    alt = None
+    if f[i + 2]:
+        if not _plain(f[i + 2], True, False) or len(f[i + 2]) > 6:
+            return None
+        alt = int(f[i + 2])
+    return own, int(f[1]), ident, cs, lat, lon, alt
+
+
+def _iso_utc(t: int) -> str:
+    return datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def flight_export(log: bytes, kml: bool) -> tuple[int, int, str]:
+    """A GPX 1.1 or KML 2.2 document from a flight log (sb_flight_points lines): (tracks, first ownship
+    time, text). (0, 0, "") when the log has no ownship point."""
+    tracks = {}   # "" (ownship), then each aircraft id in the order first logged -> [callsign, all_alt, points]
+    first = 0
+    log = log[:log.rfind(b"\n") + 1]   # whole lines only: a crash can cut the last one short
+    for line in log.decode("latin-1").split("\n"):
+        pt = _parse_flight(line)
+        if pt is None:
+            continue
+        own, utc, ident, cs, lat, lon, alt = pt
+        if ident not in tracks:
+            if not tracks and not own:
+                continue   # traffic is logged only with an ownship fix, after its line
+            if len(tracks) == 1 + FLIGHT_MAX_AIRCRAFT:
+                continue
+            if own:
+                first = utc
+            tracks[ident] = ["", True, []]
+        tr = tracks[ident]
+        if not tr[0] and cs:
+            tr[0] = cs
+        tr[1] = tr[1] and alt is not None
+        tr[2].append((utc, lat, lon, alt))
+    if not tracks:
+        return 0, 0, ""
+    when = _iso_utc(first)
+    if kml:
+        out = [f'<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document>\n'
+               f'<name>Flight {when}</name>\n<description>Altitudes are pressure altitude.</description>\n',
+               '<Style id="own"><LineStyle><color>ffff7f00</color><width>3</width></LineStyle></Style>\n'
+               '<Style id="traffic"><LineStyle><color>ff00b0ff</color><width>1.5</width></LineStyle></Style>\n']
+    else:
+        out = ['<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Sentry Bridge" '
+               'xmlns="http://www.topografix.com/GPX/1/1">\n',
+               f'<metadata><name>Flight {when}</name><desc>Elevations are pressure altitude.</desc><time>{when}</time>'
+               '</metadata>\n']
+
+    def coord(p):
+        return f"{p[2]:.6f},{p[1]:.6f},{p[3] * 0.3048 if p[3] is not None else 0.0:.1f}\n"
+
+    for ident, (cs, all_alt, points) in tracks.items():
+        name = f"{cs}{' ' if cs else ''}{ident or 'Ownship'}"
+        if kml:
+            out.append(f"<Placemark><name>{name}</name><styleUrl>#{'traffic' if ident else 'own'}</styleUrl><MultiGeometry>\n")
+        else:
+            out.append(f"<trk><name>{name}</name>{'<type>traffic</type>' if ident else ''}\n")
+        segments = []
+        for p in points:
+            if not segments or p[0] < segments[-1][-1][0] or p[0] - segments[-1][-1][0] > FLIGHT_GAP_S:
+                segments.append([])
+            segments[-1].append(p)
+        for seg in segments:
+            if kml:
+                out.append(f"<LineString><altitudeMode>{'absolute' if all_alt else 'clampToGround'}</altitudeMode><coordinates>\n")
+                out += [coord(p) for p in seg * (2 if len(seg) == 1 else 1)]   # a LineString needs two coordinates
+                out.append("</coordinates></LineString>\n")
+            else:
+                out.append("<trkseg>\n")
+                for utc, lat, lon, alt in seg:
+                    ele = f"<ele>{alt * 0.3048:.1f}</ele>" if alt is not None else ""
+                    out.append(f'<trkpt lat="{lat:.6f}" lon="{lon:.6f}">{ele}<time>{_iso_utc(utc)}</time></trkpt>\n')
+                out.append("</trkseg>\n")
+        out.append("</MultiGeometry></Placemark>\n" if kml else "</trk>\n")
+    out.append("</Document></kml>\n" if kml else "</gpx>\n")
+    return len(tracks), first, "".join(out)
 
 
 def sbs_when(t: float | None = None) -> str:

@@ -287,6 +287,10 @@ struct BridgeView: View {
             Toggle("Restore Compatibility Mode", isOn: Binding(get: { model.settings.restoreCompatibility ?? true }, set: { model.settings.restoreCompatibility = $0 }))
                 .disabled(model.busy).accessibilityIdentifier("bridge.restoreCompatibility")
             Text("Switches the Sentry back to Compatibility Mode when it starts up in ForeFlight-only mode.").font(.caption).foregroundStyle(secondary)
+            Toggle("Save flight logs", isOn: Binding(get: { model.settings.flightLog ?? false }, set: { model.settings.flightLog = $0 }))
+                .disabled(model.busy).accessibilityIdentifier("bridge.flightLog")
+            Text("After each Stop, a GPX and a KML of this aircraft's track and traffic within 10 NM, under Flight logs in Diagnostics.")
+                .font(.caption).foregroundStyle(secondary)
             Text("Background running").font(.headline)
             ForEach(KeepRunningChoice.options(for: model.flavor)) { option in
                 let current = option.method == model.choice.method && option.gpsCheck == model.choice.gpsCheck
@@ -340,6 +344,19 @@ struct BridgeView: View {
                     if model.localNetworkDenied { Text("Local Network access is denied.").font(.caption).foregroundStyle(warning) }
                     ShareLink(item: model.diagnosticReport) { Label("Share session diagnostics", systemImage: "square.and.arrow.up") }.foregroundStyle(linkInk)
                     Text("Events and counts from this session. No positions.").font(.caption).foregroundStyle(secondary)
+                    if !model.flightLogs.isEmpty {
+                        Text("Flight logs").font(.headline)
+                        ForEach(model.flightLogs, id: \.self) { url in
+                            HStack {
+                                ShareLink(item: url) { Label(url.lastPathComponent, systemImage: "square.and.arrow.up") }.foregroundStyle(linkInk)
+                                Spacer()
+                                Button { model.deleteFlightLog(url) } label: { Image(systemName: "trash") }
+                                    .buttonStyle(.borderless).foregroundStyle(warning).disabled(model.busy)
+                                    .accessibilityLabel("Delete \(url.lastPathComponent)")
+                            }
+                        }
+                        Text("Your position and nearby traffic. Altitudes are pressure altitude.").font(.caption).foregroundStyle(secondary)
+                    }
                 }
             }
             if showDiagnostics { Text("App \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown") • core \(String(cString: sbVersion()))").font(.caption) }

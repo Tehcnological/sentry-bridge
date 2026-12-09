@@ -156,6 +156,25 @@ int sb_target_json(const sb_target *t, double now, double stale_s, char *buf, si
 double sb_range_nm(const sb_bridge *b, int band, int sector);
 void sb_range_reset(sb_bridge *b);
 
+/* Flight log. While flying, the platform calls sb_flight_points() about once a second and appends what it
+   writes to a log file; after the flight, sb_flight_export() turns that file into GPX or KML. */
+#define SB_FLIGHT_NM 10.0             /* traffic logged: reported targets this close to ownship */
+#define SB_FLIGHT_GAP_S 60            /* a longer gap between two points of one aircraft starts a new segment */
+#define SB_FLIGHT_MAX_AIRCRAFT 256    /* traffic tracks per export, in the order first logged */
+#define SB_FLIGHT_MIN_UTC 946684800LL /* log times are UTC seconds, 2000-01-01... */
+#define SB_FLIGHT_MAX_UTC 253402300800LL /* ...to the end of 9999 */
+/* Log lines, LF-terminated: "O,utc,lat,lon,alt" for ownship (the Sentry's GPS fix, no older than 10 s), then
+   "T,utc,id,callsign,lat,lon,alt" for each target sb_tick() reports within SB_FLIGHT_NM. utc: whole seconds
+   from the utc argument; id: six hex digits, after "~" for an address that is not ICAO; alt: pressure altitude
+   in feet, blank when unknown or on the ground. Writes nothing without a fix. Whole lines only, as many as
+   fit in cap (64 KiB holds a full table); returns the length written (NUL-terminated). */
+int sb_flight_points(const sb_bridge *b, double now, double utc, char *buf, size_t cap);
+/* A GPX 1.1 (kml 0) or KML 2.2 (kml 1) document from a log: one track for ownship, then one per aircraft, split
+   at gaps. Malformed lines and an unterminated last line are skipped. Writes through emit (bytes, not frames)
+   and returns the number of tracks, or 0, writing nothing, when the log has no ownship point. first_utc (may be
+   NULL) gets the first ownship time. */
+int sb_flight_export(const char *log, size_t len, int kml, long long *first_utc, sb_emit_fn emit, void *ctx);
+
 sb_mode sb_get_mode(const sb_bridge *b);
 uint32_t sb_stream_starts(const sb_bridge *b); /* bumps on the first datagram and after each gap */
 const sb_stats *sb_get_stats(const sb_bridge *b);

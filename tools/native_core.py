@@ -46,7 +46,25 @@ def library():
     lib.sb_get_stats.restype = C.POINTER(Stats)
     lib.sb_range_nm.argtypes = [C.c_void_p, C.c_int, C.c_int]
     lib.sb_range_nm.restype = C.c_double
+    lib.sb_flight_points.argtypes = [C.c_void_p, C.c_double, C.c_double, C.c_char_p, C.c_size_t]
+    lib.sb_flight_points.restype = C.c_int
+    lib.sb_flight_export.argtypes = [C.c_char_p, C.c_size_t, C.c_int, C.POINTER(C.c_longlong), EMIT, C.c_void_p]
+    lib.sb_flight_export.restype = C.c_int
     return lib
+
+
+def flight_export(log, kml):
+    """A GPX or KML document from a flight log: (tracks, first ownship UTC second, bytes). C core when present."""
+    lib = library()
+    if lib is None:
+        import bridge
+        count, first, text = bridge.flight_export(log, kml)
+        return count, first, text.encode()
+    out = []
+    emit = EMIT(lambda ctx, data, size: out.append(C.string_at(data, size)))
+    first = C.c_longlong()
+    count = lib.sb_flight_export(log, len(log), 1 if kml else 0, C.byref(first), emit, None)
+    return count, first.value, b"".join(out)
 
 
 class Decoder:
@@ -90,6 +108,12 @@ class Decoder:
     @property
     def stats(self):
         return self.lib.sb_get_stats(self.buf).contents
+
+    def flight_points(self, now, utc):
+        """This second's flight log lines (sb_flight_points), as text."""
+        out = C.create_string_buffer(65536)
+        self.lib.sb_flight_points(self.buf, now, utc, out, len(out))
+        return out.value.decode()
 
     @property
     def range_nm(self):

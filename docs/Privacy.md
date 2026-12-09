@@ -1,6 +1,6 @@
 # Privacy
 
-Effective 2026-10-26. This policy describes Sentry Bridge on Android, Windows,
+Effective 2026-12-08. This policy describes Sentry Bridge on Android, Windows,
 iPhone and iPad, and the version run from Python. Features and stored files differ
 between platforms; iPhone and iPad location use is described below.
 The project does not operate a flight-data collection service.
@@ -36,9 +36,15 @@ silence; it does not use the microphone or record anything.
 ## Local storage and retention
 
 Settings and destination addresses are stored locally. The iPhone and iPad app keeps
-a short diagnostic log in memory while it runs; it does not have the recording and
-backup tools described in the next paragraphs. Its phone or tablet GPS position is
-not included in that log.
+a short diagnostic log in memory while it runs. Apart from flight logs, it does not
+have the recording and backup tools described in the next paragraphs. Its phone or
+tablet GPS position is not included in that log or in flight logs.
+
+Save flight logs is off by default. When you turn it on, each run with the Sentry's
+GPS fix saves a GPX and a KML file on the device after Stop: this aircraft's track
+from the Sentry's GPS, and the positions, addresses and callsigns of traffic within
+10 NM. They stay on the device until you share or delete them, in Diagnostics → Files
+on Android and desktop and under Flight logs in Diagnostics on iPhone and iPad.
 
 On Android and desktop, appearance choices and session credentials are also stored
 locally. Their diagnostic tools can record flight tracks, aircraft identifiers,

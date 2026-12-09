@@ -23,6 +23,7 @@ from tools import discovery  # noqa: E402
 LIB = sbcore_ffi.load()
 SENTRY = "192.168.4.1"
 REF = sim.ORIGIN   # fallback CPR reference near the simulated traffic
+UTC0 = 1_800_000_000   # wall clock for flight log lines: 2027-01-15T08:00:00Z
 STAT_FIELDS = ["datagrams", "crc_bad", "modes_msgs", "modes_other", "pos_decoded", "pos_rejected", "sent",
                "uat_msgs", "uat_fixed", "uat_bad", "uat_skipped", "modes_bad_parity"]
 
@@ -61,12 +62,18 @@ class TestParity(unittest.TestCase):
         py, c = self.pair(**kw)
         next_tick = datagrams[0][0] + tick_every
         ticks = reports = 0
+        log = ""
         for t, d in datagrams:
             while t >= next_tick:
                 a, b = sorted(py.tick(next_tick)), sorted(c.tick(next_tick))
                 if a != b:
                     self.fail(f"tick at +{next_tick - datagrams[0][0]:.0f} s differs\n  python:\n    "
                               f"{describe(a)}\n  c:\n    {describe(b)}")
+                # Flight log lines: ownship first, then the table (C slot order, Python insertion order)
+                utc = UTC0 + next_tick - datagrams[0][0]
+                fa, fb = py.flight_points(next_tick, utc).splitlines(), c.flight_points(next_tick, utc).splitlines()
+                self.assertEqual((fa[:1], sorted(fa[1:])), (fb[:1], sorted(fb[1:])), "flight log lines differ")
+                log += c.flight_points(next_tick, utc)
                 ticks += 1
                 reports += len(a)
                 next_tick += tick_every
@@ -80,6 +87,9 @@ class TestParity(unittest.TestCase):
             self.assertEqual([bool(x) for x in a], [bool(x) for x in b], f"range band {band}")
             for x, y in zip(a, b):
                 self.assertAlmostEqual(x, y, places=6, msg=f"range band {band}")
+        for kml in (False, True):
+            self.assertEqual(bridge.flight_export(log.encode(), kml), sbcore_ffi.flight_export(LIB, log.encode(), kml))
+        self.flight_log = log
         cs = c.stats
         for f in STAT_FIELDS:
             self.assertEqual(getattr(py.stats, f), getattr(cs, f), f)
@@ -134,6 +144,80 @@ class TestParity(unittest.TestCase):
         self.assertEqual(c.range_nm, [[0.0] * 36, [0.0] * 36])
         self.assertEqual((LIB.sb_range_nm(c.buf, 2, 0), LIB.sb_range_nm(c.buf, 0, 36), LIB.sb_range_nm(c.buf, -1, -1)),
                          (0.0, 0.0, 0.0))
+
+    def test_flight_log(self):
+        """Ownship and the traffic within 10 NM each second; GPX and KML exports of that log."""
+        import xml.etree.ElementTree as ET
+        s = sim.SimSentry(gps_fix=True)
+        self.replay([(1_700_000_000.0 + t, d) for t in range(90) for d in s.datagrams(t)])
+        rows = [line.split(",") for line in self.flight_log.splitlines()]
+        own = {r[1]: r for r in rows if r[0] == "O"}
+        traffic = [r for r in rows if r[0] == "T"]
+        self.assertGreater(len(own), 80)
+        self.assertTrue(traffic)
+        for r in traffic:
+            o = own[r[1]]
+            self.assertLessEqual(bridge.dist_nm(float(o[2]), float(o[3]), float(r[4]), float(r[5])), bridge.FLIGHT_NM)
+        count, first, gpx = bridge.flight_export(self.flight_log.encode(), False)
+        self.assertEqual(first, int(rows[0][1]))
+        ns = {"g": "http://www.topografix.com/GPX/1/1"}
+        tracks = ET.fromstring(gpx).findall("g:trk", ns)
+        self.assertEqual((len(tracks), tracks[0].find("g:name", ns).text), (count, "Ownship"))
+        times = [p.find("g:time", ns).text for p in tracks[0].iter("{%s}trkpt" % ns["g"])]
+        self.assertEqual(times, sorted(times))
+        self.assertEqual(len(times), len(own))
+        kml = ET.fromstring(bridge.flight_export(self.flight_log.encode(), True)[2])
+        self.assertEqual(len(kml.findall(".//{http://www.opengis.net/kml/2.2}Placemark")), count)
+
+        # Gaps split segments; malformed lines are skipped; a lone KML point is drawn twice; traffic waits for ownship
+        log = "\n".join([
+            "T,1800000000,A00001,,33.000000,-112.000000,1000",     # before any ownship line: left out
+            "O,1800000000,33.000000,-112.000000,5500",
+            "T,1800000000,A1B2C3,,33.010000,-112.010000,6000",
+            "O,1800000001,33.000100,-112.000100,5500",
+            "T,1800000001,A1B2C3,UAL123,33.010100,-112.010100,6000",
+            "T,1800000001,~00ABCD,,33.020000,-112.020000,",
+            "O,1800000100,33.100000,-112.100000,",                  # 99 s later: a new segment
+            "X,1800000002,1,1", "O,1800000002,91.000000,0.000000,", "O,18000000x2,33,-112,", "O,1800000002,1e1,0,",
+            "T,1800000002,a1b2c3,,33,-112,", "O,1800000002,33,-112,5,", "O,1800000002,33,-112,1234567",
+            "O,946684799,33,-112,", "O,1800000002,nan,0,", "O,1800000002,33,-112,\0", "O,18000",
+            "O,1800000003,33,-112,55",   # unterminated, as a crash can leave the last line: left out
+        ]).encode()
+        for impl in (bridge.flight_export, lambda data, kml: sbcore_ffi.flight_export(LIB, data, kml)):
+            count, first, gpx = impl(log, False)
+            self.assertEqual((count, first), (3, 1800000000))
+            root = ET.fromstring(gpx)
+            trk = root.findall("g:trk", ns)
+            self.assertEqual([t.find("g:name", ns).text for t in trk], ["Ownship", "UAL123 A1B2C3", "~00ABCD"])
+            self.assertEqual([len(t.findall("g:trkseg", ns)) for t in trk], [2, 1, 1])
+            self.assertEqual(trk[0].find("g:trkseg/g:trkpt/g:time", ns).text, "2027-01-15T08:00:00Z")
+            self.assertEqual(trk[0].find("g:trkseg/g:trkpt/g:ele", ns).text, "1676.4")
+            self.assertIsNone(trk[2].find("g:trkseg/g:trkpt/g:ele", ns))
+            k = impl(log, True)[2]
+            self.assertIn("<altitudeMode>clampToGround</altitudeMode><coordinates>\n-112.020000,33.020000,0.0\n"
+                          "-112.020000,33.020000,0.0\n</coordinates>", k)
+            self.assertEqual(k.count("<altitudeMode>absolute</altitudeMode>"), 1)   # A1B2C3; ownship lost altitude once
+            ET.fromstring(k)
+            self.assertEqual(impl(b"T,1800000000,A1B2C3,,33,-112,\n", False), (0, 0, ""))
+            self.assertEqual(impl(b"", True), (0, 0, ""))
+        # Tracks past the limit are left out
+        many = "O,1800000000,33,-112,\n" + "".join(f"T,1800000000,{i:06X},,33,-112,\n" for i in range(300))
+        self.assertEqual(bridge.flight_export(many.encode(), False)[0], 1 + bridge.FLIGHT_MAX_AIRCRAFT)
+        self.assertEqual(bridge.flight_export(many.encode(), True), sbcore_ffi.flight_export(LIB, many.encode(), True))
+
+        # Whole lines only; nothing without a fix
+        c = sbcore_ffi.CBridge(LIB)
+        for t in range(12):
+            for d in s.datagrams(100 + t):
+                c.feed(d, SENTRY, 2_000.0 + t)
+            c.tick(2_000.0 + t)
+        full = c.flight_points(2_011.0, UTC0)
+        self.assertGreater(full.count("\n"), 1)
+        first_line = full.split("\n")[0] + "\n"
+        self.assertEqual(c.flight_points(2_011.0, UTC0, cap=len(first_line) + 1), first_line)
+        self.assertEqual(c.flight_points(2_011.0, UTC0, cap=len(first_line)), "")
+        self.assertEqual(c.flight_points(2_021.0, UTC0), "")   # fix older than 10 s
+        self.assertEqual(sbcore_ffi.CBridge(LIB).flight_points(0.0, UTC0), "")
 
     def test_sim_no_fix(self):
         s = sim.SimSentry(gps_fix=False)

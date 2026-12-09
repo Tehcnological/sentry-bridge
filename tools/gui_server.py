@@ -41,6 +41,7 @@ import ws_probe
 from tools import discovery
 from tools.discovery import ANNOUNCE_TTL_S, parse_announce
 from tools.routes import check_endpoint, migrate, validate_route
+from tools.native_core import flight_export
 from tools.gui_runtime import CAPTURE_LIMIT, DEFAULTS, DISCOVERY_LIMIT, Runtime, Simulator, number, udp_listener, validate_settings
 from tools.preview_ui import Handler as PreviewHandler
 
@@ -169,6 +170,7 @@ class Controller:
         self.follow_session, self.follow_cancel, self.follow_thread = None, threading.Event(), None
         self.efb_states = {}  # Other device address -> answering / not answering (absent: not seen yet)
         self.runtime = Runtime(settings, self._auto_enable, self._stream, self._contact)
+        self.runtime.flight_path = self.data_dir / "flight-log.csv"
         if upgrade_note:
             self.runtime.log(upgrade_note)
         # Per-launch session token, saved so a second launch can open this instance. mkstemp makes a
@@ -227,6 +229,7 @@ class Controller:
             self.follow_thread.join(2 * discovery.PROBE_TIMEOUT_S + 2)
         try:
             self.runtime.stop()
+            self.save_flight()
         except ValueError as error:  # the UDP thread is a daemon; finish the rest of shutdown anyway
             self.runtime.log(f"Shutdown: {error}")
         finally:
@@ -598,6 +601,30 @@ class Controller:
         if token == self.capture_id and self.runtime.snapshot()["recording"]:
             raise ValueError("Stop the capture before downloading or analyzing it.")
         return item["path"]
+
+    def save_flight(self):
+        """Turn the flight log into a GPX and a KML file in Files, then remove it. Called after Stop, and before
+        Start and at exit for a log a crash left behind. A log that cannot be saved stays for the next try."""
+        path = self.runtime.flight_path
+        if self.runtime.active() or not path.is_file():
+            return
+        files = []
+        try:
+            log = path.read_bytes()
+            for suffix, kml in ((".gpx", False), (".kml", True)):
+                count, first, data = flight_export(log, kml)
+                if not count:
+                    break  # no GPS fix in the whole log: nothing to keep
+                name = time.strftime("flight-%Y%m%d-%H%MZ", time.gmtime(first)) + suffix
+                token, out = self.artifact(name, "flight")
+                files.append(token)
+                out.write_bytes(data)
+            for token in files:
+                self.complete_file(token)
+            path.unlink()
+        except (OSError, ValueError) as error:
+            self.discard_new_files(set(self.artifacts) - set(files))
+            self.runtime.log(f"Flight log could not be saved: {error}")
 
     def backup(self, name="sentry-backup.zip"):
         device = self.read_device()
@@ -981,6 +1008,7 @@ class Controller:
                 raise ValueError("Wait for the current receiver operation to finish.")
             if name == "stop":
                 self.runtime.stop()
+                self.save_flight()
                 return {"stopped": True}
             if name == "settings":
                 if self.simulator:
@@ -1005,6 +1033,7 @@ class Controller:
                 if self.simulator and any(route["address"] != "127.0.0.1" for route in routes):
                     raise ValueError("Simulator traffic can only be sent to This device.")
                 self.runtime.capture_only = False
+                self.save_flight()
                 self.runtime.start(routes)
                 self.routes_request = request
                 self.save()

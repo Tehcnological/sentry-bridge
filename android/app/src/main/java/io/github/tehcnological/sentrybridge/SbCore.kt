@@ -27,6 +27,11 @@ object SbCore {
     @JvmStatic external fun drainLog(h: Long): Array<String>
     /** Range plot: farthest direct position per 10-degree sector in NM, 36 for 1090ES then 36 for UAT */
     @JvmStatic external fun rangeNm(h: Long): DoubleArray
+    /** Flight log lines for one second (sb_flight_points); utc in seconds since 1970. Empty without a GPS fix. */
+    @JvmStatic external fun flightPoints(h: Long, now: Double, utc: Double): String
+    /** GPX (kml false) or KML from a flight log (sb_flight_export): empty when it has no ownship point, null when
+     *  memory runs out. firstUtc[0] gets the first ownship time. */
+    @JvmStatic external fun flightExport(log: ByteArray, kml: Boolean, firstUtc: LongArray): ByteArray?
     /** 1 on, 0 off, -1 unreadable */
     @JvmStatic external fun powerSavingsOn(json: String): Int
     /** "port\tapp" for a valid EFB discovery announce, else null */

@@ -1084,6 +1084,235 @@ int sb_target_json(const sb_target *t, double now, double stale_s, char *buf, si
     return done(&o);
 }
 
+/* ------------------------------------------------------------------ flight log */
+
+int sb_flight_points(const sb_bridge *b, double now, double utc, char *buf, size_t cap) {
+    char line[96], cs[9], alt[16];
+    size_t n = 0;
+    int i, w;
+    long long sec = (long long)floor(utc);
+    if (!cap) return 0;
+    buf[0] = 0;
+    if (!b->has_own || now - b->own_t >= 10) return 0;
+    alt[0] = 0;
+    if (b->has_own_alt) snprintf(alt, sizeof alt, "%ld", (long)b->own_alt);
+    for (i = -1; i < SB_MAX_TARGETS; i++) {
+        if (i < 0) {
+            w = snprintf(line, sizeof line, "O,%lld,%.6f,%.6f,%s\n", sec, b->own_lat, b->own_lon, alt);
+        } else {
+            const sb_target *t = &b->targets[i];
+            if (!reported(t, now, b->cfg.stale_s) || dist_nm(b->own_lat, b->own_lon, t->lat, t->lon) > SB_FLIGHT_NM)
+                continue;
+            clean_callsign(t, cs);
+            alt[0] = 0;
+            if (t->airborne && t->has_alt && now - t->alt_t <= b->cfg.stale_s) snprintf(alt, sizeof alt, "%ld", (long)t->alt_ft);
+            w = snprintf(line, sizeof line, "T,%lld,%s%06X,%s,%.6f,%.6f,%s\n", sec,
+                         t->addr_type == 0 || t->addr_type == 2 ? "" : "~", (unsigned)t->icao, cs, t->lat, t->lon, alt);
+        }
+        if (w < 0 || (size_t)w >= cap - n) break; /* whole lines only */
+        memcpy(buf + n, line, (size_t)w + 1);
+        n += (size_t)w;
+    }
+    return (int)n;
+}
+
+typedef struct {
+    int own;            /* an O line, else T */
+    long long utc;
+    char id[8], cs[9];  /* T only: "A1B2C3", or "~" and six digits for an address that is not ICAO */
+    double lat, lon;
+    int has_alt;
+    long alt_ft;
+} flight_pt;
+
+/* Digits, with one leading minus when sign and one decimal point with digits after it when frac. */
+static int plain_number(const char *s, int sign, int frac) {
+    int digits = 0;
+    if (sign && *s == '-') s++;
+    while (*s >= '0' && *s <= '9') { s++; digits++; }
+    if (frac && *s == '.' && digits) {
+        s++;
+        digits = 0;
+        while (*s >= '0' && *s <= '9') { s++; digits++; }
+    }
+    return digits && !*s;
+}
+
+/* One log line, without its newline. Anything malformed is skipped. */
+static int parse_flight(const char *p, size_t n, flight_pt *pt) {
+    char tmp[96], *f[7], *s;
+    int k = 0, i, want;
+    if (n >= sizeof tmp || memchr(p, 0, n)) return 0;
+    memcpy(tmp, p, n);
+    tmp[n] = 0;
+    for (s = tmp, f[k++] = s; *s; s++)
+        if (*s == ',') { if (k == 7) return 0; *s = 0; f[k++] = s + 1; }
+    want = !strcmp(f[0], "O") ? 5 : !strcmp(f[0], "T") ? 7 : 0;
+    if (!want || k != want) return 0;
+    memset(pt, 0, sizeof *pt);
+    pt->own = want == 5;
+    if (!plain_number(f[1], 0, 0) || strlen(f[1]) > 12) return 0;
+    pt->utc = strtoll(f[1], NULL, 10);
+    if (pt->utc < SB_FLIGHT_MIN_UTC || pt->utc >= SB_FLIGHT_MAX_UTC) return 0;
+    if (!pt->own) {
+        const char *id = f[2] + (f[2][0] == '~');
+        if (strlen(id) != 6 || strlen(f[3]) > 8) return 0;
+        for (i = 0; i < 6; i++) if (!((id[i] >= '0' && id[i] <= '9') || (id[i] >= 'A' && id[i] <= 'F'))) return 0;
+        for (s = f[3]; *s; s++) if (!((*s >= 'A' && *s <= 'Z') || (*s >= '0' && *s <= '9'))) return 0;
+        strcpy(pt->id, f[2]);
+        strcpy(pt->cs, f[3]);
+    }
+    i = pt->own ? 2 : 4;
+    if (!plain_number(f[i], 1, 1) || !plain_number(f[i + 1], 1, 1) || strlen(f[i]) > 12 || strlen(f[i + 1]) > 12) return 0;
+    pt->lat = strtod(f[i], NULL);
+    pt->lon = strtod(f[i + 1], NULL);
+    if (fabs(pt->lat) > 90 || fabs(pt->lon) > 180) return 0;
+    if (f[i + 2][0]) {
+        if (!plain_number(f[i + 2], 1, 0) || strlen(f[i + 2]) > 6) return 0;
+        pt->has_alt = 1;
+        pt->alt_ft = strtol(f[i + 2], NULL, 10);
+    }
+    return 1;
+}
+
+/* Days since 1970-01-01 to a civil date (H. Hinnant's algorithm), as "YYYY-MM-DDTHH:MM:SSZ". */
+static void iso_utc(long long t, char out[48]) {
+    long long z = t / 86400 + 719468, era = z / 146097, y;
+    unsigned doe = (unsigned)(z - era * 146097), yoe, doy, mp, d, m, sec = (unsigned)(t % 86400);
+    yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    mp = (5 * doy + 2) / 153;
+    d = doy - (153 * mp + 2) / 5 + 1;
+    m = mp < 10 ? mp + 3 : mp - 9;
+    y = (long long)yoe + era * 400 + (m <= 2);
+    snprintf(out, 48, "%04lld-%02u-%02uT%02u:%02u:%02uZ", y, m, d, sec / 3600, sec / 60 % 60, sec % 60);
+}
+
+typedef struct {
+    char id[8], cs[9];
+    size_t first, last; /* byte offsets of its first and last line, so each track reads only its own span */
+    int all_alt;
+} flight_track;
+
+typedef struct { sb_emit_fn emit; void *ctx; } flight_out;
+
+static void emitf(const flight_out *o, const char *fmt, ...) {
+    char s[320];
+    va_list ap;
+    int w;
+    va_start(ap, fmt);
+    w = vsnprintf(s, sizeof s, fmt, ap);
+    va_end(ap);
+    if (w > 0 && o->emit) o->emit(o->ctx, (const uint8_t *)s, (size_t)((size_t)w < sizeof s ? (size_t)w : sizeof s - 1));
+}
+
+/* The line starting at offset at: its length, without the newline, in *n. Returns where the next one starts. */
+static size_t next_line(const char *log, size_t len, size_t at, size_t *n) {
+    const char *nl = memchr(log + at, '\n', len - at);
+    *n = nl ? (size_t)(nl - (log + at)) : len - at;
+    return at + *n + (nl ? 1 : 0);
+}
+
+static int same_track(const flight_pt *pt, const flight_track *tr) {
+    return tr->id[0] ? !pt->own && !strcmp(pt->id, tr->id) : pt->own;
+}
+
+static void write_track(const flight_out *o, const char *log, size_t len, const flight_track *tr, int kml) {
+    size_t at = tr->first, n;
+    long long prev = 0;
+    int seg = 0;
+    char when[48];
+    const char *sp = tr->cs[0] ? " " : "", *id = tr->id[0] ? tr->id : "Ownship"; /* "UAL123 A1B2C3" */
+    flight_pt pt, last = {0};
+    if (kml)
+        emitf(o, "<Placemark><name>%s%s%s</name><styleUrl>#%s</styleUrl><MultiGeometry>\n", tr->cs, sp, id,
+              tr->id[0] ? "traffic" : "own");
+    else
+        emitf(o, "<trk><name>%s%s%s</name>%s\n", tr->cs, sp, id, tr->id[0] ? "<type>traffic</type>" : "");
+    while (at <= tr->last && at < len) {
+        size_t start = at;
+        at = next_line(log, len, at, &n);
+        if (!parse_flight(log + start, n, &pt) || !same_track(&pt, tr)) continue;
+        if (seg && (pt.utc < prev || pt.utc - prev > SB_FLIGHT_GAP_S)) {
+            /* a KML LineString needs two coordinates: a lone point is drawn as a zero-length line */
+            if (kml && seg == 1) emitf(o, "%.6f,%.6f,%.1f\n", last.lon, last.lat, last.has_alt ? last.alt_ft * 0.3048 : 0.0);
+            emitf(o, kml ? "</coordinates></LineString>\n" : "</trkseg>\n");
+            seg = 0;
+        }
+        if (!seg)
+            emitf(o, kml ? "<LineString><altitudeMode>%s</altitudeMode><coordinates>\n" : "<trkseg>\n",
+                  tr->all_alt ? "absolute" : "clampToGround");
+        if (kml) {
+            emitf(o, "%.6f,%.6f,%.1f\n", pt.lon, pt.lat, pt.has_alt ? pt.alt_ft * 0.3048 : 0.0);
+        } else {
+            iso_utc(pt.utc, when);
+            if (pt.has_alt) emitf(o, "<trkpt lat=\"%.6f\" lon=\"%.6f\"><ele>%.1f</ele><time>%s</time></trkpt>\n",
+                                  pt.lat, pt.lon, pt.alt_ft * 0.3048, when);
+            else emitf(o, "<trkpt lat=\"%.6f\" lon=\"%.6f\"><time>%s</time></trkpt>\n", pt.lat, pt.lon, when);
+        }
+        seg++;
+        prev = pt.utc;
+        last = pt;
+    }
+    if (seg) {
+        if (kml && seg == 1) emitf(o, "%.6f,%.6f,%.1f\n", last.lon, last.lat, last.has_alt ? last.alt_ft * 0.3048 : 0.0);
+        emitf(o, kml ? "</coordinates></LineString>\n" : "</trkseg>\n");
+    }
+    emitf(o, kml ? "</MultiGeometry></Placemark>\n" : "</trk>\n");
+}
+
+int sb_flight_export(const char *log, size_t len, int kml, long long *first_utc, sb_emit_fn emit, void *ctx) {
+    flight_track tracks[1 + SB_FLIGHT_MAX_AIRCRAFT];
+    flight_out o;
+    flight_pt pt;
+    size_t at = 0, n, start;
+    int count = 0, i;
+    long long first = 0;
+    char when[48];
+    o.emit = emit;
+    o.ctx = ctx;
+    if (first_utc) *first_utc = 0;
+    while (len && log[len - 1] != '\n') len--; /* whole lines only: a crash can cut the last one short */
+    /* one pass to find the tracks: [0] is ownship, then each aircraft in the order first logged */
+    while (at < len) {
+        start = at;
+        at = next_line(log, len, at, &n);
+        if (!parse_flight(log + start, n, &pt)) continue;
+        for (i = 0; i < count && !same_track(&pt, &tracks[i]); i++) {}
+        if (i == count) {
+            if (!count && !pt.own) continue; /* traffic is logged only with an ownship fix, after its line */
+            /* shortcut: aircraft past the limit are left out; raise SB_FLIGHT_MAX_AIRCRAFT if logs need more */
+            if (count == 1 + SB_FLIGHT_MAX_AIRCRAFT) continue;
+            memset(&tracks[i], 0, sizeof tracks[i]);
+            if (pt.own) first = pt.utc;
+            else strcpy(tracks[i].id, pt.id);
+            tracks[i].first = start;
+            tracks[i].all_alt = 1;
+            count++;
+        }
+        tracks[i].last = start;
+        if (!tracks[i].cs[0] && pt.cs[0]) strcpy(tracks[i].cs, pt.cs);
+        if (!pt.has_alt) tracks[i].all_alt = 0;
+    }
+    if (!count) return 0;
+    if (first_utc) *first_utc = first;
+    iso_utc(first, when);
+    if (kml) {
+        emitf(&o, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Document>\n"
+                  "<name>Flight %s</name>\n<description>Altitudes are pressure altitude.</description>\n", when);
+        emitf(&o, "<Style id=\"own\"><LineStyle><color>ffff7f00</color><width>3</width></LineStyle></Style>\n"
+                  "<Style id=\"traffic\"><LineStyle><color>ff00b0ff</color><width>1.5</width></LineStyle></Style>\n");
+    } else {
+        emitf(&o, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx version=\"1.1\" creator=\"Sentry Bridge\" "
+                  "xmlns=\"http://www.topografix.com/GPX/1/1\">\n");
+        emitf(&o, "<metadata><name>Flight %s</name><desc>Elevations are pressure altitude.</desc><time>%s</time>"
+                  "</metadata>\n", when, when);
+    }
+    for (i = 0; i < count; i++) write_track(&o, log, len, &tracks[i], kml);
+    emitf(&o, kml ? "</Document></kml>\n" : "</gpx>\n");
+    return count;
+}
+
 /* ------------------------------------------------------------------ tiny JSON helpers */
 
 static const char *skip_ws(const char *p, const char *e) {

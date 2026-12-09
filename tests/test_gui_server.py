@@ -165,6 +165,45 @@ class TestGUI(unittest.TestCase):
         self.assertEqual([len(band) for band in status["range"]], [36, 36])
         self.assertTrue(all(nm == round(nm, 1) and 0 <= nm < 300 for band in status["range"] for nm in band))
 
+    def test_flight_log_saved_after_stop(self):
+        """With flight logs on, Stop turns what was flown into a GPX and a KML in Files; off, nothing is kept."""
+        self.simulator()
+        self.c.action("start", self.route(self.efb_port()))
+        wait_for(lambda: self.c.status()["gps"])
+        self.c.action("stop", {})
+        self.assertFalse(self.c.runtime.flight_path.exists())
+        self.assertEqual([a for a in self.c.status()["artifacts"] if a["kind"] == "flight"], [])
+
+        self.c.runtime.settings["flightLog"] = True
+        wait_for(lambda: self.c.status()["job"]["state"] != "running")   # the simulator's automatic restoration
+        self.c.action("start", self.route(self.efb_port()))
+        wait_for(lambda: self.c.runtime.flight_path.exists() and b"\nT," in self.c.runtime.flight_path.read_bytes())
+        self.c.action("stop", {})
+        self.assertFalse(self.c.runtime.flight_path.exists())
+        files = [a for a in self.c.status()["artifacts"] if a["kind"] == "flight"]
+        self.assertEqual(sorted(f["name"][-4:] for f in files), [".gpx", ".kml"])
+        self.assertTrue(all(f["ready"] and re.fullmatch(r"flight-\d{8}-\d{4}Z\.(gpx|kml)", f["name"]) for f in files))
+        gpx = self.c.file(next(f["id"] for f in files if f["name"].endswith(".gpx"))).read_text(encoding="utf-8")
+        self.assertIn("<name>Ownship</name>", gpx)
+        self.assertIn("<type>traffic</type>", gpx)
+
+    def test_flight_log_left_by_a_crash(self):
+        """A log left behind is saved before the next Start; one without a GPS fix is dropped; one that cannot
+        be saved stays for the next try."""
+        path = self.c.runtime.flight_path
+        path.write_bytes(b"T,1800000000,A1B2C3,,33,-112,\n")   # traffic only: no fix
+        self.c.save_flight()
+        self.assertFalse(path.exists())
+        path.write_bytes(b"O,1800000000,33.5,-112.1,5500\nO,1800000001,33.5001,-112.1,5500\n")
+        with patch.object(self.c, "artifact", side_effect=ValueError("File limit reached.")):
+            self.c.save_flight()
+        self.assertTrue(path.exists())
+        self.assertEqual(self.c.artifacts, {})
+        self.c.save_flight()
+        self.assertEqual(sorted(item["name"] for item in self.c.artifacts.values()),
+                         ["flight-20270115-0800Z.gpx", "flight-20270115-0800Z.kml"])
+        self.assertFalse(path.exists())
+
     def stats_peer(self, mode="refuse"):
         """A /stats peer. refuse: answers 404, so the reader waits to retry. pings: sends nothing but
         pings and counts pongs. silent: completes the handshake, then sends nothing and keeps the

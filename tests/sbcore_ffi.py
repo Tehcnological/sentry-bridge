@@ -123,7 +123,21 @@ def load(max_targets: int | None = None):
     lib.sb_range_nm.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
     lib.sb_range_nm.restype = ctypes.c_double
     lib.sb_range_reset.argtypes = [ctypes.c_void_p]
+    lib.sb_flight_points.argtypes = [ctypes.c_void_p, ctypes.c_double, ctypes.c_double, ctypes.c_char_p, ctypes.c_size_t]
+    lib.sb_flight_points.restype = ctypes.c_int
+    lib.sb_flight_export.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_int, ctypes.POINTER(ctypes.c_longlong),
+                                     EMIT_FN, ctypes.c_void_p]
+    lib.sb_flight_export.restype = ctypes.c_int
     return lib
+
+
+def flight_export(lib, log: bytes, kml: bool) -> tuple[int, int, str]:
+    """sb_flight_export, shaped like bridge.flight_export: (tracks, first ownship time, text)."""
+    out: list[bytes] = []
+    emit = EMIT_FN(lambda ctx, p, n: out.append(ctypes.string_at(p, n)))
+    first = ctypes.c_longlong()
+    count = lib.sb_flight_export(log, len(log), 1 if kml else 0, ctypes.byref(first), emit, None)
+    return count, first.value, b"".join(out).decode()
 
 
 def ip(s: str) -> int:
@@ -184,6 +198,12 @@ class CBridge:
     def range_nm(self) -> list[list[float]]:
         """sb_range_nm for both bands, shaped like bridge.Bridge.range_nm."""
         return [[self.lib.sb_range_nm(self.buf, band, s) for s in range(36)] for band in (0, 1)]
+
+    def flight_points(self, now: float, utc: float, cap: int = 65536) -> str:
+        out = ctypes.create_string_buffer(cap)
+        n = self.lib.sb_flight_points(self.buf, now, utc, out, cap)
+        assert n == len(out.value)
+        return out.value.decode()
 
     def summary(self) -> str:
         out = ctypes.create_string_buffer(1024)

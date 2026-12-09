@@ -24,6 +24,10 @@ import java.net.URL
 import java.net.Proxy
 import java.net.URLEncoder
 import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.ThreadPoolExecutor
@@ -662,6 +666,36 @@ object NativeGui {
         files.getJSONObject(id).put("complete", true)
         File(directory, "files.json").writeText(files.toString())
     }
+    /** Where BridgeService appends the flight log while flightLog is on. */
+    val flightFile: File get() = File(directory, "flight-log.csv")
+
+    /** The flight log as a GPX and a KML file in Files, then removed (gui_server.save_flight). Called after Stop and
+     *  before Start, for a log a crash left behind. A log without a GPS fix is dropped; one that cannot be saved
+     *  stays for the next try. */
+    fun saveFlight() {
+        val path = flightFile
+        if (!path.isFile) return
+        val ids = mutableListOf<String>()
+        fun discard() = discardNewFiles(synchronized(files) { files.keys().asSequence().toSet() } - ids.toSet())
+        try {
+            val log = path.readBytes()
+            for ((suffix, kml) in listOf(".gpx" to false, ".kml" to true)) {
+                val first = LongArray(1)
+                val doc = SbCore.flightExport(log, kml, first) ?: throw OutOfMemoryError("not enough memory")
+                if (doc.isEmpty()) break  // no GPS fix in the whole log: nothing to keep
+                val name = SimpleDateFormat("'flight-'yyyyMMdd-HHmm'Z'", Locale.ROOT)
+                    .apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(first[0] * 1000)) + suffix
+                val id = artifact(name, "flight").also { ids += it }
+                file(id).writeBytes(doc)
+            }
+            ids.forEach { completeFile(it) }
+            if (!path.delete()) BridgeService.log("Flight log could not be removed after saving.")
+        } catch (e: Exception) {
+            discard(); BridgeService.log("Flight log could not be saved: ${e.message}")
+        } catch (e: OutOfMemoryError) {
+            discard(); BridgeService.log("Flight log could not be saved: ${e.message}")
+        }
+    }
     fun fileName(id: String): String = synchronized(files) { require(files.has(id)) { "Select a listed file." }; files.getJSONObject(id).getString("name") }
     fun file(id: String): File {
         require(!(id == captureToken && recording)) { "Stop recording before using this capture." }
@@ -701,7 +735,7 @@ object NativeGui {
         for (key in listOf("listenPort", "efbPort", "httpPort")) numeric(merged, key, 4000.0, 1.0, 65535.0, true)
         numeric(merged, "announcePort", 63093.0, 0.0, 65535.0, true)
         require(merged.getInt("listenPort") != merged.getInt("announcePort")) { "Discovery and receiver ports must differ." }
-        for (key in listOf("autoRestore", "relay", "updateCheck")) require(merged.get(key) is Boolean) { "$key must be on or off." }
+        for (key in listOf("autoRestore", "relay", "updateCheck", "flightLog")) require(merged.get(key) is Boolean) { "$key must be on or off." }
         require(merged.getString("ownshipHex").matches(Regex("([a-fA-F0-9]{6})?"))) { "Ownship ICAO must be six hex digits or blank." }
         merged.put("ownshipHex", merged.getString("ownshipHex").uppercase())
         merged.optJSONArray("reference")?.let { r ->
