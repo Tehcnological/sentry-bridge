@@ -221,6 +221,7 @@ class BridgeService : Service() {
             generation++
             targets = fixed
         }
+        if (forwarding) NativeGui.newSensorHistory()  // a capture or mode check keeps the last run's
 
         fun wifiSocket(): DatagramSocket? {
             if (wifiChanged || txWifi == null) {

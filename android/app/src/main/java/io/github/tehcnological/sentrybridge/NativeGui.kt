@@ -427,15 +427,25 @@ object NativeGui {
 
     @Volatile private var sensors: JSONObject? = null
     @Volatile private var sensorsAt = 0L
+    /** The last run's sensor history and when that run started, until the next Start. */
+    @Volatile private var sensorHistory = SensorHistory() to 0L
+    /** At each Start (BridgeService), so the history never shows an earlier run's readings. */
+    fun newSensorHistory() { sensorHistory = SensorHistory() to SystemClock.elapsedRealtime() }
     private var sensorThread: Thread? = null
+    private var sensorGeneration = -1
     /** config/sensors.json, shipped as an asset (build.gradle.kts syncGuiAssets). */
     private val sensorTable by lazy { JSONArray(context.assets.open("sensors.json").bufferedReader().use { it.readText() }) }
     /** While forwarding, listen to the receiver's /stats WebSocket for the config/sensors.json readings. Read-only, like its
-     *  own statistics page. The static simulator has no WebSocket, so it shows none. */
+     *  own statistics page. The static simulator has no WebSocket, so it shows none. One reader per Start
+     *  (BridgeService.generation): one from an earlier run stops at its next check. */
     private fun watchSensors() {
-        if (simulator || sensorThread?.isAlive == true) return
+        val generation = BridgeService.generation
+        if (sensorThread?.isAlive == true && sensorGeneration == generation) return
+        sensorGeneration = generation
+        if (simulator) return
+        val (history, started) = sensorHistory
         sensorThread = Thread({
-            val forwarding = { BridgeService.status.running && !closing }
+            val forwarding = { BridgeService.status.running && !closing && BridgeService.generation == generation }
             while (forwarding()) {
                 runCatching {
                     val network = wifi() ?: throw IOException("Join Sentry WiFi first.")
@@ -444,7 +454,7 @@ object NativeGui {
                     NativeDiagnostics.websocket(network, config, "/stats", 1e7, null, onText = { text ->
                         heard = SystemClock.elapsedRealtime()
                         val values = NativeDiagnostics.sensorValues(text, sensorTable)
-                        if (values.length() > 0) { sensors = values; sensorsAt = heard }
+                        if (values.length() > 0) { sensors = values; sensorsAt = heard; history.add((heard - started) / 1000.0, values) }
                     }) {
                         if (!forwarding()) throw IOException("Stopped.")
                         if (SystemClock.elapsedRealtime() - heard > 10_000) throw IOException("No statistics for 10 s.")
@@ -452,7 +462,7 @@ object NativeGui {
                 }  // an older firmware without /stats, the receiver is away or restarted: retry
                 if (forwarding()) Thread.sleep(5000)
             }
-            sensors = null
+            if (BridgeService.generation == generation) sensors = null  // a newer run's reader owns them
         }, "sentry-sensors").apply { isDaemon = true; start() }
     }
 
@@ -997,6 +1007,7 @@ object NativeGui {
             .put("updateSupported", updateSupported).put("update", currentUpdate() ?: JSONObject.NULL)
             .put("efbs", currentEfbs())
             .put("range", JSONArray().apply { for (band in 0..1) put(JSONArray().apply { for (i in 0 until 36) put(Math.round(st.range[band * 36 + i] * 10) / 10.0) }) })
+            .put("sensorHistory", sensorHistory.first.json())
             .put("sensors", sensors?.takeIf { st.running && SystemClock.elapsedRealtime() - sensorsAt <= 5000 } ?: JSONObject.NULL)
     }
 }

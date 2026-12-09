@@ -31,6 +31,7 @@ import select
 import socket
 import struct
 import sys
+import threading
 import time
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -263,6 +264,41 @@ def sensor_values(obj) -> dict:
                 out[sensor["name"]] = value / scale if digits else int(value)
                 break
     return out
+
+
+class SensorHistory:
+    """Battery, CO and temperature over a run, one point a minute: the last battery and temperature reading and
+    the highest CO in that minute, null for a minute without one. Android (NativeDiagnostics.kt) and iOS
+    (ReceiverReadings.swift) keep the same; tests/data/history-cases.json checks all three."""
+    STEP = 60
+    NAMES = ("batteryPercent", "coPpm", "temperatureC")
+
+    def __init__(self, max_points=600):   # 10 hours
+        self.max, self.first, self.points = max_points, 0, []
+        self.lock = threading.Lock()   # the reader thread adds while status requests read
+
+    def add(self, t, values):
+        """t: seconds since the run started; values: sensor_values()."""
+        with self.lock:
+            self._add(int(t // self.STEP), values)
+
+    def _add(self, minute, values):
+        last = self.first + len(self.points) - 1
+        if self.points and minute < last:
+            return
+        if not self.points or minute - last >= self.max:   # a gap this long has nothing worth keeping
+            self.first, self.points = minute, [{}]
+        self.points += [{} for _ in range(minute - (self.first + len(self.points) - 1))]
+        point = self.points[-1]
+        for name in self.NAMES:
+            if values.get(name) is not None:
+                point[name] = max(point.get(name, values[name]), values[name]) if name == "coPpm" else values[name]
+        del self.points[:-self.max]
+        self.first = minute - len(self.points) + 1
+
+    def json(self):
+        with self.lock:
+            return {"step": self.STEP, "first": self.first, **{name: [p.get(name) for p in self.points] for name in self.NAMES}}
 
 
 class Summary:

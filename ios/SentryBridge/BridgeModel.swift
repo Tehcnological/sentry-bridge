@@ -331,7 +331,9 @@ enum RunMode { case foreground, audio, session }
         let mode = demo ? .foreground : override ?? (forceForeground ? .foreground : chosen)
         guard mode != .session || BridgeSettings.sessionLengths.contains(settings.sessionMinutes) else { message = "Choose a session length of 60, 120, 180 or 240 minutes."; return }
         savedValidatedSettings = false
-        snapshot = BridgeSnapshot(); message = nil; localNetworkDenied = false; stopReason = nil
+        // The last run's sensor history stays until the new run's first snapshot replaces it, as on desktop and Android.
+        var fresh = BridgeSnapshot(); fresh.sensorHistory = snapshot.sensorHistory
+        snapshot = fresh; message = nil; localNetworkDenied = false; stopReason = nil
         token = UUID(); busy = true; state = "Starting"
         diagnosticLines = []; lastDiagnosticSample = -30
         runMode = mode; gpsCheck = GPSCheck(); gpsStatus = nil; gpsWarning = nil; locationStale = false
