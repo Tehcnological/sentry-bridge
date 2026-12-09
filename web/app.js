@@ -352,7 +352,7 @@ function renderRange(range) {
   const farthest = band => { const nm = Math.max(0,...band); return nm ? Math.round(nm)+" NM" : "-"; };
   $("range-1090").textContent = farthest(bands[0]); $("range-uat").textContent = farthest(bands[1]);
   const max = Math.max(0,...bands[0],...bands[1]), svg = $("range-plot");
-  svg.hidden = !max;
+  svg.toggleAttribute("hidden", !max);  // SVGElement has no hidden property
   if (!max) { svg.replaceChildren(); return; }
   const step = [5,10,25,50,100].find(nm => max/nm <= 4) || 100*Math.ceil(max/400), outer = step*Math.ceil(max/step);
   const node = (tag, attrs, text) => {
