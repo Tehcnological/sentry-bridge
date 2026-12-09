@@ -429,6 +429,7 @@ class Runtime:
                                  frames={str(k): v for k, v in counts.items()}, datagrams=stats.datagrams,
                                  traffic=len(frames), weather=counts.get(7, 0), apps=0,
                                  **{key: getattr(stats, key) for key in ("crc_bad", "uat_msgs", "uat_fixed", "uat_bad")})
+                self.view["range"] = [[round(nm, 1) for nm in band] for band in self.core.range_nm]
                 # Heartbeat has the GPS-valid bit; avoid exposing the native struct layout.
                 self.view["gps"] = getattr(self, "gps", False)
             next_tick = now + self.settings["intervalSeconds"]

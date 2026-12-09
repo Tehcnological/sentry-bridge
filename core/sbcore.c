@@ -468,6 +468,28 @@ static int ref_position(sb_bridge *b, double now, double *lat, double *lon) {
     return 0;
 }
 
+/* Range plot: called with every accepted position a target sent directly (direct: DF17, DF18 CF 0/1, UAT
+   qualifier 0, 1 or 4) */
+static void note_range(sb_bridge *b, int band, double lat, double lon, double now) {
+    double rlat, rlon, d, p1, p2, dl, brg;
+    int s;
+    if (!ref_position(b, now, &rlat, &rlon)) return;
+    d = dist_nm(rlat, rlon, lat, lon);
+    p1 = rlat * DEG_TO_RAD; p2 = lat * DEG_TO_RAD; dl = (lon - rlon) * DEG_TO_RAD;
+    brg = atan2(sin(dl) * cos(p2), cos(p1) * sin(p2) - sin(p1) * cos(p2) * cos(dl)) * (180.0 / M_PI); /* as math.degrees */
+    if (brg < 0) brg += 360.0;
+    s = (int)(brg / (360.0 / SB_RANGE_SECTORS));
+    if (s >= SB_RANGE_SECTORS) s = SB_RANGE_SECTORS - 1; /* a bearing a hair below 0 rounds up to 360 */
+    if (d > b->range_nm[band][s]) b->range_nm[band][s] = d;
+}
+
+double sb_range_nm(const sb_bridge *b, int band, int sector) {
+    if (band < 0 || band > 1 || sector < 0 || sector >= SB_RANGE_SECTORS) return 0;
+    return b->range_nm[band][sector];
+}
+
+void sb_range_reset(sb_bridge *b) { memset(b->range_nm, 0, sizeof b->range_nm); }
+
 static int acquiring(const sb_target *t, double now) { return !t->has_pos && now - t->first_seen < ACQUIRE_S; }
 
 /* Eviction order when the table is full (bridge.py _target): a target not being reported (lost, stale, or
@@ -576,6 +598,7 @@ static void set_pos(sb_bridge *b, sb_target *t, double lat, double lon, const ui
     t->ref_gen = 0;
     t->nic = (uint8_t)nic_for(tc, t->adsb_version, t->nic_sup_a, m[4] & 1); /* ME bit 8: supplement-B */
     b->stats.pos_decoded++;
+    if ((m[0] >> 3) == 17 || (m[0] & 7) <= 1) note_range(b, 0, lat, lon, now);
 }
 
 /* returns 0, or -1 when the reference rejects the CPR pair (counted as modes_other by the caller) */
@@ -741,6 +764,7 @@ static void track_uat(sb_bridge *b, const sbd_uat *rp, double now) {
         t->ref_gen = 0;
         t->nic = (uint8_t)r.nic;
         b->stats.pos_decoded++;
+        if (r.qualifier <= 1 || r.qualifier == 4) note_range(b, 1, r.lat, r.lon, now);
     } else
         b->stats.pos_rejected++;
 }

@@ -151,6 +151,11 @@
             <div class="form-grid"><label class="field">Receiver log<select id="receiver-logs"><option value="all">All logs</option></select></label><label class="field">Limit per log (MiB)<input id="log-limit" type="number" value="20" min="1" max="20"></label></div>
             <div class="actions"><button id="get-logs">Download receiver logs</button></div>
           </details>
+          <details><summary>Range</summary>
+            <dl class="diagnostics"><div><dt>1090ES farthest</dt><dd id="range-1090">-</dd></div><div><dt>UAT farthest</dt><dd id="range-uat">-</dd></div></dl>
+            <svg id="range-plot" class="range-plot" viewBox="-120 -120 240 240" role="img" aria-labelledby="range-caption" hidden></svg>
+            <p id="range-caption" class="detail-note">Farthest aircraft heard directly in each 10° bearing from the receiver since Start. 1090ES blue, UAT amber.</p>
+          </details>
           <details><summary>Packet capture</summary>
             <div class="form-grid"><label class="field">Duration (seconds; 0 = until stopped)<input id="capture-seconds" type="number" value="0" min="0" max="3600"></label><label class="field">Analysis port<input id="analysis-port" type="number" value="4000" min="1" max="65535"></label></div>
             <div class="actions"><button id="capture-start">Record packets</button><button id="capture-stop" disabled>Stop recording</button></div>

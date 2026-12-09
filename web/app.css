@@ -212,6 +212,11 @@ body.mobile .actions.exit { display:none; }  /* Android closes apps itself; its 
 .field { display:block; padding:12px 0; font-size:13px; color:var(--muted); }
 .field input,.field select { margin-top:6px; font-size:15px; }
 .narrow { max-width:240px; }
+.range-plot { display:block; width:100%; max-width:360px; margin:8px auto; overflow:visible; }
+.range-plot .ring { fill:none; stroke:var(--line); }
+.range-plot text { fill:var(--muted); font-size:9px; }
+.range-plot .band-1090 { fill:color-mix(in srgb,var(--tint) 22%,transparent); stroke:var(--tint); stroke-width:1.5; }
+.range-plot .band-uat { fill:color-mix(in srgb,var(--warning) 22%,transparent); stroke:var(--warning); stroke-width:1.5; }
 .form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 16px; }
 .form-grid .field { min-width:0; }
 .actions { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:12px 0; font-size:14px; color:var(--muted); }

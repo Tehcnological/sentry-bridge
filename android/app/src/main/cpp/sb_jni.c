@@ -203,6 +203,16 @@ JNIEXPORT jintArray JNICALL FN(frameCounts)(JNIEnv *env, jobject self, jlong han
     return out;
 }
 
+/* Range plot: sb_range_nm for band 0 (1090ES) then band 1 (UAT), SB_RANGE_SECTORS each */
+JNIEXPORT jdoubleArray JNICALL FN(rangeNm)(JNIEnv *env, jobject self, jlong handle) {
+    (void)self;
+    jdouble v[2 * SB_RANGE_SECTORS];
+    for (int i = 0; i < 2 * SB_RANGE_SECTORS; i++) v[i] = sb_range_nm(&H->b, i / SB_RANGE_SECTORS, i % SB_RANGE_SECTORS);
+    jdoubleArray out = (*env)->NewDoubleArray(env, 2 * SB_RANGE_SECTORS);
+    if (out) (*env)->SetDoubleArrayRegion(env, out, 0, 2 * SB_RANGE_SECTORS, v);
+    return out;
+}
+
 /* 1 on, 0 off, -1 unreadable */
 JNIEXPORT jint JNICALL FN(powerSavingsOn)(JNIEnv *env, jobject self, jstring json) {
     (void)self;

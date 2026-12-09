@@ -110,6 +110,8 @@ struct BridgeSnapshot {
     var age = -1.0, elapsed = 0.0, maxGap = 0.0
     /// The Sentry's own fix, read for the GPS cross-reference only; the worker never changes it.
     var sentryFix = SentryFix()
+    /// Range plot: farthest aircraft heard directly per 10-degree bearing in NM, [1090ES, UAT], north first.
+    var range: [[Double]] = [[], []]
     var detail = "Ready to bridge"
     func activity(since previous: BridgeSnapshot) -> String {
         if age < 0 { return "Waiting for data" }
@@ -135,6 +137,8 @@ struct BridgeSnapshot {
         traffic = s.traffic; weather = s.weather; heartbeat = s.heartbeat; crcBad = s.crc_bad; parityBad = s.parity_bad
         gps = s.gps_valid != 0; mode = s.mode; age = s.age; elapsed = s.elapsed; maxGap = s.max_gap
         sentryFix = SentryFix(gps: gps, valid: s.own_valid != 0, lat: s.own_lat, lon: s.own_lon, age: s.own_age)
+        let sectors = withUnsafeBytes(of: s.range_nm) { Array($0.bindMemory(to: Double.self)) }
+        range = [Array(sectors[0..<36]), Array(sectors[36..<72])]
         var detail = s.detail
         self.detail = withUnsafePointer(to: &detail) {
             $0.withMemoryRebound(to: CChar.self, capacity: 256) { String(cString: $0) }

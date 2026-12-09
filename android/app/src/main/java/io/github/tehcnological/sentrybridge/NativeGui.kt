@@ -946,6 +946,7 @@ object NativeGui {
             .put("error", st.error ?: captureError ?: JSONObject.NULL)
             .put("updateSupported", updateSupported).put("update", currentUpdate() ?: JSONObject.NULL)
             .put("efbs", currentEfbs())
+            .put("range", JSONArray().apply { for (band in 0..1) put(JSONArray().apply { for (i in 0 until 36) put(Math.round(st.range[band * 36 + i] * 10) / 10.0) }) })
             .put("sensors", sensors?.takeIf { st.running && SystemClock.elapsedRealtime() - sensorsAt <= 5000 } ?: JSONObject.NULL)
     }
 }
