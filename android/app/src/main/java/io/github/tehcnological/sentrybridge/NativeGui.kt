@@ -659,7 +659,8 @@ object NativeGui {
         require(files.length() < 100) { "Delete unused files in Diagnostics." }
         val token = UUID.randomUUID().toString().replace("-", "")
         files.put(token, JSONObject().put("name", name).put("kind", kind).put("complete", false).put("created", System.currentTimeMillis()))
-        File(directory, "files.json").writeText(files.toString())
+        // An unsaved registration must not hold one of the 100 places
+        try { File(directory, "files.json").writeText(files.toString()) } catch (e: Exception) { files.remove(token); throw e }
         token
     }
     private fun completeFile(id: String) = synchronized(files) {

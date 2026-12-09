@@ -579,7 +579,11 @@ class Controller:
             token = uuid.uuid4().hex
             path = self.data_dir / (token + "-" + name)
             self.artifacts[token] = dict(path=path, name=name, kind=kind, complete=False)
-            self.save_index()
+            try:
+                self.save_index()
+            except BaseException:
+                del self.artifacts[token]  # an unsaved registration must not hold one of the 100 places
+                raise
             return token, path
 
     def save_index(self):

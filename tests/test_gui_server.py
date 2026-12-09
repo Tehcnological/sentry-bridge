@@ -211,6 +211,9 @@ class TestGUI(unittest.TestCase):
             self.c.save_flight()
         self.assertTrue(path.exists())
         self.assertEqual(self.c.artifacts, {})
+        with patch.object(self.c, "save_index", side_effect=OSError("No space left on device")):
+            self.c.save_flight()   # the file index cannot be written: no file registered, the log kept
+        self.assertEqual((self.c.artifacts, path.exists()), ({}, True))
         self.c.save_flight()
         self.assertEqual(sorted(item["name"] for item in self.c.artifacts.values()),
                          ["flight-20270115-0800Z.gpx", "flight-20270115-0800Z.kml"])
