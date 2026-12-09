@@ -166,7 +166,8 @@ class Controller:
         self.contacting = False
         self.contact_ok = None
         self.sensors, self.sensors_at, self.sensor_thread = {}, None, None
-        self.sensor_history = ws_probe.SensorHistory()  # the last run's, until the next Start
+        # The last run's, until the next Start; created once per run (runtime.started_at) by run_history.
+        self.sensor_history, self.history_session, self.history_lock = ws_probe.SensorHistory(), None, threading.Lock()
         self.sensor_session, self.sensor_cancel = None, threading.Event()
         self.follow_session, self.follow_cancel, self.follow_thread = None, threading.Event(), None
         self.efb_states = {}  # Other device address -> answering / not answering (absent: not seen yet)
@@ -316,6 +317,14 @@ class Controller:
             except OSError as error:
                 self.runtime.log(f"File index could not be saved: {error}")
 
+    def run_history(self, session):
+        """The sensor history of the run that started at session: a new one the first time Start or the
+        sensor reader asks, so both get the same one whichever comes first."""
+        with self.history_lock:
+            if self.history_session != session:
+                self.history_session, self.sensor_history = session, ws_probe.SensorHistory()
+            return self.sensor_history
+
     def _contact(self):
         """Called from the UDP thread: one read-only keepalive at a time, outside the job slot so it
         never blocks a receiver operation. Returns False while the previous one is still running.
@@ -329,7 +338,7 @@ class Controller:
             self.sensor_session, self.sensor_cancel = session, threading.Event()
             self.sensor_thread = threading.Thread(target=self._read_sensors, name="gui-sensors", daemon=True,
                                                   args=(self.sensor_cancel, s["sentryIp"], s["httpPort"], self.sensor_thread,
-                                                        self.sensor_history, session))
+                                                        self.run_history(session), session))
             self.sensor_thread.start()
         if session != self.follow_session or self.follow_thread is None or not self.follow_thread.is_alive():
             self.follow_cancel.set()
@@ -1045,8 +1054,8 @@ class Controller:
                     raise ValueError("Simulator traffic can only be sent to This device.")
                 self.runtime.capture_only = False
                 self.save_flight()
-                self.sensor_history = ws_probe.SensorHistory()  # minutes count from this Start (runtime.started_at)
                 self.runtime.start(routes)
+                self.run_history(self.runtime.started_at)  # also for a run that never reads sensors
                 self.routes_request = request
                 self.save()
                 return {"started": True}

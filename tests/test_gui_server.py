@@ -156,6 +156,9 @@ class TestGUI(unittest.TestCase):
         history = self.c.status()["sensorHistory"]
         self.assertEqual((history["first"], history["batteryPercent"], history["coPpm"], history["temperatureC"]),
                          (0, [80], [0], [21.5]))
+        with self.assertRaises(ValueError):   # a rejected Start keeps the run's history
+            self.c.action("start", self.route(self.efb_port()))
+        self.assertEqual(self.c.status()["sensorHistory"]["batteryPercent"], [80])
         self.c.action("stop", {})
         wait_for(lambda: not self.c.sensor_thread.is_alive())
         self.assertIsNone(self.c.status()["sensors"])
