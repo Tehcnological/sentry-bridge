@@ -1,3 +1,4 @@
+import Charts
 import SwiftUI
 
 struct BridgeView: View {
@@ -341,6 +342,13 @@ struct BridgeView: View {
                         Text("Farthest aircraft heard directly in each 10° bearing since Start. 1090ES blue, UAT amber.")
                             .font(.caption).foregroundStyle(secondary)
                     }
+                    let history = model.snapshot.sensorHistory
+                    let charted = ReceiverReadings.table.filter { SensorHistory.names.contains($0.name) && history.series($0.name).contains { $0 != nil } }
+                    if !charted.isEmpty {
+                        ForEach(charted, id: \.name) { HistoryChart(sensor: $0, history: history, ink: linkInk, secondary: secondary) }
+                        Text("One point a minute: minutes after Start. CO is the highest reading in each minute.")
+                            .font(.caption).foregroundStyle(secondary)
+                    }
                     if model.localNetworkDenied { Text("Local Network access is denied.").font(.caption).foregroundStyle(warning) }
                     ShareLink(item: model.diagnosticReport) { Label("Share session diagnostics", systemImage: "square.and.arrow.up") }.foregroundStyle(linkInk)
                     Text("Events and counts from this session. No positions.").font(.caption).foregroundStyle(secondary)
@@ -483,6 +491,51 @@ struct BridgeView: View {
             .onSubmit { focusedField = nil }
         }
     }
+}
+
+/// One receiver sensor since Start, as the web GUI draws it (web/app.js renderHistory): a gap breaks the line.
+private struct HistoryChart: View {
+    let sensor: Sensor, history: SensorHistory
+    let ink: Color, secondary: Color
+    var body: some View {
+        let values = history.series(sensor.name), known = values.compactMap { $0 }
+        let segments = Self.segments(values)
+        let lone = Set(values.indices.filter { values[$0] != nil && (values[safe: $0 - 1] ?? nil) == nil && (values[safe: $0 + 1] ?? nil) == nil })
+        let text = { (v: Double) in String(format: "%.\(sensor.digits)f", v) + sensor.unit }
+        let last = history.first + values.count - 1
+        VStack(alignment: .leading, spacing: 4) {
+            HStack { Text(sensor.label).foregroundStyle(secondary); Spacer(); Text(text(known.last ?? 0)).bold() }.font(.footnote)
+            Chart {
+                ForEach(values.indices.filter { values[$0] != nil }, id: \.self) { i in
+                    LineMark(x: .value("Minute", history.first + i), y: .value(sensor.label, values[i]!), series: .value("Segment", segments[i]))
+                        .foregroundStyle(ink)
+                    if lone.contains(i) {
+                        PointMark(x: .value("Minute", history.first + i), y: .value(sensor.label, values[i]!)).foregroundStyle(ink).symbolSize(20)
+                    }
+                }
+            }
+            .chartXScale(domain: history.first...Swift.max(last, history.first + 1))
+            .chartYScale(domain: .automatic(includesZero: false))
+            .frame(height: 90)
+            .accessibilityElement().accessibilityLabel(sensor.label)
+            .accessibilityValue("from \(text(known.first ?? 0)) to \(text(known.last ?? 0)), lowest \(text(known.min() ?? 0)), highest \(text(known.max() ?? 0)), minutes \(history.first) to \(last) after Start")
+        }
+    }
+}
+
+private extension HistoryChart {
+    /// Each run of minutes with readings is its own series, so a gap breaks the line.
+    static func segments(_ values: [Double?]) -> [Int] {
+        var gaps = 0
+        return values.map { value in
+            if value == nil { gaps += 1 }
+            return gaps
+        }
+    }
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
 
 /// Range plot, north up: one outline per band, each 10-degree sector drawn as an arc at its farthest range.

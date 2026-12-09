@@ -166,6 +166,7 @@ class Controller:
         self.contacting = False
         self.contact_ok = None
         self.sensors, self.sensors_at, self.sensor_thread = {}, None, None
+        self.sensor_history = ws_probe.SensorHistory()  # the last run's, until the next Start
         self.sensor_session, self.sensor_cancel = None, threading.Event()
         self.follow_session, self.follow_cancel, self.follow_thread = None, threading.Event(), None
         self.efb_states = {}  # Other device address -> answering / not answering (absent: not seen yet)
@@ -326,8 +327,10 @@ class Controller:
             self.sensor_cancel.set()
             s = self.runtime.settings
             self.sensor_session, self.sensor_cancel = session, threading.Event()
+            self.sensor_history = ws_probe.SensorHistory()
             self.sensor_thread = threading.Thread(target=self._read_sensors, name="gui-sensors", daemon=True,
-                                                  args=(self.sensor_cancel, s["sentryIp"], s["httpPort"], self.sensor_thread))
+                                                  args=(self.sensor_cancel, s["sentryIp"], s["httpPort"], self.sensor_thread,
+                                                        self.sensor_history))
             self.sensor_thread.start()
         if session != self.follow_session or self.follow_thread is None or not self.follow_thread.is_alive():
             self.follow_cancel.set()
@@ -443,12 +446,13 @@ class Controller:
                              "device on the receiver's WiFi.")
             reported.discard(current)
 
-    def _read_sensors(self, cancel, host, port, previous=None):
+    def _read_sensors(self, cancel, host, port, previous=None, history=None):
         """While forwarding, listen to the receiver's /stats WebSocket for the config/sensors.json readings.
         Read-only, like its own statistics page: the handshake, pong replies and a close. Every wait
         checks cancel at least every ws_probe.STEP_S, and a replacement starts after the reader it replaces."""
         if previous is not None:
             previous.join()
+        started = time.monotonic()
         forwarding = lambda: (not cancel.is_set() and self.runtime.forwarding and self.runtime.active()
                               and not self.closing.is_set())
         while forwarding():
@@ -475,6 +479,8 @@ class Controller:
                         continue
                     if values and not cancel.is_set():
                         self.sensors, self.sensors_at = values, time.monotonic()
+                        if history is not None:
+                            history.add(self.sensors_at - started, values)
             except (OSError, ws_probe.WSError):
                 pass  # an older firmware without /stats, or the receiver is away: retry
             finally:
@@ -734,7 +740,7 @@ class Controller:
                      routesRequest=deepcopy(self.routes_request), device=deepcopy(self.device),
                      modeObservation=deepcopy(self.mode_observation), modeRequested=self.mode_requested,
                      update=self.current_update(), updateSupported=True, sensors=self.current_sensors(),
-                     efbs=self.current_efbs(),
+                     sensorHistory=self.sensor_history.json(), efbs=self.current_efbs(),
                      deviceLogs=list(self.device_logs), job=deepcopy(self.job),
                      artifacts=[dict(id=token, name=item["name"], kind=item["kind"],
                                      ready=item.get("complete", False) and item["path"].is_file() and not (token == self.capture_id and v["recording"]))

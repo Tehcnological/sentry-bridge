@@ -95,6 +95,8 @@ struct BridgeSnapshot {
     var inputRebind: String?
     /// Fresh config/sensors.json readings from the receiver's statistics stream; nil when none or stale.
     var readings: ReceiverReadings?
+    /// Battery, CO and temperature since Start, one point a minute.
+    var sensorHistory = SensorHistory()
     /// The EFB addresses this run now sends to after following a moved EFB; nil while unchanged.
     var followedAddresses: [String]?
     /// Per EFB address while forwarding: "answering" or "not answering"; missing means "not seen yet".
@@ -197,6 +199,7 @@ final class BridgeWorker: @unchecked Sendable {
     /// Helpers (statistics reader, EFB follower) run while this worker's run lasts and Stop is not pressed.
     private var helpersRun: Bool { lock.lock(); defer { lock.unlock() }; return !stopped && !ended }
     private var readings: ReceiverReadings?, readingsAt = -Double.infinity
+    private var history = SensorHistory(), historyStart = 0.0
     private var lastReceive: Double?
     // Where this run sends, This device first. The follower only requests a switch; the UDP loop changes it after
     // the adapter accepted the new address, so a refused switch leaves the route, checks and settings as they were.
@@ -342,12 +345,12 @@ final class BridgeWorker: @unchecked Sendable {
             sbio_observe(io, nil, nil); listener?.close()
             withExtendedLifetime(cache) {}
         }
-        lock.lock(); targets = demo ? [] : destinations; lock.unlock()
+        lock.lock(); targets = demo ? [] : destinations; history = SensorHistory(); historyStart = sbio_now(); lock.unlock()
         // Readings while forwarding, Compatibility Mode included; never in the demo or from a loopback source.
         if !demo && (settings.contactsReceiver || readsLoopbackStats) {
             let reader = ReceiverReadingsReader(receiver: settings.source, port: receiverHTTPPort, cancel: cancel,
                                                 running: { [self] in helpersRun }, publish: { [self] values in
-                lock.lock(); readings = values; readingsAt = sbio_now(); lock.unlock()
+                lock.lock(); readings = values; readingsAt = sbio_now(); history.add(readingsAt - historyStart, values.values); lock.unlock()
             })
             helpers.enter()
             DispatchQueue(label: "io.sentrybridge.readings", qos: .utility).async { reader.run(); helpers.leave() }
@@ -411,6 +414,7 @@ final class BridgeWorker: @unchecked Sendable {
                 value.discoveryError = discoveryError
                 lock.lock(); value.compatibilityRequest = compatibilityResult; value.receiverContact = contactResult
                 value.readings = now - readingsAt <= ReceiverReadingsReader.staleS ? readings : nil
+                value.sensorHistory = history
                 value.followedAddresses = followedAddresses; value.followMessage = followMessage
                 value.efbStates = efbStates.filter { targets.contains($0.key) }
                 value.unreachable = targets.enumerated().filter { s.unreachable & (1 << UInt32($0.offset)) != 0 }.map(\.element)

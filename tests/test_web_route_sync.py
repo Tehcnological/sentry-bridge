@@ -197,6 +197,40 @@ class TestWebRouteSync(unittest.TestCase):
         self.assertLess(render.index("pullForm(s)"), render.index('$("same").disabled'))
         self.assertLess(render.index("pullForm(s)"), render.index("discoveryJob(s.job, shownRoute !== routeBefore)"))
 
+    def test_sensor_history_charts(self):
+        """One chart per sensor with a reading; a gap breaks the line and a lone minute is a dot."""
+        if node() is None:
+            self.skipTest("Node.js is needed to run the screen's own functions")
+        harness = r"""
+const mk = tag => ({tag, attrs: {}, children: [], textContent: "", setAttribute(k, v) { this.attrs[k] = String(v); },
+                    append(...c) { this.children.push(...c); }, replaceChildren(...c) { this.children = c; }});
+const document = {createElementNS: (ns, tag) => mk(tag)};
+const element = (tag, text) => Object.assign(mk(tag), {textContent: text ?? ""});
+const nodes = {history: mk("div"), "history-caption": mk("p")}, $ = id => nodes[id];
+const sensorTable = [{name: "batteryPercent", label: "Battery", digits: 0, unit: "%"},
+                     {name: "coPpm", label: "CO", digits: 0, unit: " ppm"}, {name: "temperatureC", label: "Temperature", digits: 1, unit: "°C"}];
+let shownHistory = "";
+FUNCTION
+const out = {};
+renderHistory({step: 60, first: 2, batteryPercent: [90, null, 88, 87], coPpm: [null, null, null, null], temperatureC: [21.5, null, null, null]});
+out.shown = nodes.history.children.filter(c => c.tag === "div").map(c => c.children.map(n => n.textContent));
+const charts = nodes.history.children.filter(c => c.tag === "svg");
+out.paths = charts.map(svg => svg.children.find(n => n.tag === "path").attrs.d);
+out.label = charts[0].attrs["aria-label"];
+out.caption = nodes["history-caption"].textContent;
+renderHistory(null);
+out.empty = [nodes.history.children.length, nodes["history-caption"].textContent];
+console.log(JSON.stringify(out));
+""".replace("FUNCTION", function_source((ROOT / "web/app.js").read_text(encoding="utf-8"), "renderHistory"))
+        result = subprocess.run([node(), "-"], input=harness, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        out = json.loads(result.stdout)
+        self.assertEqual(out["shown"], [["Battery", "87%"], ["Temperature", "21.5°C"]])   # no CO chart without a reading
+        self.assertEqual(out["paths"], ["M0.0,6.0h0M197.3,46.0h0L296.0,66.0", "M0.0,36.0h0"])
+        self.assertEqual(out["label"], "Battery from 90% to 87%, lowest 87%, highest 90%, minutes 2 to 5 after Start")
+        self.assertIn("One point a minute", out["caption"])
+        self.assertEqual(out["empty"], [0, "No receiver readings since Start."])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -153,9 +153,13 @@ class TestGUI(unittest.TestCase):
         self.assertEqual(self.c.status()["sensors"], {"batteryPercent": 80, "coPpm": 0, "temperatureC": 21.5,
                                                       "humidityPercent": 40, "pressureMbar": 1013, "pressureAltitudeFt": 2,
                                                       "batteryVolts": 3.9, "lightLux": 120, "uptimeMin": 10})
+        history = self.c.status()["sensorHistory"]
+        self.assertEqual((history["first"], history["batteryPercent"], history["coPpm"], history["temperatureC"]),
+                         (0, [80], [0], [21.5]))
         self.c.action("stop", {})
         wait_for(lambda: not self.c.sensor_thread.is_alive())
         self.assertIsNone(self.c.status()["sensors"])
+        self.assertEqual(self.c.status()["sensorHistory"]["batteryPercent"], [80])   # kept after Stop, until the next Start
 
     def test_range_plot_reaches_the_status(self):
         """The simulator has a GPS fix, so its directly heard traffic fills sectors of the range plot."""

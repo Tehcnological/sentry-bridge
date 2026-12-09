@@ -1,6 +1,7 @@
 import io.github.tehcnological.sentrybridge.NativeDiagnostics;
 import io.github.tehcnological.sentrybridge.NativeGui;
 import io.github.tehcnological.sentrybridge.Routes;
+import io.github.tehcnological.sentrybridge.SensorHistory;
 import io.github.tehcnological.sentrybridge.BridgeService;
 import io.github.tehcnological.sentrybridge.Settings;
 import io.github.tehcnological.sentrybridge.StatusText;
@@ -47,6 +48,16 @@ public class AndroidDiagnosticsReplay {
             // args[1] is config/sensors.json; then one line per /stats message: the readings the app shows.
             JSONArray table = new JSONArray(java.nio.file.Files.readString(java.nio.file.Path.of(args[1])));
             for (int i = 2; i < args.length; i++) System.out.println(d.sensorValues(args[i], table));
+        } else if (args[0].equals("history")) {
+            // args[1] is tests/data/history-cases.json: one line per case, the history the app sends the screen.
+            JSONArray cases = new JSONArray(java.nio.file.Files.readString(java.nio.file.Path.of(args[1])));
+            for (int i = 0; i < cases.length(); i++) {
+                JSONObject c = cases.getJSONObject(i);
+                SensorHistory history = new SensorHistory(c.optInt("max", 600));
+                JSONArray readings = c.getJSONArray("readings");
+                for (int j = 0; j < readings.length(); j++) history.add(readings.getJSONArray(j).getDouble(0), readings.getJSONArray(j).getJSONObject(1));
+                System.out.println(history.json());
+            }
         } else if (args[0].equals("mode")) {
             System.out.println(d.describeMode(new JSONObject(args[1])));
         } else if (args[0].equals("power")) {

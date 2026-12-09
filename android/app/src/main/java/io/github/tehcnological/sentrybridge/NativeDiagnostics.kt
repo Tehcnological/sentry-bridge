@@ -482,3 +482,37 @@ object NativeDiagnostics {
         }
     }
 }
+
+/** Battery, CO and temperature over a run, one point a minute: the last battery and temperature reading and the highest
+ *  CO in that minute, null for a minute without one. The same as ws_probe.SensorHistory and iOS; tests/data/history-cases.json
+ *  checks all three. */
+class SensorHistory(private val max: Int = 600) {  // 10 hours
+    private var first = 0
+    private val points = ArrayList<JSONObject>()
+
+    /** t: seconds since the run started; values: NativeDiagnostics.sensorValues. */
+    @Synchronized fun add(t: Double, values: JSONObject) {
+        val minute = Math.floor(t / STEP).toInt()
+        val last = first + points.size - 1
+        if (points.isNotEmpty() && minute < last) return
+        if (points.isEmpty() || minute - last >= max) { first = minute; points.clear(); points += JSONObject() }  // a gap this long has nothing worth keeping
+        while (first + points.size - 1 < minute) points += JSONObject()
+        val point = points.last()
+        for (name in NAMES) {
+            val value = values.opt(name) as? Number ?: continue
+            val kept = point.opt(name) as? Number
+            point.put(name, if (name == "coPpm" && kept != null && kept.toDouble() >= value.toDouble()) kept else value)
+        }
+        while (points.size > max) points.removeAt(0)
+        first = minute - points.size + 1
+    }
+
+    @Synchronized fun json(): JSONObject = JSONObject().put("step", STEP).put("first", first).apply {
+        for (name in NAMES) put(name, JSONArray().apply { points.forEach { put(it.opt(name) ?: JSONObject.NULL) } })
+    }
+
+    companion object {
+        const val STEP = 60
+        val NAMES = listOf("batteryPercent", "coPpm", "temperatureC")
+    }
+}

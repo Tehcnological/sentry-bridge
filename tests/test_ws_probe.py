@@ -216,6 +216,14 @@ class TestProbe(unittest.TestCase):
         for case in cases:
             self.assertEqual(ws_probe.sensor_values(case["message"]), case["expected"], case["message"])
 
+    def test_sensor_history_matches_shared_cases(self):
+        # Android and iOS run the same cases.
+        for case in json.loads((Path(__file__).parent / "data" / "history-cases.json").read_text(encoding="utf-8")):
+            history = ws_probe.SensorHistory(case.get("max", 600))
+            for t, values in case["readings"]:
+                history.add(t, values)
+            self.assertEqual(history.json(), case["expected"], case["name"])
+
     def test_refused_handshake_reports_headers(self):
         srv = FakeSentry(refuse=True)
         srv.start()

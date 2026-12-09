@@ -427,13 +427,17 @@ object NativeGui {
 
     @Volatile private var sensors: JSONObject? = null
     @Volatile private var sensorsAt = 0L
+    @Volatile private var sensorHistory = SensorHistory()  // the last run's, until the next Start
     private var sensorThread: Thread? = null
     /** config/sensors.json, shipped as an asset (build.gradle.kts syncGuiAssets). */
     private val sensorTable by lazy { JSONArray(context.assets.open("sensors.json").bufferedReader().use { it.readText() }) }
     /** While forwarding, listen to the receiver's /stats WebSocket for the config/sensors.json readings. Read-only, like its
      *  own statistics page. The static simulator has no WebSocket, so it shows none. */
     private fun watchSensors() {
-        if (simulator || sensorThread?.isAlive == true) return
+        if (sensorThread?.isAlive == true) return
+        val history = SensorHistory().also { sensorHistory = it }  // each Start begins afresh
+        if (simulator) return
+        val started = SystemClock.elapsedRealtime()
         sensorThread = Thread({
             val forwarding = { BridgeService.status.running && !closing }
             while (forwarding()) {
@@ -444,7 +448,7 @@ object NativeGui {
                     NativeDiagnostics.websocket(network, config, "/stats", 1e7, null, onText = { text ->
                         heard = SystemClock.elapsedRealtime()
                         val values = NativeDiagnostics.sensorValues(text, sensorTable)
-                        if (values.length() > 0) { sensors = values; sensorsAt = heard }
+                        if (values.length() > 0) { sensors = values; sensorsAt = heard; history.add((heard - started) / 1000.0, values) }
                     }) {
                         if (!forwarding()) throw IOException("Stopped.")
                         if (SystemClock.elapsedRealtime() - heard > 10_000) throw IOException("No statistics for 10 s.")
@@ -997,6 +1001,7 @@ object NativeGui {
             .put("updateSupported", updateSupported).put("update", currentUpdate() ?: JSONObject.NULL)
             .put("efbs", currentEfbs())
             .put("range", JSONArray().apply { for (band in 0..1) put(JSONArray().apply { for (i in 0 until 36) put(Math.round(st.range[band * 36 + i] * 10) / 10.0) }) })
+            .put("sensorHistory", sensorHistory.json())
             .put("sensors", sensors?.takeIf { st.running && SystemClock.elapsedRealtime() - sensorsAt <= 5000 } ?: JSONObject.NULL)
     }
 }

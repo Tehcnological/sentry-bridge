@@ -390,6 +390,21 @@ import Foundation
             let want = ReceiverReadings(values: expected.mapValues { ($0 as! NSNumber).doubleValue })
             check(got == want, "stats case \(index): \(String(describing: got)) != \(want)")
         }
+        // Sensor history: the cases desktop and Android run too.
+        let historyPath = URL(fileURLWithPath: fixtures).deletingLastPathComponent().appendingPathComponent("history-cases.json")
+        guard let historyData = FileManager.default.contents(atPath: historyPath.path),
+              let historyCases = try? JSONSerialization.jsonObject(with: historyData) as? [[String: Any]] else { check(false, "history-cases.json unreadable"); return }
+        for item in historyCases {
+            var history = SensorHistory(max: item["max"] as? Int ?? 600)
+            for reading in item["readings"] as! [[Any]] {
+                history.add((reading[0] as! NSNumber).doubleValue, (reading[1] as! [String: Any]).mapValues { ($0 as! NSNumber).doubleValue })
+            }
+            let expected = item["expected"] as! [String: Any]
+            let same = history.first == expected["first"] as! Int && SensorHistory.names.allSatisfy { name in
+                history.series(name) == (expected[name] as! [Any]).map { ($0 as? NSNumber)?.doubleValue }
+            }
+            check(same, "history case \(item["name"]!): first \(history.first), \(SensorHistory.names.map { history.series($0) })")
+        }
         // Document order decides between two plausible values, as desktop and Android read them.
         check(ReceiverReadings.parse(Data(#"{"b":{"batteryCapacity_%":40},"a":{"batteryCapacity_%":60}}"#.utf8))?.values["batteryPercent"] == 40, "first value in document order")
         check(ReceiverReadings.parse(Data(#"{"x":{"CO_SENSOR_PPM":7},"x":{"CO_SENSOR_PPM":9}}"#.utf8))?.coPpm == 9, "repeated member keeps its last value")

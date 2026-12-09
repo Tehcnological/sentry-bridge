@@ -378,6 +378,39 @@ function renderRange(range) {
   });
   svg.replaceChildren(...parts);
 }
+// Sensor history (Diagnostics): one point a minute, first minutes after Start; null where nothing was read.
+let shownHistory = "";
+function renderHistory(h) {
+  const key = JSON.stringify(h ?? null);
+  if (key === shownHistory) return;
+  shownHistory = key;
+  const svgNode = (tag, attrs, text) => {
+    const el = document.createElementNS("http://www.w3.org/2000/svg",tag);
+    for (const [name,value] of Object.entries(attrs)) el.setAttribute(name,value);
+    if (text !== undefined) el.textContent = text;
+    return el;
+  };
+  const charts = sensorTable.filter(sensor => Array.isArray(h?.[sensor.name]) && h[sensor.name].some(v => v != null)).flatMap(sensor => {
+    const values = h[sensor.name], known = values.filter(v => v != null), text = v => v.toFixed(sensor.digits)+sensor.unit;
+    const low = Math.min(...known), high = Math.max(...known), span = high - low || 1;
+    const x = i => values.length > 1 ? 296*i/(values.length-1) : 148, y = v => high === low ? 36 : 66 - 60*(v-low)/span;
+    let d = "", pen = false;  // a gap breaks the line; a lone minute is a dot (round cap)
+    values.forEach((v,i) => { if (v == null) { pen = false; return; } d += (pen ? "L" : "M")+x(i).toFixed(1)+","+y(v).toFixed(1)+(pen ? "" : "h0"); pen = true; });
+    const first = h.first, last = h.first + values.length - 1, latest = known[known.length-1];
+    const head = element("div"); head.className = "history-head";
+    const name = element("span",sensor.label), now = element("b",text(latest));
+    head.append(name,now);
+    const svg = svgNode("svg",{class:"history-chart",viewBox:"0 0 300 88",role:"img",
+      "aria-label":sensor.label+" from "+text(known[0])+" to "+text(latest)+", lowest "+text(low)+", highest "+text(high)+", minutes "+first+" to "+last+" after Start"});
+    svg.append(svgNode("line",{x1:0,y1:6,x2:296,y2:6}),svgNode("line",{x1:0,y1:66,x2:296,y2:66}),
+      svgNode("text",{x:0,y:4},text(high)),...(high === low ? [] : [svgNode("text",{x:0,y:76},text(low))]),
+      svgNode("text",{x:296,y:86,"text-anchor":"end"},last+" min"),...(values.length > 1 ? [svgNode("text",{x:0,y:86},first+" min")] : []),
+      svgNode("path",{d}));
+    return [head,svg];
+  });
+  $("history").replaceChildren(...charts);
+  $("history-caption").textContent = charts.length ? "One point a minute: minutes after Start. CO is the highest reading in each minute." : "No receiver readings since Start.";
+}
 function renderLive(s) {
   status = s;
   // Android shows the bar only for the simulator, so simulated traffic is never mistaken for real.
@@ -414,6 +447,7 @@ function renderLive(s) {
   $("diagnostic-input").textContent = "UDP "+s.settings.listenPort;
   $("engine").textContent = s.engine;
   renderRange(s.range);
+  renderHistory(s.sensorHistory);
   // Before the running output and the route locks below: a refreshed route resets both.
   const routeBefore = shownRoute;
   if (!pending) pullForm(s);

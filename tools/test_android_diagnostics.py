@@ -61,6 +61,8 @@ def main():
         shown = [json.loads(line) for line in run("sensors", ROOT / "config/sensors.json", *(json.dumps(case["message"]) for case in cases)).stdout.splitlines()]
         assert shown == [case["expected"] for case in cases], shown
         assert "passed" in run("follow").stdout
+        expected = [case["expected"] for case in json.loads((ROOT / "tests/data/history-cases.json").read_text(encoding="utf-8"))]
+        assert [json.loads(line) for line in run("history", ROOT / "tests/data/history-cases.json").stdout.splitlines()] == expected
         assert "passed" in run("power").stdout
         assert "passed" in run("gps").stdout
         # GPS freshness refreshes only on complete CRC-valid heartbeats, valid or invalid GPS bit.

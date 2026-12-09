@@ -73,6 +73,31 @@ struct ReceiverReadings: Equatable {
     }
 }
 
+/// Battery, CO and temperature over a run, one point a minute: the last battery and temperature reading and the
+/// highest CO in that minute, nil for a minute without one. The same as desktop (ws_probe.SensorHistory) and Android;
+/// tests/data/history-cases.json checks all three.
+struct SensorHistory: Equatable {
+    static let step = 60.0, names = ["batteryPercent", "coPpm", "temperatureC"]
+    let max: Int
+    private(set) var first = 0
+    private(set) var points: [[String: Double]] = []
+    init(max: Int = 600) { self.max = max }  // 10 hours
+    /// t: seconds since the run started.
+    mutating func add(_ t: Double, _ values: [String: Double]) {
+        let minute = Int((t / Self.step).rounded(.down)), last = first + points.count - 1
+        if !points.isEmpty && minute < last { return }
+        if points.isEmpty || minute - last >= max { first = minute; points = [[:]] }  // a gap this long has nothing worth keeping
+        while first + points.count - 1 < minute { points.append([:]) }
+        for name in Self.names {
+            guard let value = values[name] else { continue }
+            points[points.count - 1][name] = name == "coPpm" ? Swift.max(points[points.count - 1][name] ?? value, value) : value
+        }
+        if points.count > max { points.removeFirst(points.count - max) }
+        first = minute - points.count + 1
+    }
+    func series(_ name: String) -> [Double?] { points.map { $0[name] } }
+}
+
 /// A JSON value with object members in document order (Foundation's parser does not keep it). The
 /// grammar is the desktop's (Python json): NaN and Infinity are accepted, a repeated member keeps
 /// its first place and its last value, and anything else invalid rejects the whole message.
