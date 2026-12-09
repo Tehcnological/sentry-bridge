@@ -24,6 +24,10 @@ import java.net.URL
 import java.net.Proxy
 import java.net.URLEncoder
 import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.ThreadPoolExecutor
@@ -655,12 +659,58 @@ object NativeGui {
         require(files.length() < 100) { "Delete unused files in Diagnostics." }
         val token = UUID.randomUUID().toString().replace("-", "")
         files.put(token, JSONObject().put("name", name).put("kind", kind).put("complete", false).put("created", System.currentTimeMillis()))
-        File(directory, "files.json").writeText(files.toString())
+        // An unsaved registration must not hold one of the 100 places
+        try { File(directory, "files.json").writeText(files.toString()) } catch (e: Exception) { files.remove(token); throw e }
         token
     }
     private fun completeFile(id: String) = synchronized(files) {
         files.getJSONObject(id).put("complete", true)
         File(directory, "files.json").writeText(files.toString())
+    }
+    /** Flight logs: each run appends to its own file, so a run still saving after onDestroy's join gave up never
+     *  shares a log with the next one. Saving holds flightLock (worker threads only, never the main thread). */
+    private val flightLock = Any()
+    private val activeFlights = mutableSetOf<File>()
+    private val flightDir: File get() = File(directory, "flights").apply { mkdirs() }
+    /** A new log for a run (BridgeService); saveFlights leaves it alone until finishFlight. */
+    fun newFlightLog(): File = synchronized(flightLock) {
+        File(flightDir, "flight-${System.currentTimeMillis()}.csv").also { activeFlights += it }
+    }
+    /** After the run closed its log: save it. */
+    fun finishFlight(log: File) = synchronized(flightLock) { activeFlights -= log; saveFlight(log) }
+    /** Logs no run is writing, such as one a crash left behind. */
+    fun saveFlights() = synchronized(flightLock) {
+        (flightDir.listFiles() ?: emptyArray()).filter { it.name.endsWith(".csv") && it !in activeFlights }.forEach { saveFlight(it) }
+    }
+
+    /** A flight log as a GPX and a KML file in Files, then removed (gui_server.save_flight). A log without a GPS fix
+     *  is dropped; one that cannot be saved stays for the next try. */
+    private fun saveFlight(path: File) {
+        if (!path.isFile) return
+        val ids = mutableListOf<String>()
+        fun discard() = discardNewFiles(synchronized(files) {
+            // completed ones too: the log stays, so the next try would save the pair again
+            ids.forEach { if (files.has(it)) files.getJSONObject(it).put("complete", false) }
+            files.keys().asSequence().toSet()
+        } - ids.toSet())
+        try {
+            val log = path.readBytes()
+            for ((suffix, kml) in listOf(".gpx" to false, ".kml" to true)) {
+                val first = LongArray(1)
+                val doc = SbCore.flightExport(log, kml, first) ?: throw OutOfMemoryError("not enough memory")
+                if (doc.isEmpty()) break  // no GPS fix in the whole log: nothing to keep
+                val name = SimpleDateFormat("'flight-'yyyyMMdd-HHmm'Z'", Locale.ROOT)
+                    .apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(first[0] * 1000)) + suffix
+                val id = artifact(name, "flight").also { ids += it }
+                file(id).writeBytes(doc)
+            }
+            ids.forEach { completeFile(it) }
+            if (!path.delete()) BridgeService.log("Flight log could not be removed after saving.")
+        } catch (e: Exception) {
+            discard(); BridgeService.log("Flight log could not be saved: ${e.message}")
+        } catch (e: OutOfMemoryError) {
+            discard(); BridgeService.log("Flight log could not be saved: ${e.message}")
+        }
     }
     fun fileName(id: String): String = synchronized(files) { require(files.has(id)) { "Select a listed file." }; files.getJSONObject(id).getString("name") }
     fun file(id: String): File {
@@ -701,7 +751,7 @@ object NativeGui {
         for (key in listOf("listenPort", "efbPort", "httpPort")) numeric(merged, key, 4000.0, 1.0, 65535.0, true)
         numeric(merged, "announcePort", 63093.0, 0.0, 65535.0, true)
         require(merged.getInt("listenPort") != merged.getInt("announcePort")) { "Discovery and receiver ports must differ." }
-        for (key in listOf("autoRestore", "relay", "updateCheck")) require(merged.get(key) is Boolean) { "$key must be on or off." }
+        for (key in listOf("autoRestore", "relay", "updateCheck", "flightLog")) require(merged.get(key) is Boolean) { "$key must be on or off." }
         require(merged.getString("ownshipHex").matches(Regex("([a-fA-F0-9]{6})?"))) { "Ownship ICAO must be six hex digits or blank." }
         merged.put("ownshipHex", merged.getString("ownshipHex").uppercase())
         merged.optJSONArray("reference")?.let { r ->

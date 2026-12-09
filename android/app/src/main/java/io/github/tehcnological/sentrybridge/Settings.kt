@@ -19,6 +19,8 @@ data class Settings(
     val relay: Boolean = true,
     /** Opt-in on Android: F-Droid asks apps not to contact other services unless the user chooses to. */
     val updateCheck: Boolean = false,
+    /** After each Stop, a GPX and a KML of the flight (sb_flight_export), in Diagnostics, Files. */
+    val flightLog: Boolean = false,
     val reference: DoubleArray? = null,
     val staleSeconds: Double = 15.0,
     val intervalSeconds: Double = 1.0,
@@ -27,7 +29,7 @@ data class Settings(
 ) {
     fun gui(): JSONObject = JSONObject().put("sentryIp", sentryIp).put("listenPort", listenPort).put("efbPort", efbPort)
         .put("httpPort", httpPort).put("announcePort", announcePort).put("autoRestore", autoEnable)
-        .put("ownshipHex", ownshipHex).put("relay", relay).put("updateCheck", updateCheck).put("reference", reference?.let { JSONArray(it.toList()) } ?: JSONObject.NULL)
+        .put("ownshipHex", ownshipHex).put("relay", relay).put("updateCheck", updateCheck).put("flightLog", flightLog).put("reference", reference?.let { JSONArray(it.toList()) } ?: JSONObject.NULL)
         .put("staleSeconds", staleSeconds).put("intervalSeconds", intervalSeconds).put("statsSeconds", statsSeconds)
 
     /** ICAO address as an int, or -1 when empty or invalid. */
@@ -86,7 +88,7 @@ data class Settings(
                 ownshipHex = j.optString("ownshipHex", ""), autoEnable = j.optBoolean("autoRestore", true),
                 sentryIp = j.optString("sentryIp", "192.168.4.1"), listenPort = j.optInt("listenPort", 4000),
                 httpPort = j.optInt("httpPort", 80), announcePort = j.optInt("announcePort", 63093),
-                relay = j.optBoolean("relay", true), updateCheck = j.optBoolean("updateCheck", false), reference = ref?.let { doubleArrayOf(it.getDouble(0), it.getDouble(1)) },
+                relay = j.optBoolean("relay", true), updateCheck = j.optBoolean("updateCheck", false), flightLog = j.optBoolean("flightLog", false), reference = ref?.let { doubleArrayOf(it.getDouble(0), it.getDouble(1)) },
                 staleSeconds = j.optDouble("staleSeconds", 15.0), intervalSeconds = j.optDouble("intervalSeconds", 1.0),
                 statsSeconds = j.optDouble("statsSeconds", 10.0), routes = route)
         }

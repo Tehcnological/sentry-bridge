@@ -231,7 +231,7 @@ const settingsFields = {sentryIp:"sentry-ip",listenPort:"listen-port",efbPort:"e
 const synced = {};
 function snapshotForm() {
   for (const id of [...Object.values(settingsFields), "ref-lat", "ref-lon"]) synced[id] = $(id).value;
-  for (const id of ["auto-restore", "relay", "update-check", "same"]) synced[id] = $(id).checked;
+  for (const id of ["auto-restore", "relay", "update-check", "flight-log", "same"]) synced[id] = $(id).checked;
   synced.addresses = JSON.stringify(efbAddresses);
 }
 function pullValue(id, value) {
@@ -266,6 +266,7 @@ function pullSettings(s, settings) {
   pullCheck("auto-restore", settings.autoRestore);
   pullCheck("relay", settings.relay);
   pullCheck("update-check", !!settings.updateCheck);
+  pullCheck("flight-log", !!settings.flightLog);
   pullValue("ref-lat", settings.reference?.[0] ?? "");
   pullValue("ref-lon", settings.reference?.[1] ?? "");
   const request = s.routesRequest;
@@ -286,6 +287,7 @@ function fillSettings(s) {
   $("auto-restore").checked = s.autoRestore;
   $("relay").checked = s.relay;
   $("update-check").checked = !!s.updateCheck;
+  $("flight-log").checked = !!s.flightLog;
   $("ref-lat").value = s.reference?.[0] ?? "";
   $("ref-lon").value = s.reference?.[1] ?? "";
   snapshotForm();
@@ -293,7 +295,7 @@ function fillSettings(s) {
 function settingsRequest() {
   const s = {};
   for (const [key,id] of Object.entries(settingsFields)) s[key] = ["sentryIp","ownshipHex"].includes(key) ? $(id).value.trim() : Number($(id).value);
-  s.autoRestore = $("auto-restore").checked; s.relay = $("relay").checked; s.updateCheck = $("update-check").checked;
+  s.autoRestore = $("auto-restore").checked; s.relay = $("relay").checked; s.updateCheck = $("update-check").checked; s.flightLog = $("flight-log").checked;
   const lat = $("ref-lat").value, lon = $("ref-lon").value;
   if ((lat === "") !== (lon === "")) throw new Error("Enter both reference coordinates, or leave both blank.");
   s.reference = lat === "" ? null : [Number(lat),Number(lon)];
@@ -436,7 +438,7 @@ function renderLive(s) {
   $("discovered").querySelectorAll("button").forEach(button => button.disabled = locked || button.textContent === "Added");
   routeLocked = locked;
   renderEfbList();
-  for (const id of [...Object.values(settingsFields),"auto-restore","relay","update-check","ref-lat","ref-lon","save-settings","simulator","sim-gps","sim-uat","sim-weather"]) $(id).disabled = locked;
+  for (const id of [...Object.values(settingsFields),"auto-restore","relay","update-check","flight-log","ref-lat","ref-lon","save-settings","simulator","sim-gps","sim-uat","sim-weather"]) $(id).disabled = locked;
   if (!pending) $("simulator").checked = s.simulator;
   // Routing is immutable while the UDP worker is running.
   for (const input of $("bridge-panel").querySelectorAll("input,select")) {
@@ -494,7 +496,7 @@ $("save-settings").addEventListener("click",async () => {
   // The EFB port belongs to the route: show it on the Bridge tab and check the route again.
   try { if (await act("settings",settingsRequest())) { $("settings-result").textContent = "Saved"; updateDestination(); } } catch(error) { showError(error); }
 });
-$("auto-restore").addEventListener("change",async () => {
+for (const id of ["auto-restore","flight-log"]) $(id).addEventListener("change",async () => {
   try { if (await act("settings",settingsRequest())) $("settings-result").textContent = "Saved"; } catch(error) { showError(error); }
 });
 $("compatibility").addEventListener("change",() => act("compatibility",{enabled:$("compatibility").checked,backup:$("mode-backup").checked,verify:$("mode-verify").checked,seconds:Number($("verify-seconds").value)}));

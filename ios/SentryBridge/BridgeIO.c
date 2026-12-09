@@ -321,6 +321,9 @@ void sbio_snapshot(sbio *io, sbio_status *status) {
     for (size_t i = 0; i < io->destination_count; i++) if (io->failing[i]) status->unreachable |= 1u << i;
     for (int i = 0; i < 72; i++) status->range_nm[i] = sb_range_nm(&io->bridge, i / 36, i % 36);
 }
+int sbio_flight_points(sbio *io, double utc, char *buf, size_t cap) {
+    return sb_flight_points(&io->bridge, sbio_now(), utc, buf, cap);
+}
 int sbio_refresh_shared_input(sbio *io) {
     uint32_t local;
     if (!io->shared || routed_address(io->shared_source, io->shared_port, &local) < 0 ||

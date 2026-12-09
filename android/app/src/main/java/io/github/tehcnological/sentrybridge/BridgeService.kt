@@ -80,6 +80,8 @@ class BridgeService : Service() {
 
         const val ACTION_START = "io.github.tehcnological.sentrybridge.START"
         const val ACTION_STOP = "io.github.tehcnological.sentrybridge.STOP"
+        /** The export reads the whole flight log into memory */
+        const val FLIGHT_LOG_LIMIT = 32L * 1024 * 1024
         const val ACTION_MONITOR = "io.github.tehcnological.sentrybridge.MONITOR"
         /** How long a shared bind waits for the WiFi network callback before reporting no WiFi. */
         const val WIFI_WAIT_MS = 5000L
@@ -186,6 +188,9 @@ class BridgeService : Service() {
         var txLocal: DatagramSocket? = null
         var txWifi: DatagramSocket? = null
         var lastSendError = 0L
+        var flight: java.io.FileOutputStream? = null
+        var flightLog: java.io.File? = null
+        var flightSec = -1L
 
         val saved = s.routes?.let { routes ->
             runCatching { NativeGui.validateRoutes(org.json.JSONObject(routes), s).getJSONArray("routes") }
@@ -291,6 +296,14 @@ class BridgeService : Service() {
             log("bridge ${SbCore.version()} listening on UDP ${s.listenPort}, sending to $dests" +
                 if (s.autoEnable) ", auto-enable on" else "")
 
+            if (forwarding && s.flightLog) {
+                val file = NativeGui.newFlightLog().also { flightLog = it }
+                flight = try { java.io.FileOutputStream(file, true) }
+                    catch (e: IOException) { log("Flight log unavailable: ${e.message}"); null }
+            }
+            // A log a crash left behind, saved off this thread so forwarding starts now. After newFlightLog, which
+            // would otherwise wait for the save on flightLock, and which keeps this run's log out of it.
+            if (forwarding) Thread({ NativeGui.saveFlights() }, "flight-save").start()
             val buf = ByteBuffer.allocate(65535)
             var nextTick = SystemClock.elapsedRealtime() + 1000
             var lastNotify = 0L
@@ -384,6 +397,17 @@ class BridgeService : Service() {
                     nextTick = SystemClock.elapsedRealtime() + (s.intervalSeconds * 1000).toLong()
                     SbCore.tick(h, now)?.let { liveTraffic = it.size; send(it) }
                     for (line in SbCore.drainLog(h)) log(line)
+                    val out = flight
+                    // Once per UTC second, whatever the report interval
+                    val sec = System.currentTimeMillis() / 1000
+                    val lines = if (out == null || sec == flightSec) "" else { flightSec = sec; SbCore.flightPoints(h, now, sec.toDouble()) }
+                    if (out != null && lines.isNotEmpty()) try {
+                        if (out.channel.size() + lines.length > FLIGHT_LOG_LIMIT) {
+                            out.close(); flight = null; log("Flight log stopped at its 32 MiB limit.")
+                        } else out.write(lines.toByteArray(Charsets.US_ASCII))  // unbuffered: a crash keeps what was flown
+                    } catch (e: IOException) {
+                        runCatching { out.close() }; flight = null; log("Flight log stopped: ${e.message}")
+                    }
                 }
                 if (SystemClock.elapsedRealtime() >= nextStatus) {
                     nextStatus = SystemClock.elapsedRealtime() + 250
@@ -417,6 +441,8 @@ class BridgeService : Service() {
             txLocal?.close()
             txWifi?.close()
             SbCore.destroy(h)
+            runCatching { flight?.close() }
+            flightLog?.let { NativeGui.finishFlight(it) }
         }
     }
 

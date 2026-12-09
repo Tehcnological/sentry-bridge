@@ -5,6 +5,7 @@ Builds sb_jni.c + core/sbcore.c as a desktop shared library, runs tests/jni/JniR
 it on simulated traffic, and compares with bridge.py. Skips without a JDK (17+) and a C compiler.
 """
 
+import hashlib
 import os
 import platform
 import re
@@ -99,13 +100,17 @@ def watchdog_sequence():
 
 def python_replay(datagrams, relay):
     b = bridge.Bridge(sentry_ip="192.168.4.1", relay=relay, log=lambda m: None)
-    lines, nxt, tick_no = [], None, 0
+    lines, nxt, tick_no, flight = [], None, 0, ""
     for t, d in datagrams:
         if nxt is None:
             nxt = t + 1.0
         while t >= nxt:
             for fr in sorted(f.hex() for f in b.tick(nxt)):
                 lines.append(f"T {tick_no} {fr}")
+            fl = b.flight_points(nxt, 1_800_000_000.0 + tick_no).splitlines()
+            for row in fl[:1] + sorted(fl[1:]):
+                lines.append(f"F {tick_no} {row}")
+                flight += row + "\n"
             tick_no += 1
             nxt += 1.0
         for fr in b.feed(d, "192.168.4.1", t):
@@ -119,6 +124,9 @@ def python_replay(datagrams, relay):
     lines.append("S " + " ".join(map(str, stats)))
     lines.append(f"N {b.stream_starts}")
     lines.append("G " + " ".join(f"{nm:.3f}" for band in b.range_nm for nm in band))
+    for kml in (False, True):
+        count, first, text = bridge.flight_export(flight.encode(), kml)
+        lines.append(("K " if kml else "X ") + (f"{hashlib.sha256(text.encode()).hexdigest()} {first}" if count else "null"))
     return lines
 
 
@@ -139,7 +147,7 @@ class TestJni(unittest.TestCase):
 
     def compare(self, datagrams, relay):
         out = self.run_java(datagrams, relay)
-        java = [l for l in out if l[:1] in "TRWSNG"]
+        java = [l for l in out if l[:1] in "TRWSNGFXK"]
         py = python_replay(datagrams, relay)
         self.assertEqual(len(java), len(py))
         for i, (a, b) in enumerate(zip(java, py)):
@@ -171,6 +179,12 @@ class TestJni(unittest.TestCase):
         self.assertEqual(counts[0], 1)
         self.assertEqual(counts[7], 1)
         self.assertEqual(sum(counts), 2)
+
+    def test_flight_log(self):
+        s = sim.SimSentry(gps_fix=True, seed=5)
+        out = self.compare([(1_700_000_000.0 + t, d) for t in range(60) for d in s.datagrams(float(t))], relay=False)
+        self.assertTrue(any(l.split()[2].startswith("T,") for l in out if l.startswith("F ")))   # traffic logged
+        self.assertNotIn("X null", out)
 
     def test_watchdog_and_helpers(self):
         out = self.compare(watchdog_sequence(), relay=False)

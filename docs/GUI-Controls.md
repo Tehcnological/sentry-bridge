@@ -25,6 +25,7 @@ The Windows and Android apps share the same three screens: **Bridge**, **Setting
 | Read receiver | Reads the Sentry's status and settings |
 | Mode verification | Whether to back up the Sentry's settings and confirm the change from received data, and for how long |
 | Bridge settings | Receiver address and ports, EFB UDP port, Ownship ICAO, relay of the Sentry's GPS frames, a fallback position, how long aircraft stay listed, and report intervals. Stop the bridge to change them |
+| Save flight logs | After each Stop, saves a GPX and a KML file of this aircraft's track and the traffic within 10 NM, from the Sentry's GPS, to Diagnostics > Files. Altitudes are pressure altitude. Off by default |
 | Check for updates | Once a day, while stopped, asks GitHub whether a new version exists and shows a link. Never downloads anything. On by default on Windows, off on Android |
 | Appearance | Light or dark theme and motion; on Android, the Material style |
 | Privacy, Licenses | The privacy policy and license texts, available offline |
@@ -40,7 +41,7 @@ The Windows and Android apps share the same three screens: **Bridge**, **Setting
 | Weather comparison | Compare weather frames from the Sentry with what reached the EFB |
 | WebSocket diagnostics | Record one of the Sentry's live data feeds, for example `/stats` |
 | Simulator | A simulated Sentry with traffic, for trying the app without hardware. Its output stays on this device |
-| Files | Download or delete saved recordings, reports, backups and logs |
+| Files | Download or delete saved flight logs, recordings, reports, backups and logs |
 | Bridge log, Last result | What the bridge has been doing, and the result of the last tool |
 
 Recordings and backups can contain positions and aircraft identifiers; see [Privacy](Privacy.md).
@@ -56,6 +57,7 @@ The iPhone and iPad app uses these controls. The available background choices de
 | EFB addresses | Up to 16 EFB addresses on the Sentry's WiFi, all fed at once. **Add** (or Return) puts an address on the list, **Remove** takes it off. While forwarding, each shows answering, not answering or not seen yet while the receiver is on the WiFi, and not reachable when sending to it fails |
 | Find EFB | Lists devices on the Sentry's WiFi; **Add** puts one on the list. A result called Device is not necessarily an EFB; confirm its address |
 | Restore Compatibility Mode | Requests the Sentry mode the bridge needs. Leave it on |
+| Save flight logs | As on the other platforms; the files are listed under Flight logs in Diagnostics, to share or delete |
 | Background running | Chooses what keeps forwarding when you switch apps. Stop before changing it |
 | Background audio | Plays silence to help keep the bridge running alongside your EFB; phone calls interrupt it |
 | GPS cross-reference | Adds a comparison with this device's GPS and on-screen warnings. Needs Always location for background use. It never changes the position or traffic sent to the EFB |

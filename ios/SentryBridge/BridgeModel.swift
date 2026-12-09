@@ -30,6 +30,9 @@ enum RunMode { case foreground, audio, session }
     @Published var findingEFBs = false
     @Published var discoveredEFBs: [DiscoveredEFB] = []
     @Published var discoveryMessage: String?
+    /// Saved flight logs (FlightLogs), newest first; refreshed after each run.
+    @Published var flightLogs: [URL] = FlightLogs.saved()
+    func deleteFlightLog(_ url: URL) { try? FileManager.default.removeItem(at: url); flightLogs = FlightLogs.saved() }
     private var discoveryList = DiscoveryList()
     private func showDiscovered(now: Double = sbio_now()) {
         let entries = discoveryList.entries(now: now)
@@ -540,6 +543,7 @@ enum RunMode { case foreground, audio, session }
                 self.task = nil; self.sessionActive = false; self.taskIdentifier = nil
                 self.submission?.cancel(); self.submission = nil
                 self.worker = nil; self.busy = false; self.state = "Stopped"
+                self.flightLogs = FlightLogs.saved()
                 self.endDemo()
                 self.message = error ?? self.stopReason ?? (completed ? "Selected monitoring period completed." : nil)
                 self.probe?.cancel(); self.probe = nil

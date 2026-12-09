@@ -4,12 +4,18 @@
  */
 /* libFuzzer target for the core's text and framing helpers: the EFB announcement and receiver settings
  * JSON readers (untrusted UDP and HTTP input), sb_parse_ipv4, sb_parse_ref, sb_frame, sb_uat_correct on
- * arbitrary blocks, and the stateless decoders (sbdecode.h) on arbitrary messages. Build and run: tools/libfuzzer/run.sh
+ * arbitrary blocks, the stateless decoders (sbdecode.h) on arbitrary messages and sb_flight_export on
+ * arbitrary log files. Build and run: tools/libfuzzer/run.sh
  */
 #include "sbcore.h"
 #include "sbdecode.h"
 #include <stdlib.h>
 #include <string.h>
+
+static void on_text(void *ctx, const uint8_t *text, size_t len) {
+    (void)ctx;
+    if (!len || memchr(text, 0, len)) abort(); /* XML text: never empty chunks or NUL bytes */
+}
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     uint8_t sel, framed[2 * 512 + 4], out[48];
@@ -36,6 +42,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         }
         port = sb_power_savings_on(json, size);
         if (port < -1 || port > 1) abort();
+        { /* a flight log file read back: no read past its end, a bounded number of tracks */
+            long long first;
+            int tracks = sb_flight_export(json, size, sel & 4, &first, on_text, NULL);
+            if (tracks < 0 || tracks > 1 + SB_FLIGHT_MAX_AIRCRAFT || (tracks && first < SB_FLIGHT_MIN_UTC)) abort();
+        }
         if (!(text = (char *)malloc(size + 1))) abort(); /* sb_parse_ipv4 takes a C string */
         memcpy(text, data, size);
         text[size] = 0;

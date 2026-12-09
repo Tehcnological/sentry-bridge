@@ -213,6 +213,61 @@ JNIEXPORT jdoubleArray JNICALL FN(rangeNm)(JNIEnv *env, jobject self, jlong hand
     return out;
 }
 
+/* Flight log lines for this second (sb_flight_points); "" without a GPS fix */
+JNIEXPORT jstring JNICALL FN(flightPoints)(JNIEnv *env, jobject self, jlong handle, jdouble now, jdouble utc) {
+    (void)self;
+    size_t cap = 64 * 1024;
+    char *buf = (char *)malloc(cap);
+    if (!buf) return (*env)->NewStringUTF(env, "");
+    sb_flight_points(&H->b, now, utc, buf, cap);
+    jstring out = (*env)->NewStringUTF(env, buf); /* ASCII only */
+    free(buf);
+    return out;
+}
+
+typedef struct { char *p; size_t n, cap; int failed; } text_t;
+
+static void on_text(void *ctx, const uint8_t *s, size_t len) {
+    text_t *t = (text_t *)ctx;
+    if (t->failed) return;
+    if (len > t->cap - t->n) {
+        size_t cap = t->cap ? t->cap : 64 * 1024;
+        while (len > cap - t->n) {
+            if (cap > ((size_t)0x7fffffff) / 2) { t->failed = 1; return; } /* a Java array holds < 2 GiB */
+            cap *= 2;
+        }
+        char *p = (char *)realloc(t->p, cap);
+        if (!p) { t->failed = 1; return; }
+        t->p = p;
+        t->cap = cap;
+    }
+    memcpy(t->p + t->n, s, len);
+    t->n += len;
+}
+
+/* A GPX (kml false) or KML document from a flight log (sb_flight_export): empty when the log has no ownship
+   point, null when memory runs out. firstUtc[0] gets the first ownship time. */
+JNIEXPORT jbyteArray JNICALL FN(flightExport)(JNIEnv *env, jobject self, jbyteArray log, jboolean kml, jlongArray first_utc) {
+    (void)self;
+    text_t t = {NULL, 0, 0, 0};
+    long long first = 0;
+    jbyteArray out = NULL;
+    jsize n = (*env)->GetArrayLength(env, log);
+    jbyte *bytes = (*env)->GetByteArrayElements(env, log, NULL);
+    if (!bytes) return NULL;
+    int tracks = sb_flight_export((const char *)bytes, (size_t)n, kml ? 1 : 0, &first, on_text, &t);
+    (*env)->ReleaseByteArrayElements(env, log, bytes, JNI_ABORT);
+    if (!t.failed && (out = (*env)->NewByteArray(env, (jsize)t.n)) != NULL && tracks > 0) {
+        (*env)->SetByteArrayRegion(env, out, 0, (jsize)t.n, (const jbyte *)t.p);
+        if (first_utc && (*env)->GetArrayLength(env, first_utc) > 0) {
+            jlong v = (jlong)first;
+            (*env)->SetLongArrayRegion(env, first_utc, 0, 1, &v);
+        }
+    }
+    free(t.p);
+    return out;
+}
+
 /* 1 on, 0 off, -1 unreadable */
 JNIEXPORT jint JNICALL FN(powerSavingsOn)(JNIEnv *env, jobject self, jstring json) {
     (void)self;

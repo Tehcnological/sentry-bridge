@@ -21,6 +21,8 @@ struct BridgeSettings: Codable {
     var discoveryPort: String? = "63093"
     // Missing in older saved settings means on, matching the other platforms' default.
     var restoreCompatibility: Bool? = true
+    /// After each Stop, a GPX and a KML of the flight (FlightLogs). Missing in older saved settings means off.
+    var flightLog: Bool? = false
     static let maxAddresses = 16
     /// Settings saved before several EFBs: a loopback destination becomes This device, any other a one-address
     /// list (none when it was still empty). Without a destination, a missing field takes its default. Current
@@ -285,8 +287,9 @@ final class BridgeWorker: @unchecked Sendable {
             // the reader's waits and the follower's probes, which watch the same token, so both end within
             // about 50 ms, a sweep in progress included. A new Start comes only after this run.
             helpers.wait()
+            let flightError = demo ? nil : FlightLogs.save()
             // Socket close precedes completion; a restart cannot race the previous bind.
-            finish(result.0, result.1)
+            finish(result.0 ?? flightError, result.1)
         }
     }
     private func process(_ settings: BridgeSettings, duration: Double?, demo: Bool, helpers: DispatchGroup,
@@ -310,6 +313,12 @@ final class BridgeWorker: @unchecked Sendable {
             return (String(cString: error), false)
         }
         defer { sbio_close(io) }
+        // A log a crash left behind is saved first (one that cannot be is kept and saved after this run)
+        var flight: FileHandle?
+        if !demo { FlightLogs.save(); if settings.flightLog == true { flight = FlightLogs.open() } }
+        defer { try? flight?.close() }
+        let pointsCap = 64 * 1024
+        var points = [CChar](repeating: 0, count: pointsCap)
         if !demo {
             for address in destinations.dropFirst() where sbio_add_destination(io, address) != 0 {
                 return ("\(address): Use the other EFB device's unicast IPv4 address, then Start again.", false)
@@ -378,6 +387,13 @@ final class BridgeWorker: @unchecked Sendable {
             if now - lastUpdate >= 1 {
                 var s = sbio_status(); sbio_snapshot(io, &s)
                 lock.lock(); if s.age >= 0 { lastReceive = now - s.age }; lock.unlock()
+                if let handle = flight {
+                    let n = Int(sbio_flight_points(io, Date().timeIntervalSince1970, &points, pointsCap))
+                    do {
+                        if n > 0, try handle.offset() + UInt64(n) > FlightLogs.limit { try? handle.close(); flight = nil }
+                        else if n > 0 { try handle.write(contentsOf: Data(bytes: points, count: n)) }
+                    } catch { try? handle.close(); flight = nil }
+                }
                 // Contact at start, every 30 s while receiving, every 5 s while silent.
                 let silent = s.age < 0 || s.age >= 3
                 // A new DHCP lease leaves a shared input on the old address; rebind in place.
@@ -446,5 +462,71 @@ final class BridgeWorker: @unchecked Sendable {
                 lock.unlock()
             }
         }
+    }
+}
+
+/// Flight logs: sb_flight_points lines appended each second while flying, then a GPX and a KML file from
+/// sb_flight_export after the run. All in Application Support, out of the Files app until shared.
+enum FlightLogs {
+    static let limit: UInt64 = 32 * 1024 * 1024  // the export reads the whole log into memory
+    static var directory: URL { URL.applicationSupportDirectory.appending(path: "Flights", directoryHint: .isDirectory) }
+    static var log: URL { directory.appending(path: "flight-log.csv") }
+    /// Saved GPX and KML files, newest first.
+    static func saved() -> [URL] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { ["gpx", "kml"].contains($0.pathExtension) }.sorted { $0.lastPathComponent > $1.lastPathComponent }
+    }
+    static func open() -> FileHandle? {
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        if !FileManager.default.fileExists(atPath: log.path) { FileManager.default.createFile(atPath: log.path, contents: nil) }
+        guard let handle = try? FileHandle(forWritingTo: log) else { return nil }
+        _ = try? handle.seekToEnd()
+        return handle
+    }
+    /// The log as a GPX and a KML file, then removed. A log without a GPS fix is dropped; one that cannot be
+    /// saved stays for the next try. Returns why it could not be saved, or nil.
+    @discardableResult static func save() -> String? {
+        guard let data = try? Data(contentsOf: log) else { return nil }  // no log
+        var written: [URL] = [], stem = ""
+        do {
+            for (ext, kml) in [("gpx", false), ("kml", true)] {
+                guard let exported = export(data, kml: kml) else { break }  // no GPS fix in the whole log
+                let (doc, first) = exported
+                if stem.isEmpty {  // one name free for both files, so the pair stays together
+                    let format = DateFormatter()
+                    format.locale = Locale(identifier: "en_US_POSIX"); format.timeZone = TimeZone(identifier: "UTC")
+                    format.dateFormat = "'flight-'yyyyMMdd-HHmm'Z'"
+                    let base = format.string(from: Date(timeIntervalSince1970: TimeInterval(first)))
+                    var n = 2
+                    stem = base
+                    while ["gpx", "kml"].contains(where: { FileManager.default.fileExists(atPath: directory.appending(path: "\(stem).\($0)").path) }) {
+                        stem = "\(base)-\(n)"; n += 1
+                    }
+                }
+                let url = directory.appending(path: "\(stem).\(ext)")
+                try doc.write(to: url, options: .atomic)
+                written.append(url)
+            }
+            try FileManager.default.removeItem(at: log)
+            return nil
+        } catch {
+            for url in written { try? FileManager.default.removeItem(at: url) }
+            return "Flight log could not be saved: \(error.localizedDescription)"
+        }
+    }
+    private final class Sink { var data = Data() }
+    /// sb_flight_export: the document and the first ownship time, or nil without an ownship point.
+    static func export(_ log: Data, kml: Bool) -> (Data, Int64)? {
+        let sink = Sink()
+        var first: Int64 = 0
+        let tracks = log.withUnsafeBytes { raw in
+            sb_flight_export(raw.bindMemory(to: CChar.self).baseAddress, raw.count, kml ? 1 : 0, &first, { context, bytes, count in
+                guard let context, let bytes else { return }
+                Unmanaged<Sink>.fromOpaque(context).takeUnretainedValue().data.append(bytes, count: count)
+            }, Unmanaged.passUnretained(sink).toOpaque())
+        }
+        withExtendedLifetime(sink) {}
+        guard tracks > 0 else { return nil }
+        return (sink.data, first)
     }
 }

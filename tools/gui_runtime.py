@@ -20,9 +20,10 @@ from tools.routes import check_endpoint
 from sentry_ctl import keepalive_due
 
 DEFAULTS = dict(sentryIp="192.168.4.1", listenPort=4000, efbPort=4000, httpPort=80,
-                autoRestore=True, relay=True, updateCheck=True, announcePort=63093, ownshipHex="",
+                autoRestore=True, relay=True, updateCheck=True, flightLog=False, announcePort=63093, ownshipHex="",
                 reference=None, staleSeconds=15.0, intervalSeconds=1.0, statsSeconds=10.0)
 CAPTURE_LIMIT = 32 * 1024 * 1024
+FLIGHT_LOG_LIMIT = 32 * 1024 * 1024  # the export reads the whole log into memory
 DISCOVERY_LIMIT = 32  # EFBs kept for Find EFB, the same bound as discovered forwarding destinations
 # GDL90 heartbeats arrive at 1 Hz. Other frames (FIS-B uplinks, traffic) do not carry GPS status,
 # so a fix is shown only while heartbeats are current.
@@ -56,7 +57,7 @@ def validate_settings(request):
         raise ValueError("Discovery port must be a number.")
     if s["announcePort"] == s["listenPort"]:
         raise ValueError("Discovery and receiver ports must differ.")
-    for key in ("autoRestore", "relay", "updateCheck"):
+    for key in ("autoRestore", "relay", "updateCheck", "flightLog"):
         if not isinstance(s[key], bool):
             raise ValueError(f"{key} must be on or off.")
     if not isinstance(s["ownshipHex"], str) or not re.fullmatch(r"(?:[a-fA-F0-9]{6})?", s["ownshipHex"]):
@@ -125,6 +126,9 @@ class Runtime:
         self.rx = self.ann = None
         self.forwarding = False
         self.recording = None
+        self.flight_path = None  # set by the controller: where Start appends the flight log when flightLog is on
+        self.flight = None
+        self.flight_sec = None  # the UTC second last logged: once a second, whatever the report interval
         self.logs = deque(maxlen=120)
         self.discovered = {}  # (address, port) -> (app label, monotonic time last heard)
         self.view = dict(mode="UNKNOWN", datagrams=0, frames={}, lastPacketSeconds=None,
@@ -186,6 +190,12 @@ class Runtime:
             self.gps = False
             self.view.update(mode="UNKNOWN", datagrams=0, frames={}, gps=False, traffic=0,
                              weather=0, engine=engine, error=None, apps=0)
+            self.flight = None
+            if forwarding and self.settings["flightLog"] and self.flight_path is not None:
+                try:
+                    self.flight = self.flight_path.open("a", encoding="ascii", newline="\n")
+                except OSError as error:
+                    self.log(f"Flight log unavailable: {error}")
             self.stop_event.clear()
             self.thread = threading.Thread(target=self._run, name="gui-udp", daemon=True)
             self.thread.start()
@@ -286,6 +296,7 @@ class Runtime:
             self.log(f"Bridge stopped: {error}")
         finally:
             # Release every socket even if saving the recording fails, so Start can bind again.
+            self._close_flight()
             with self.lock:
                 if self.recording:
                     out, self.recording = self.recording[0], None
@@ -301,6 +312,31 @@ class Runtime:
                     except OSError:
                         pass
             self.forwarding = False
+
+    def _close_flight(self):
+        if self.flight is not None:
+            out, self.flight = self.flight, None
+            try:
+                out.close()
+            except OSError as error:
+                self.log(f"Flight log could not be saved: {error}")
+
+    def _flight_points(self, now):
+        sec = int(time.time())
+        if self.flight is None or sec == self.flight_sec:
+            return
+        self.flight_sec = sec
+        lines = self.core.flight_points(now, sec)
+        try:
+            if lines and self.flight.tell() + len(lines) > FLIGHT_LOG_LIMIT:
+                self._close_flight()
+                self.log("Flight log stopped at its 32 MiB limit.")
+            elif lines:
+                self.flight.write(lines)
+                self.flight.flush()  # a crash or power loss keeps what was flown so far
+        except OSError as error:
+            self._close_flight()
+            self.log(f"Flight log stopped: {error}")
 
     def _stream_check(self, starts):
         if self.forwarding and self.core.stream_starts != starts:
@@ -421,6 +457,7 @@ class Runtime:
         if now >= next_tick:
             frames = self.core.tick(now)
             send(frames, now)
+            self._flight_points(now)
             with self.lock:
                 stats = self.core.stats
                 counts = dict(stats.frames) if isinstance(stats.frames, dict) else {

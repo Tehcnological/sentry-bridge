@@ -187,6 +187,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             if (!buf) abort();
             sb_summary(&b, buf, cap);
             if (cap && !memchr(buf, 0, cap)) abort();
+            { /* flight log lines: whole lines only, and every line written reads back */
+                int fn = sb_flight_points(&b, now, 1.8e9 + now, buf, cap);
+                if (fn < 0 || (cap && ((size_t)fn >= cap || strlen(buf) != (size_t)fn)) || (!cap && fn)) abort();
+                if (fn && (buf[fn - 1] != '\n' || sb_flight_export(buf, (size_t)fn, op & 8, NULL, NULL, NULL) < 1)) abort();
+            }
             free(buf);
             sb_wants_enable(&b, now);
             break;
