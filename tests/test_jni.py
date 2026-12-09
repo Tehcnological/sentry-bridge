@@ -111,6 +111,7 @@ def python_replay(datagrams, relay):
             for row in fl[:1] + sorted(fl[1:]):
                 lines.append(f"F {tick_no} {row}")
                 flight += row + "\n"
+            lines += [f"Y {tick_no} {line}" for line in sorted(b.callouts(nxt).splitlines())]
             tick_no += 1
             nxt += 1.0
         for fr in b.feed(d, "192.168.4.1", t):
@@ -147,7 +148,7 @@ class TestJni(unittest.TestCase):
 
     def compare(self, datagrams, relay):
         out = self.run_java(datagrams, relay)
-        java = [l for l in out if l[:1] in "TRWSNGFXK"]
+        java = [l for l in out if l[:1] in "TRWSNGFXKY"]
         py = python_replay(datagrams, relay)
         self.assertEqual(len(java), len(py))
         for i, (a, b) in enumerate(zip(java, py)):
@@ -185,6 +186,12 @@ class TestJni(unittest.TestCase):
         out = self.compare([(1_700_000_000.0 + t, d) for t in range(60) for d in s.datagrams(float(t))], relay=False)
         self.assertTrue(any(l.split()[2].startswith("T,") for l in out if l.startswith("F ")))   # traffic logged
         self.assertNotIn("X null", out)
+
+    def test_traffic_callouts(self):
+        la, lo = sim.ORIGIN
+        s = sim.SimSentry(tracks=[sim.Track(0xA22222, "HEADON", la + 0.06, lo, 5000, 100, 180, 0)])
+        out = self.compare([(1_700_000_000.0 + t, d) for t in range(60) for d in s.datagrams(float(t))], relay=False)
+        self.assertEqual([l.split(" ", 2)[2] for l in out if l.startswith("Y ")], ["Traffic, 12 o'clock, 2.0 miles, 500 feet below"])
 
     def test_watchdog_and_helpers(self):
         out = self.compare(watchdog_sequence(), relay=False)

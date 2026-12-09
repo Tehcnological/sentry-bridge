@@ -20,7 +20,7 @@ from tools.routes import check_endpoint
 from sentry_ctl import keepalive_due
 
 DEFAULTS = dict(sentryIp="192.168.4.1", listenPort=4000, efbPort=4000, httpPort=80,
-                autoRestore=True, relay=True, updateCheck=True, flightLog=False, announcePort=63093, ownshipHex="",
+                autoRestore=True, relay=True, updateCheck=True, flightLog=False, trafficCallouts=False, announcePort=63093, ownshipHex="",
                 reference=None, staleSeconds=15.0, intervalSeconds=1.0, statsSeconds=10.0)
 CAPTURE_LIMIT = 32 * 1024 * 1024
 FLIGHT_LOG_LIMIT = 32 * 1024 * 1024  # the export reads the whole log into memory
@@ -57,7 +57,7 @@ def validate_settings(request):
         raise ValueError("Discovery port must be a number.")
     if s["announcePort"] == s["listenPort"]:
         raise ValueError("Discovery and receiver ports must differ.")
-    for key in ("autoRestore", "relay", "updateCheck", "flightLog"):
+    for key in ("autoRestore", "relay", "updateCheck", "flightLog", "trafficCallouts"):
         if not isinstance(s[key], bool):
             raise ValueError(f"{key} must be on or off.")
     if not isinstance(s["ownshipHex"], str) or not re.fullmatch(r"(?:[a-fA-F0-9]{6})?", s["ownshipHex"]):
@@ -129,6 +129,9 @@ class Runtime:
         self.flight_path = None  # set by the controller: where Start appends the flight log when flightLog is on
         self.flight = None
         self.flight_sec = None  # the UTC second last logged: once a second, whatever the report interval
+        # Traffic callouts as [number, text]: the page speaks numbers it has not spoken. Never reset, so a new run
+        # cannot reuse a number the page has already seen.
+        self.callouts, self.callout_seq = deque(maxlen=10), 0
         self.logs = deque(maxlen=120)
         self.discovered = {}  # (address, port) -> (app label, monotonic time last heard)
         self.view = dict(mode="UNKNOWN", datagrams=0, frames={}, lastPacketSeconds=None,
@@ -458,7 +461,12 @@ class Runtime:
             frames = self.core.tick(now)
             send(frames, now)
             self._flight_points(now)
+            lines = self.core.callouts(now).splitlines() if self.forwarding and self.settings["trafficCallouts"] else []
             with self.lock:
+                for line in lines:
+                    self.callout_seq += 1
+                    self.callouts.append([self.callout_seq, line])
+                self.view["callouts"] = list(self.callouts)
                 stats = self.core.stats
                 counts = dict(stats.frames) if isinstance(stats.frames, dict) else {
                     i: count for i, count in enumerate(stats.frames) if count}

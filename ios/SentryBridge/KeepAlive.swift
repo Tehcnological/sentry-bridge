@@ -32,6 +32,21 @@ final class LocalNotifications: NSObject, NoticePosting, UNUserNotificationCente
     }
 }
 
+/// Traffic callouts (sb_callouts), in English. Uses the shared audio session in the category SilentAudio sets,
+/// so speech mixes with EFB alerts and music and plays in the background.
+final class CalloutSpeaker {
+    private let synthesizer = AVSpeechSynthesizer()
+    private let voice = AVSpeechSynthesisVoice(language: "en-US")
+    func speak(_ line: String) {
+        let session = AVAudioSession.sharedInstance()
+        if session.category != .playback { try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers]) }
+        try? session.setActive(true)
+        let utterance = AVSpeechUtterance(string: line)
+        utterance.voice = voice
+        synthesizer.speak(utterance)
+    }
+}
+
 #if !LITE
 /// Sideload builds only: plays silence while forwarding so iOS keeps the app running in the background.
 /// .playback with .mixWithOthers never interrupts EFB alerts or music. Phone calls and route changes are

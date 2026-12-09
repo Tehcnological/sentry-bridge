@@ -62,6 +62,8 @@ FLIGHT_NM = 10.0               # flight log: traffic this close to ownship (sb_f
 FLIGHT_GAP_S = 60              # a longer gap between two points of one aircraft starts a new segment
 FLIGHT_MAX_AIRCRAFT = 256      # traffic tracks per export
 FLIGHT_MIN_UTC, FLIGHT_MAX_UTC = 946684800, 32503680000   # log times: 2000-01-01 to the end of 2999 (Windows gmtime)
+CALLOUT_NM, CALLOUT_FT = 2.0, 1000             # traffic callouts (sb_callouts): called inside these...
+CALLOUT_CLEAR_NM, CALLOUT_CLEAR_FT = 3.0, 1500  # ...and again only after going past these
 MAX_LOCAL_REF_NM = 170.0       # airborne local CPR decode is valid within ~180 NM of ref
 MAX_GLOBAL_REF_NM = 300.0      # beyond 1090 radio range: a global fix farther from ownship is bad data
 # A one-message decode against ownship is ambiguous: an aircraft d NM away (180 < d <= 300) lands about
@@ -120,6 +122,14 @@ def dist_nm(lat1, lon1, lat2, lon2) -> float:
     return 2 * NM_PER_RAD * math.asin(min(1.0, math.sqrt(a)))
 
 
+def bearing_deg(lat1, lon1, lat2, lon2) -> float:
+    """Initial great-circle bearing from 1 to 2, 0 to 360 degrees clockwise from true north."""
+    p1, p2, dl = math.radians(lat1), math.radians(lat2), math.radians(lon2 - lon1)
+    brg = math.degrees(math.atan2(math.sin(dl) * math.cos(p2),
+                                  math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl)))
+    return brg + 360.0 if brg < 0 else brg
+
+
 @dataclass
 class Target:
     icao: int
@@ -158,6 +168,7 @@ class Target:
     # lat/lon/pos_t keep the last accepted position for plausibility checks. lost: a newer message
     # was implausible, so nothing is reported until a fresh position passes those checks.
     lost: bool = False
+    called: bool = False        # sb_callouts announced it and it has not left the callout zone since
 
 
 @dataclass
@@ -195,6 +206,7 @@ class Bridge:
         # Range plot: farthest direct position per 10-degree bearing sector, [0] 1090ES, [1] UAT (sb_range_nm)
         self.range_nm = [[0.0] * RANGE_SECTORS for _ in range(2)]
         self.own_alt = None
+        self.own_trk = None             # track or heading from the last 0x0A, None when invalid
         self.own_t = 0.0
         self.gps_valid = False
         self._ghost_hits: dict[tuple[int, int], int] = {}
@@ -220,12 +232,7 @@ class Bridge:
         if ref is None:
             return
         d = dist_nm(ref[0], ref[1], lat, lon)
-        p1, p2, dl = math.radians(ref[0]), math.radians(lat), math.radians(lon - ref[1])
-        brg = math.degrees(math.atan2(math.sin(dl) * math.cos(p2),
-                                      math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl)))
-        if brg < 0:
-            brg += 360.0
-        s = min(int(brg / (360.0 / RANGE_SECTORS)), RANGE_SECTORS - 1)   # a hair below 0 rounds up to 360
+        s = min(int(bearing_deg(ref[0], ref[1], lat, lon) / (360.0 / RANGE_SECTORS)), RANGE_SECTORS - 1)   # a hair below 0 rounds up to 360
         self.range_nm[band][s] = max(self.range_nm[band][s], d)
 
     def flight_points(self, now: float, utc: float) -> str:
@@ -244,6 +251,32 @@ class Bridge:
             other = "" if t.addr_type in (0, 2) else "~"
             out += (f"T,{sec},{other}{t.icao:06X},{_clean_callsign(t.callsign)},{t.lat:.6f},{t.lon:.6f},"
                     f"{t.alt_ft if fresh else ''}\n")
+        return out
+
+    def callouts(self, now: float) -> str:
+        """Traffic callout lines to speak, as sb_callouts writes them: "Traffic, 2 o'clock, 1.5 miles, 500 feet
+        above" for each target newly within CALLOUT_NM and CALLOUT_FT. Called about once a second."""
+        if self.own_lat is None or now - self.own_t >= 10 or self.own_alt is None or self.own_trk is None:
+            return ""
+        out = ""
+        for t in self.targets.values():
+            if not _reported(t, now, self.stale_s):
+                t.called = False
+                continue
+            if not t.airborne or t.alt_ft is None or now - t.alt_t > self.stale_s:
+                continue
+            d = dist_nm(self.own_lat, self.own_lon, t.lat, t.lon)
+            dalt = t.alt_ft - self.own_alt
+            if d > CALLOUT_CLEAR_NM or abs(dalt) > CALLOUT_CLEAR_FT:
+                t.called = False
+                continue
+            if t.called or d > CALLOUT_NM or abs(dalt) > CALLOUT_FT or (d < 0.2 and abs(dalt) < 300):
+                continue    # inside 0.2 NM and 300 ft: ownship's own transponder
+            clock = round(((bearing_deg(self.own_lat, self.own_lon, t.lat, t.lon) - self.own_trk) % 360.0) / 30) % 12
+            h = round(dalt / 100) * 100
+            height = f"{abs(h)} feet {'above' if h > 0 else 'below'}" if h else "same altitude"
+            out += f"Traffic, {clock or 12} o'clock, {d:.1f} miles, {height}\n"
+            t.called = True
         return out
 
     # ----------------------------------------------------------- input
@@ -422,6 +455,7 @@ class Bridge:
             return
         self.own_lat, self.own_lon, self.own_t = r.lat, r.lon, now
         self.own_alt = r.alt_ft
+        self.own_trk = r.track_deg
 
     def _raw_modes(self, msg: bytes, now: float):
         # ID, 3-byte GDL90 time of reception (ff ff ff = not valid), then the 14-byte message with its

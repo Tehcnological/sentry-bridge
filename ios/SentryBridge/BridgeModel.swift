@@ -72,6 +72,7 @@ enum RunMode { case foreground, audio, session }
     }
     private let notifications = LocalNotifications()
     private lazy var watchdog = Watchdog(poster: notifications)
+    private let speaker = CalloutSpeaker()
     private let location = PhoneLocation()
     private var gpsCheck = GPSCheck()
     private var locationStale = false
@@ -502,6 +503,7 @@ enum RunMode { case foreground, audio, session }
                 }
                 let previous = self.snapshot
                 self.snapshot = value
+                for line in value.callouts { self.speaker.speak(line) }
                 // Each shared-input rebind result after a WiFi address change is a diagnostics event.
                 if let rebind = value.inputRebind, rebind != previous.inputRebind { self.record("Receiver input: \(rebind)") }
                 if let follow = value.followMessage, follow != previous.followMessage { self.record("EFB: \(follow)") }

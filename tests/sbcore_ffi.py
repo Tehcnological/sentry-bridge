@@ -125,6 +125,8 @@ def load(max_targets: int | None = None):
     lib.sb_range_reset.argtypes = [ctypes.c_void_p]
     lib.sb_flight_points.argtypes = [ctypes.c_void_p, ctypes.c_double, ctypes.c_double, ctypes.c_char_p, ctypes.c_size_t]
     lib.sb_flight_points.restype = ctypes.c_int
+    lib.sb_callouts.argtypes = [ctypes.c_void_p, ctypes.c_double, ctypes.c_char_p, ctypes.c_size_t]
+    lib.sb_callouts.restype = ctypes.c_int
     lib.sb_flight_export.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_int, ctypes.POINTER(ctypes.c_longlong),
                                      EMIT_FN, ctypes.c_void_p]
     lib.sb_flight_export.restype = ctypes.c_int
@@ -202,6 +204,12 @@ class CBridge:
     def flight_points(self, now: float, utc: float, cap: int = 65536) -> str:
         out = ctypes.create_string_buffer(cap)
         n = self.lib.sb_flight_points(self.buf, now, utc, out, cap)
+        assert n == len(out.value)
+        return out.value.decode()
+
+    def callouts(self, now: float, cap: int = 65536) -> str:
+        out = ctypes.create_string_buffer(cap)
+        n = self.lib.sb_callouts(self.buf, now, out, cap)
         assert n == len(out.value)
         return out.value.decode()
 

@@ -41,6 +41,8 @@ int sbio_refresh_shared_input(sbio *io);
 void sbio_snapshot(sbio *io, sbio_status *status);
 /* Owning worker only: this second's flight log lines (sb_flight_points); utc in seconds since 1970. */
 int sbio_flight_points(sbio *io, double utc, char *buf, size_t cap);
+/* Owning worker only: traffic callouts to speak now (sb_callouts), one per line. */
+int sbio_callouts(sbio *io, char *buf, size_t cap);
 void sbio_close(sbio *io);
 double sbio_now(void);
 typedef void (*sbio_packet_observer)(void *, const uint8_t *, size_t, uint32_t);

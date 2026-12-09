@@ -225,6 +225,14 @@ JNIEXPORT jstring JNICALL FN(flightPoints)(JNIEnv *env, jobject self, jlong hand
     return out;
 }
 
+/* Traffic callouts to speak now (sb_callouts), one per line; "" when there are none */
+JNIEXPORT jstring JNICALL FN(callouts)(JNIEnv *env, jobject self, jlong handle, jdouble now) {
+    (void)self;
+    char buf[4096];
+    sb_callouts(&H->b, now, buf, sizeof buf);
+    return (*env)->NewStringUTF(env, buf); /* ASCII only */
+}
+
 typedef struct { char *p; size_t n, cap; int failed; } text_t;
 
 static void on_text(void *ctx, const uint8_t *s, size_t len) {

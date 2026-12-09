@@ -26,6 +26,7 @@ The Windows and Android apps share the same three screens: **Bridge**, **Setting
 | Mode verification | Whether to back up the Sentry's settings and confirm the change from received data, and for how long |
 | Bridge settings | Receiver address and ports, EFB UDP port, Ownship ICAO, relay of the Sentry's GPS frames, a fallback position, how long aircraft stay listed, and report intervals. Stop the bridge to change them |
 | Save flight logs | After each Stop, saves a GPX and a KML file of this aircraft's track and the traffic within 10 NM, from the Sentry's GPS, to Diagnostics > Files. Altitudes are pressure altitude. Off by default |
+| Traffic callouts | While forwarding, speaks traffic that comes within 2 NM and 1000 ft of this aircraft, once per approach: for example "Traffic, 2 o'clock, 1.5 miles, 500 feet above". Uses the Sentry's GPS position, altitude and track; ground traffic and aircraft without an altitude are not called out. On the desktop the open page speaks, so keep it visible; on Android the device's text-to-speech engine speaks, also with the screen off. Off by default |
 | Check for updates | Once a day, while stopped, asks GitHub whether a new version exists and shows a link. Never downloads anything. On by default on Windows, off on Android |
 | Appearance | Light or dark theme and motion; on Android, the Material style |
 | Privacy, Licenses | The privacy policy and license texts, available offline |
@@ -59,6 +60,7 @@ The iPhone and iPad app uses these controls. The available background choices de
 | Find EFB | Lists devices on the Sentry's WiFi; **Add** puts one on the list. A result called Device is not necessarily an EFB; confirm its address |
 | Restore Compatibility Mode | Requests the Sentry mode the bridge needs. Leave it on |
 | Save flight logs | As on the other platforms; the files are listed under Flight logs in Diagnostics, to share or delete |
+| Traffic callouts | As on the other platforms. Speech mixes with your EFB's audio and continues in the background |
 | Background running | Chooses what keeps forwarding when you switch apps. Stop before changing it |
 | Background audio | Plays silence to help keep the bridge running alongside your EFB; phone calls interrupt it |
 | GPS cross-reference | Adds a comparison with this device's GPS and on-screen warnings. Needs Always location for background use. It never changes the position or traffic sent to the EFB |

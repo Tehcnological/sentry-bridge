@@ -292,6 +292,9 @@ struct BridgeView: View {
                 .disabled(model.busy).accessibilityIdentifier("bridge.flightLog")
             Text("After each Stop, a GPX and a KML of this aircraft's track and traffic within 10 NM, under Flight logs in Diagnostics.")
                 .font(.caption).foregroundStyle(secondary)
+            Toggle("Traffic callouts", isOn: Binding(get: { model.settings.trafficCallouts ?? false }, set: { model.settings.trafficCallouts = $0 }))
+                .disabled(model.busy).accessibilityIdentifier("bridge.trafficCallouts")
+            Text("Spoken when traffic comes within 2 NM and 1000 ft.").font(.caption).foregroundStyle(secondary)
             Text("Background running").font(.headline)
             ForEach(KeepRunningChoice.options(for: model.flavor)) { option in
                 let current = option.method == model.choice.method && option.gpsCheck == model.choice.gpsCheck

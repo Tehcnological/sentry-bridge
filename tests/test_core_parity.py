@@ -74,6 +74,8 @@ class TestParity(unittest.TestCase):
                 fa, fb = py.flight_points(next_tick, utc).splitlines(), c.flight_points(next_tick, utc).splitlines()
                 self.assertEqual((fa[:1], sorted(fa[1:])), (fb[:1], sorted(fb[1:])), "flight log lines differ")
                 log += c.flight_points(next_tick, utc)
+                self.assertEqual(sorted(py.callouts(next_tick).splitlines()), sorted(c.callouts(next_tick).splitlines()),
+                                 "traffic callouts differ")
                 ticks += 1
                 reports += len(a)
                 next_tick += tick_every
@@ -224,6 +226,33 @@ class TestParity(unittest.TestCase):
         self.assertEqual(c.flight_points(2_011.0, UTC0, cap=len(first_line)), "")
         self.assertEqual(c.flight_points(2_021.0, UTC0), "")   # fix older than 10 s
         self.assertEqual(sbcore_ffi.CBridge(LIB).flight_points(0.0, UTC0), "")
+
+    def test_traffic_callouts(self):
+        la, lo = sim.ORIGIN
+        tracks = [sim.Track(0xA22222, "HEADON", la + 0.06, lo, 5000, 100, 180, 0),       # closes head-on, 500 ft below
+                  sim.Track(0xA33333, "HIGH", la + 0.02, lo + 0.02, 6600, 0, 0, 0),         # 1100 ft above: never
+                  sim.Track(0xADF00E, "SELF", la, lo, 5500, 100, 0, 0)]                   # own transponder: never
+        s = sim.SimSentry(tracks=tracks)
+        py, c = self.pair()
+        said = []
+        for t in range(150):
+            for d in s.datagrams(t):
+                py.feed(d, SENTRY, 3_000.0 + t)
+                c.feed(d, SENTRY, 3_000.0 + t)
+            py.tick(3_000.0 + t)
+            c.tick(3_000.0 + t)
+            a, b = py.callouts(3_000.0 + t), c.callouts(3_000.0 + t)
+            self.assertEqual(sorted(a.splitlines()), sorted(b.splitlines()), t)
+            said += [(t, line) for line in b.splitlines()]
+        # Called once as it comes inside 2 NM; it passes behind and opens past 3 NM without coming back
+        self.assertEqual(said, [(said[0][0], "Traffic, 12 o'clock, 2.0 miles, 500 feet below")], said)
+        # Without ownship's track there is no clock position, so nothing is said
+        own = gdl90.Report(address=0xADF00D, lat=la, lon=lo, alt_ft=5500, track_deg=None, track_type=0, nic=9)
+        for impl in (py, c):
+            impl.feed(gdl90.encode_report(own, gdl90.MSG_OWNSHIP), SENTRY, 3_150.0)
+            self.assertEqual(impl.callouts(3_150.0), "")
+        # Small buffers take whole lines only
+        self.assertEqual(c.callouts(3_150.0, cap=1), "")
 
     def test_sim_no_fix(self):
         s = sim.SimSentry(gps_fix=False)

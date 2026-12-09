@@ -23,6 +23,8 @@ struct BridgeSettings: Codable {
     var restoreCompatibility: Bool? = true
     /// After each Stop, a GPX and a KML of the flight (FlightLogs). Missing in older saved settings means off.
     var flightLog: Bool? = false
+    /// Speak traffic within 2 NM and 1000 ft (sb_callouts). Missing in older saved settings means off.
+    var trafficCallouts: Bool? = false
     static let maxAddresses = 16
     /// Settings saved before several EFBs: a loopback destination becomes This device, any other a one-address
     /// list (none when it was still empty). Without a destination, a missing field takes its default. Current
@@ -97,6 +99,8 @@ struct BridgeSnapshot {
     var readings: ReceiverReadings?
     /// Battery, CO and temperature since Start, one point a minute.
     var sensorHistory = SensorHistory()
+    /// Traffic callouts to speak, made since the last snapshot; empty with Traffic callouts off.
+    var callouts: [String] = []
     /// The EFB addresses this run now sends to after following a moved EFB; nil while unchanged.
     var followedAddresses: [String]?
     /// Per EFB address while forwarding: "answering" or "not answering"; missing means "not seen yet".
@@ -322,6 +326,7 @@ final class BridgeWorker: @unchecked Sendable {
         defer { try? flight?.close() }
         let pointsCap = 64 * 1024
         var points = [CChar](repeating: 0, count: pointsCap)
+        var said = [CChar](repeating: 0, count: 4096)
         if !demo {
             for address in destinations.dropFirst() where sbio_add_destination(io, address) != 0 {
                 return ("\(address): Use the other EFB device's unicast IPv4 address, then Start again.", false)
@@ -410,6 +415,10 @@ final class BridgeWorker: @unchecked Sendable {
                     lastContact = now
                 }
                 var value = BridgeSnapshot(s)
+                if settings.trafficCallouts == true {
+                    let n = Int(sbio_callouts(io, &said, said.count))
+                    value.callouts = String(decoding: Data(bytes: said, count: n), as: UTF8.self).split(separator: "\n").map(String.init)
+                }
                 value.efbs = cache.snapshot(); value.discoveryListening = sharesInput || listener != nil
                 value.discoveryError = discoveryError
                 lock.lock(); value.compatibilityRequest = compatibilityResult; value.receiverContact = contactResult

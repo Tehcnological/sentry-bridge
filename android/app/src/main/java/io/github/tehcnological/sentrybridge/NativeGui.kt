@@ -761,7 +761,7 @@ object NativeGui {
         for (key in listOf("listenPort", "efbPort", "httpPort")) numeric(merged, key, 4000.0, 1.0, 65535.0, true)
         numeric(merged, "announcePort", 63093.0, 0.0, 65535.0, true)
         require(merged.getInt("listenPort") != merged.getInt("announcePort")) { "Discovery and receiver ports must differ." }
-        for (key in listOf("autoRestore", "relay", "updateCheck", "flightLog")) require(merged.get(key) is Boolean) { "$key must be on or off." }
+        for (key in listOf("autoRestore", "relay", "updateCheck", "flightLog", "trafficCallouts")) require(merged.get(key) is Boolean) { "$key must be on or off." }
         require(merged.getString("ownshipHex").matches(Regex("([a-fA-F0-9]{6})?"))) { "Ownship ICAO must be six hex digits or blank." }
         merged.put("ownshipHex", merged.getString("ownshipHex").uppercase())
         merged.optJSONArray("reference")?.let { r ->
