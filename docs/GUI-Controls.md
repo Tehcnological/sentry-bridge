@@ -35,6 +35,7 @@ The Windows and Android apps share the same three screens: **Bridge**, **Setting
 | Tool | What it does |
 |---|---|
 | Receiver tools | Read the Sentry's status, back up its settings, check which mode it is in, list and download its stored logs |
+| Range | How far the Sentry hears aircraft: the farthest aircraft heard directly in each 10° bearing since Start, for 1090ES and UAT. TIS-B and ADS-R are left out, since a ground station rebroadcasts them. Needs the Sentry's GPS fix or a reference position |
 | Packet capture | Record the Sentry's data to a file, or analyze a recording (also pcap and pcapng files) |
 | Weather comparison | Compare weather frames from the Sentry with what reached the EFB |
 | WebSocket diagnostics | Record one of the Sentry's live data feeds, for example `/stats` |
@@ -61,7 +62,7 @@ The iPhone and iPad app uses these controls. The available background choices de
 | Bridge Session / Session length | Where offered, asks iOS for background time, up to four hours. iOS may refuse it or end it early |
 | Keep screen awake while visible | Keeps the display awake while Sentry Bridge is on screen; it does not keep the app running after you leave it |
 | Battery, CO, Temperature and other readings | The Sentry's readings on the bridge screen. The iPhone and iPad CO warning uses a fixed 50 ppm threshold |
-| Diagnostics | Shows recent bridge events for troubleshooting |
+| Diagnostics | Shows recent bridge events for troubleshooting, and the range plot (as in Diagnostics > Range above) |
 | Demo with sample data | Shows simulated data inside Sentry Bridge only; sends nothing to an EFB |
 
 For setup, lost-data warnings and the limits of the new background options, read

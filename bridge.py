@@ -55,6 +55,7 @@ except ImportError:  # pragma: no cover
     sys.exit("pyModeS v2 is required:  pip install -r requirements.txt")
 
 NM_PER_RAD = 3440.065
+RANGE_SECTORS = 36              # range plot: 10-degree bearing sectors, clockwise from true north
 MAX_LOCAL_REF_NM = 170.0       # airborne local CPR decode is valid within ~180 NM of ref
 MAX_GLOBAL_REF_NM = 300.0      # beyond 1090 radio range: a global fix farther from ownship is bad data
 # A one-message decode against ownship is ambiguous: an aircraft d NM away (180 < d <= 300) lands about
@@ -185,6 +186,8 @@ class Bridge:
         self.own_lat = self.own_lon = None
         self._ref_at, self._ref_gen = None, 0   # reference of the cached eviction distances
         self._refuse_until = 0.0        # a crowded table turns newcomers away until then (see _target)
+        # Range plot: farthest direct position per 10-degree bearing sector, [0] 1090ES, [1] UAT (sb_range_nm)
+        self.range_nm = [[0.0] * RANGE_SECTORS for _ in range(2)]
         self.own_alt = None
         self.own_t = 0.0
         self.gps_valid = False
@@ -204,6 +207,20 @@ class Bridge:
         if self.own_lat is not None and now - self.own_t < 10:
             return self.own_lat, self.own_lon
         return self.fixed_ref
+
+    def _note_range(self, band: int, lat: float, lon: float, now: float):
+        """Called with every accepted position a target sent directly (DF17, DF18 CF 0/1, UAT qualifier 0, 1, 4)."""
+        ref = self.ref_position(now)
+        if ref is None:
+            return
+        d = dist_nm(ref[0], ref[1], lat, lon)
+        p1, p2, dl = math.radians(ref[0]), math.radians(lat), math.radians(lon - ref[1])
+        brg = math.degrees(math.atan2(math.sin(dl) * math.cos(p2),
+                                      math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl)))
+        if brg < 0:
+            brg += 360.0
+        s = min(int(brg / (360.0 / RANGE_SECTORS)), RANGE_SECTORS - 1)   # a hair below 0 rounds up to 360
+        self.range_nm[band][s] = max(self.range_nm[band][s], d)
 
     # ----------------------------------------------------------- input
     def feed(self, datagram: bytes, src: str | None, now: float) -> list[bytes]:
@@ -313,6 +330,8 @@ class Bridge:
         if self._accept(t, r.lat, r.lon, now, None):
             t.lat, t.lon, t.pos_t, t.nic, t.lost, t.ref_gen = r.lat, r.lon, now, r.nic, False, 0
             self.stats.pos_decoded += 1
+            if r.qualifier in (0, 1, 4):
+                self._note_range(1, r.lat, r.lon, now)
         else:
             self.stats.pos_rejected += 1
 
@@ -477,6 +496,9 @@ class Bridge:
         sup_b = bool(int(hexmsg[9], 16) & 1)   # ME bit 8: NIC supplement-B in an airborne position
         t.nic = nic_for(tc, t.adsb_version, t.nic_sup_a, sup_b)
         self.stats.pos_decoded += 1
+        b0 = int(hexmsg[:2], 16)
+        if b0 >> 3 == 17 or b0 & 7 <= 1:
+            self._note_range(0, lat, lon, now)
 
     def _airborne(self, t: Target, hexmsg: str, tc: int, now: float):
         t.airborne = True

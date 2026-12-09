@@ -75,6 +75,11 @@ class TestParity(unittest.TestCase):
             self.assertEqual(py.wants_enable(t), c.wants_enable(t))
             self.assertEqual(py.mode, c.mode)
         self.assertEqual(py.stream_starts, c.stream_starts)
+        # Same sectors, distances to the last few bits (math.sin(x) ** 2 and the CPR arithmetic round differently)
+        for band, (a, b) in enumerate(zip(py.range_nm, c.range_nm)):
+            self.assertEqual([bool(x) for x in a], [bool(x) for x in b], f"range band {band}")
+            for x, y in zip(a, b):
+                self.assertAlmostEqual(x, y, places=6, msg=f"range band {band}")
         cs = c.stats
         for f in STAT_FIELDS:
             self.assertEqual(getattr(py.stats, f), getattr(cs, f), f)
@@ -90,6 +95,45 @@ class TestParity(unittest.TestCase):
         self.assertGreater(reports, 500)
         self.assertEqual(py.stats.frames[gdl90.MSG_UPLINK], 120)
         self.assertEqual(sorted(t.nacp for t in py.targets.values()), [0, 9, 9, 9, 9])
+
+    def test_range_plot(self):
+        """Farthest direct position per 10-degree sector from the reference, per band. TIS-B and ADS-R are
+        rebroadcast by ground stations, so their distance says nothing about the receiver: never counted."""
+        lat0, lon0 = REF
+
+        def at(bearing, nm):   # flat-earth offset, close enough at these distances
+            return (lat0 + nm / 60 * math.cos(math.radians(bearing)),
+                    lon0 + nm / 60 * math.sin(math.radians(bearing)) / math.cos(math.radians(lat0)))
+
+        def adsb(addr, bearing, nm, first_byte, odd):
+            me = sim.me_airborne_position(*at(bearing, nm), 5000, odd)
+            return gdl90.frame(b"\x21\xff\xff\xff" + sim.df17(addr, me, ca=first_byte & 7, df=first_byte >> 3))
+
+        def uat_at(addr, bearing, nm, qualifier):
+            p = sim.uat_payload(addr, *at(bearing, nm), 5000, 100, 90, 0, qualifier=qualifier)
+            return sim.wrap_0x24(uat.rs_encode(p, uat.LONG_ROOTS))
+
+        seq = []
+        for sec in range(6):
+            t = 1_700_000_000.0 + sec
+            seq += [(t, adsb(0xA00001, 95, 30, 0x8D, sec % 2)),         # DF17, east: counted
+                    (t + .1, adsb(0xA00002, 185, 50, 0x90, sec % 2)),   # DF18 CF0 (non-transponder): counted
+                    (t + .2, adsb(0xA00003, 5, 60, 0x92, sec % 2)),     # DF18 CF2, TIS-B: not counted
+                    (t + .3, adsb(0xA00004, 5, 70, 0x96, sec % 2)),     # DF18 CF6, ADS-R: not counted
+                    (t + .4, uat_at(0xB00001, 275, 20, 0)),             # UAT ADS-B: counted
+                    (t + .5, uat_at(0xB00002, 5, 40, 2)),               # UAT TIS-B: not counted
+                    (t + .6, uat_at(0xB00003, 5, 45, 6))]               # UAT ADS-R: not counted
+        ticks, reports, py = self.replay(seq, ref=REF)
+        got = {(band, s): round(d) for band in (0, 1) for s, d in enumerate(py.range_nm[band]) if d}
+        self.assertEqual(got, {(0, 9): 30, (0, 18): 50, (1, 27): 20})
+        c = sbcore_ffi.CBridge(LIB, ref=REF)
+        c.feed(seq[0][1], SENTRY, seq[0][0])
+        c.feed(seq[7][1], SENTRY, seq[7][0])
+        self.assertGreater(c.range_nm[0][9], 0)
+        LIB.sb_range_reset(c.buf)
+        self.assertEqual(c.range_nm, [[0.0] * 36, [0.0] * 36])
+        self.assertEqual((LIB.sb_range_nm(c.buf, 2, 0), LIB.sb_range_nm(c.buf, 0, 36), LIB.sb_range_nm(c.buf, -1, -1)),
+                         (0.0, 0.0, 0.0))
 
     def test_sim_no_fix(self):
         s = sim.SimSentry(gps_fix=False)

@@ -19,6 +19,8 @@ typedef struct {
     /* Mode S messages dropped for failing their CRC-24 parity: radio noise, or a receiver that sends
        another layout. Kept apart from crc_bad, which counts damaged GDL90 frames on the link. */
     uint32_t parity_bad;
+    /* Range plot (sb_range_nm): 36 ten-degree sectors of 1090ES, then 36 of UAT, in NM */
+    double range_nm[72];
 } sbio_status;
 /* Serialized worker API. Strict exclusive bind; IPv4 unicast only. */
 sbio *sbio_open(const char *source_ip, uint16_t input_port,

@@ -156,6 +156,15 @@ class TestGUI(unittest.TestCase):
         wait_for(lambda: not self.c.sensor_thread.is_alive())
         self.assertIsNone(self.c.status()["sensors"])
 
+    def test_range_plot_reaches_the_status(self):
+        """The simulator has a GPS fix, so its directly heard traffic fills sectors of the range plot."""
+        self.simulator()
+        self.c.action("start", self.route(self.efb_port()))
+        wait_for(lambda: any(nm > 0 for band in self.c.status().get("range", [[], []]) for nm in band))
+        status = self.c.status()
+        self.assertEqual([len(band) for band in status["range"]], [36, 36])
+        self.assertTrue(all(nm == round(nm, 1) and 0 <= nm < 300 for band in status["range"] for nm in band))
+
     def stats_peer(self, mode="refuse"):
         """A /stats peer. refuse: answers 404, so the reader waits to retry. pings: sends nothing but
         pings and counts pongs. silent: completes the handshake, then sends nothing and keeps the

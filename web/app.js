@@ -346,6 +346,36 @@ function updateFiles(files) {
     if ([...$(id).options].some(option => option.value === selected)) $(id).value = selected;
   }
 }
+// Range plot (Diagnostics): s.range is [1090ES, UAT], 36 ten-degree sectors each, in NM; north up.
+function renderRange(range) {
+  const bands = Array.isArray(range) && range.length === 2 ? range : [[],[]];
+  const farthest = band => { const nm = Math.max(0,...band); return nm ? Math.round(nm)+" NM" : "-"; };
+  $("range-1090").textContent = farthest(bands[0]); $("range-uat").textContent = farthest(bands[1]);
+  const max = Math.max(0,...bands[0],...bands[1]), svg = $("range-plot");
+  svg.hidden = !max;
+  if (!max) { svg.replaceChildren(); return; }
+  const step = [5,10,25,50,100].find(nm => max/nm <= 4) || 100*Math.ceil(max/400), outer = step*Math.ceil(max/step);
+  const node = (tag, attrs, text) => {
+    const el = document.createElementNS("http://www.w3.org/2000/svg",tag);
+    for (const [key,value] of Object.entries(attrs)) el.setAttribute(key,value);
+    if (text !== undefined) el.textContent = text;
+    return el;
+  };
+  const point = (deg, nm) => { const a = deg*Math.PI/180, r = 100*nm/outer; return (r*Math.sin(a)).toFixed(1)+","+(-r*Math.cos(a)).toFixed(1); };
+  const parts = [];
+  for (let nm = step; nm <= outer; nm += step) {
+    parts.push(node("circle",{class:"ring",r:(100*nm/outer).toFixed(1)}));
+    parts.push(node("text",{x:2,y:(-100*nm/outer-2).toFixed(1)},nm+" NM"));
+  }
+  [["N",0,-108],["E",108,3],["S",0,114],["W",-108,3]].forEach(([label,x,y]) => parts.push(node("text",{x,y,"text-anchor":"middle"},label)));
+  // Each sector is an arc at its farthest range; empty sectors pull the outline back to the receiver.
+  [["band-1090",bands[0]],["band-uat",bands[1]]].forEach(([cls,band]) => {
+    if (!Math.max(0,...band)) return;
+    const points = band.flatMap((nm,i) => [point(i*10,nm||0),point(i*10+5,nm||0),point(i*10+10,nm||0)]);
+    parts.push(node("polygon",{class:cls,points:points.join(" ")}));
+  });
+  svg.replaceChildren(...parts);
+}
 function renderLive(s) {
   status = s;
   // Android shows the bar only for the simulator, so simulated traffic is never mistaken for real.
@@ -381,6 +411,7 @@ function renderLive(s) {
   $("diagnostic-mode").textContent = s.mode;
   $("diagnostic-input").textContent = "UDP "+s.settings.listenPort;
   $("engine").textContent = s.engine;
+  renderRange(s.range);
   // Before the running output and the route locks below: a refreshed route resets both.
   const routeBefore = shownRoute;
   if (!pending) pullForm(s);

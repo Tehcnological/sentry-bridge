@@ -28,6 +28,7 @@ extern "C" {
 #ifndef SB_MAX_TARGETS
 #define SB_MAX_TARGETS 1024 /* target table; microcontroller builds define 256 (firmware/esp32c3, firmware/pico) */
 #endif
+#define SB_RANGE_SECTORS 36 /* range plot: 10-degree bearing sectors, clockwise from true north */
 #define SB_MAX_FRAME 128 /* largest frame sb_tick() emits (a stuffed 0x14 is <= 64). Frames relayed by
                             sb_feed() are the Sentry's own and can be much larger: a FIS-B uplink is ~440 */
 
@@ -106,6 +107,7 @@ typedef struct {
     double ref_at_lat, ref_at_lon; /* reference of the cached eviction distances... */
     uint32_t ref_gen;              /* ...bumped whenever it changes */
     double refuse_until;           /* a crowded table turns newcomers away until then (new_target) */
+    double range_nm[2][SB_RANGE_SECTORS]; /* sb_range_nm */
 } sb_bridge;
 
 /* Lifecycle */
@@ -146,6 +148,13 @@ const sb_target *sb_target_at(const sb_bridge *b, int i); /* &b->targets[i], NUL
 int sb_sbs_lines(const sb_target *t, double now, double stale_s, const char *when, char *buf, size_t cap);
 /* One aircraft object of a dump1090-style aircraft.json: {"hex":"a1b2c3","type":"adsb_icao",...}. */
 int sb_target_json(const sb_target *t, double now, double stale_s, char *buf, size_t cap);
+
+/* Range plot: the farthest accepted position heard directly (not TIS-B or ADS-R, which a ground station
+   rebroadcasts) in one 10-degree bearing sector from the receiver, measured from the reference position at
+   the time (the Sentry's GPS fix, else cfg.ref). band 0 is 1090ES, 1 UAT. 0 when nothing was heard there or
+   either index is out of range. Kept since sb_init or the last sb_range_reset. */
+double sb_range_nm(const sb_bridge *b, int band, int sector);
+void sb_range_reset(sb_bridge *b);
 
 sb_mode sb_get_mode(const sb_bridge *b);
 uint32_t sb_stream_starts(const sb_bridge *b); /* bumps on the first datagram and after each gap */

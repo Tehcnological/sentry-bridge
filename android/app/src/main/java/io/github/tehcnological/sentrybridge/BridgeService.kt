@@ -53,6 +53,8 @@ class BridgeService : Service() {
         val destinations: String = "",
         val apps: Int = 0,
         val wifi: Boolean = false,
+        /** SbCore.rangeNm(): 36 sectors of 1090ES, then 36 of UAT */
+        val range: DoubleArray = DoubleArray(72),
     ) {
         /** GPS valid in a current heartbeat. Weather or traffic frames alone do not keep a fix shown. */
         val gpsFresh: Boolean get() = stats?.get(1) == 1 && heartbeatAgeS in 0.0..HEARTBEAT_STALE_S
@@ -392,6 +394,7 @@ class BridgeService : Service() {
                         heartbeatAgeS = if (lastHeartbeat < 0) -1.0 else now - lastHeartbeat,
                         warning = NativeGui.coWarning ?: NativeGui.powerWarning,
                         destinations = targets.joinToString(", ") { "${it.address.hostAddress}:${it.port}" }, apps = 0, wifi = NativeGui.simulator || wifi != null,
+                        range = SbCore.rangeNm(h),
                     )
                     NativeGui.tick()
                     if (SystemClock.elapsedRealtime() - lastNotify > 5000) {

@@ -118,6 +118,7 @@ def python_replay(datagrams, relay):
              sum(t.lat is not None and t.uat for t in targets), s.pos_rejected]
     lines.append("S " + " ".join(map(str, stats)))
     lines.append(f"N {b.stream_starts}")
+    lines.append("G " + " ".join(f"{nm:.3f}" for band in b.range_nm for nm in band))
     return lines
 
 
@@ -138,7 +139,7 @@ class TestJni(unittest.TestCase):
 
     def compare(self, datagrams, relay):
         out = self.run_java(datagrams, relay)
-        java = [l for l in out if l[:1] in "TRWSN"]
+        java = [l for l in out if l[:1] in "TRWSNG"]
         py = python_replay(datagrams, relay)
         self.assertEqual(len(java), len(py))
         for i, (a, b) in enumerate(zip(java, py)):

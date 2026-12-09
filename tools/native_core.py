@@ -44,6 +44,8 @@ def library():
     lib.sb_stream_starts.restype = C.c_uint32
     lib.sb_get_stats.argtypes = [C.c_void_p]
     lib.sb_get_stats.restype = C.POINTER(Stats)
+    lib.sb_range_nm.argtypes = [C.c_void_p, C.c_int, C.c_int]
+    lib.sb_range_nm.restype = C.c_double
     return lib
 
 
@@ -88,6 +90,11 @@ class Decoder:
     @property
     def stats(self):
         return self.lib.sb_get_stats(self.buf).contents
+
+    @property
+    def range_nm(self):
+        """Range plot, shaped like bridge.Bridge.range_nm: [1090ES, UAT], 36 sectors each."""
+        return [[self.lib.sb_range_nm(self.buf, band, s) for s in range(36)] for band in (0, 1)]
 
 
 def decoder(settings, log):

@@ -15,6 +15,7 @@ public final class SbCore {
     public static native int[] stats(long h);
     public static native int[] frameCounts(long h);
     public static native String[] drainLog(long h);
+    public static native double[] rangeNm(long h);
     public static native int powerSavingsOn(String json);
     public static native String parseAnnounce(byte[] data, int len);
 }

@@ -327,6 +327,16 @@ struct BridgeView: View {
                     statusRow("Longest reception gap", String(format: "%.1f s", model.snapshot.maxGap))
                     Text(model.snapshot.detail).font(.caption).textSelection(.enabled)
                     statusRow("Weather frames", "\(model.snapshot.weather)")
+                    statusRow("1090ES farthest", farthest(model.snapshot.range[0]))
+                    statusRow("UAT farthest", farthest(model.snapshot.range[1]))
+                    if model.snapshot.range.joined().contains(where: { $0 > 0 }) {
+                        RangePlot(range: model.snapshot.range, ring: secondary, adsb: linkInk, uat: warning)
+                            .frame(maxWidth: 360).aspectRatio(1, contentMode: .fit).frame(maxWidth: .infinity)
+                            .accessibilityElement().accessibilityLabel("Range plot")
+                            .accessibilityValue("1090ES \(farthest(model.snapshot.range[0])), UAT \(farthest(model.snapshot.range[1]))")
+                        Text("Farthest aircraft heard directly in each 10° bearing since Start. 1090ES blue, UAT amber.")
+                            .font(.caption).foregroundStyle(secondary)
+                    }
                     if model.localNetworkDenied { Text("Local Network access is denied.").font(.caption).foregroundStyle(warning) }
                     ShareLink(item: model.diagnosticReport) { Label("Share session diagnostics", systemImage: "square.and.arrow.up") }.foregroundStyle(linkInk)
                     Text("Events and counts from this session. No positions.").font(.caption).foregroundStyle(secondary)
@@ -429,6 +439,10 @@ struct BridgeView: View {
     private func addTyped() {
         if model.addEFB(newAddress) { newAddress = "" }
     }
+    private func farthest(_ band: [Double]) -> String {
+        let nm = band.max() ?? 0
+        return nm > 0 ? "\(Int(nm.rounded())) NM" : "-"
+    }
     @ViewBuilder private func statusRow(_ label: String, _ value: String) -> some View {
         if typeSize.isAccessibilitySize {
             VStack(alignment: .leading) { Text(label).foregroundStyle(secondary); Text(value) }
@@ -450,6 +464,47 @@ struct BridgeView: View {
             .focused($focusedField, equals: label)
             .submitLabel(.done)
             .onSubmit { focusedField = nil }
+        }
+    }
+}
+
+/// Range plot, north up: one outline per band, each 10-degree sector drawn as an arc at its farthest range.
+/// Same scale and shape as the web GUI's (web/app.js renderRange).
+private struct RangePlot: View {
+    let range: [[Double]]
+    let ring: Color, adsb: Color, uat: Color
+    var body: some View {
+        Canvas { context, size in
+            let maxNM = range.joined().max() ?? 0
+            guard maxNM > 0 else { return }
+            let step = [5.0, 10, 25, 50, 100].first { maxNM / $0 <= 4 } ?? 100 * (maxNM / 400).rounded(.up)
+            let outer = step * (maxNM / step).rounded(.up)
+            let center = CGPoint(x: size.width / 2, y: size.height / 2), radius = min(size.width, size.height) / 2 - 14
+            func point(_ deg: Double, _ nm: Double) -> CGPoint {
+                let a = deg * .pi / 180, r = radius * nm / outer
+                return CGPoint(x: center.x + r * sin(a), y: center.y - r * cos(a))
+            }
+            var nm = step
+            while nm <= outer {
+                let r = radius * nm / outer
+                context.stroke(Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r)), with: .color(ring.opacity(0.4)))
+                context.draw(Text("\(Int(nm)) NM").font(.caption2).foregroundStyle(ring), at: CGPoint(x: center.x + 2, y: center.y - r - 2), anchor: .bottomLeading)
+                nm += step
+            }
+            for (label, deg) in [("N", 0.0), ("E", 90), ("S", 180), ("W", 270)] {
+                context.draw(Text(label).font(.caption2).foregroundStyle(ring), at: point(deg, outer * (radius + 8) / radius))
+            }
+            for (band, color) in [(range[0], adsb), (range[1], uat)] where band.contains(where: { $0 > 0 }) {
+                var path = Path()
+                for (i, nm) in band.enumerated() {
+                    for deg in [Double(i) * 10, Double(i) * 10 + 5, Double(i) * 10 + 10] {
+                        if path.isEmpty { path.move(to: point(deg, nm)) } else { path.addLine(to: point(deg, nm)) }
+                    }
+                }
+                path.closeSubpath()
+                context.fill(path, with: .color(color.opacity(0.22)))
+                context.stroke(path, with: .color(color), lineWidth: 1.5)
+            }
         }
     }
 }

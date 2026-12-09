@@ -120,6 +120,9 @@ def load(max_targets: int | None = None):
     lib.sb_sbs_lines.restype = ctypes.c_int
     lib.sb_target_json.argtypes = [ctypes.c_void_p, ctypes.c_double, ctypes.c_double, ctypes.c_char_p, ctypes.c_size_t]
     lib.sb_target_json.restype = ctypes.c_int
+    lib.sb_range_nm.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
+    lib.sb_range_nm.restype = ctypes.c_double
+    lib.sb_range_reset.argtypes = [ctypes.c_void_p]
     return lib
 
 
@@ -176,6 +179,11 @@ class CBridge:
     @property
     def stats(self) -> Stats:
         return self.lib.sb_get_stats(self.buf).contents
+
+    @property
+    def range_nm(self) -> list[list[float]]:
+        """sb_range_nm for both bands, shaped like bridge.Bridge.range_nm."""
+        return [[self.lib.sb_range_nm(self.buf, band, s) for s in range(36)] for band in (0, 1)]
 
     def summary(self) -> str:
         out = ctypes.create_string_buffer(1024)

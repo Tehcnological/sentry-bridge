@@ -25,6 +25,8 @@ object SbCore {
     /** Message-ID counters, copied on the network thread only. */
     @JvmStatic external fun frameCounts(h: Long): IntArray
     @JvmStatic external fun drainLog(h: Long): Array<String>
+    /** Range plot: farthest direct position per 10-degree sector in NM, 36 for 1090ES then 36 for UAT */
+    @JvmStatic external fun rangeNm(h: Long): DoubleArray
     /** 1 on, 0 off, -1 unreadable */
     @JvmStatic external fun powerSavingsOn(json: String): Int
     /** "port\tapp" for a valid EFB discovery announce, else null */

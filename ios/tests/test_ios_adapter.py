@@ -16,7 +16,8 @@ class Status(C.Structure):
     _fields_=[('received',C.c_uint64),('forwarded',C.c_uint64),('send_errors',C.c_uint64),('rejected_sources',C.c_uint64),
               ('traffic',C.c_uint32),('weather',C.c_uint32),('heartbeat',C.c_uint32),('crc_bad',C.c_uint32),
               ('gps_valid',C.c_int),('mode',C.c_int),('age',C.c_double),('elapsed',C.c_double),('max_gap',C.c_double),('detail',C.c_char*256),
-              ('own_valid',C.c_int),('own_lat',C.c_double),('own_lon',C.c_double),('own_age',C.c_double),('unreachable',C.c_uint32),('parity_bad',C.c_uint32)]
+              ('own_valid',C.c_int),('own_lat',C.c_double),('own_lon',C.c_double),('own_age',C.c_double),('unreachable',C.c_uint32),('parity_bad',C.c_uint32),
+              ('range_nm',C.c_double*72)]
 
 @unittest.skipUnless(sys.platform=='darwin','Darwin/iOS adapter validation runs on Mac')
 class IOSAdapter(unittest.TestCase):

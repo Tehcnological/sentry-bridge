@@ -48,6 +48,9 @@ public class JniReplay {
         out.append(counts).append('\n');
         out.append("U ").append(SbCore.summary(h)).append('\n');
         out.append("N ").append(SbCore.streamStarts(h)).append('\n');
+        StringBuilder range = new StringBuilder("G");
+        for (double nm : SbCore.rangeNm(h)) range.append(' ').append(String.format(java.util.Locale.ROOT, "%.3f", nm));
+        out.append(range).append('\n');
         out.append("V ").append(SbCore.version()).append('\n');
         for (String l : SbCore.drainLog(h)) out.append("L ").append(l).append('\n');
         out.append("P ").append(SbCore.powerSavingsOn("{\"Power\":{\"autoOnEnabled\":false,\"powerSavings\":true}}"))
