@@ -2,6 +2,7 @@
 import base64
 import gzip
 import hashlib
+import io
 import ipaddress
 import re
 from http.server import ThreadingHTTPServer
@@ -33,7 +34,7 @@ import ws_probe
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # sibling test modules, when run on their own
 from tools.native_core import decoder
 from tools.gui_runtime import DEFAULTS, Runtime, validate_settings
-from tools import gui_server
+from tools import gui_runtime, gui_server
 from tools.discovery import sweep as real_sweep
 from tools.gui_server import Controller, Handler
 from tools.routes import validate_route
@@ -186,6 +187,17 @@ class TestGUI(unittest.TestCase):
         gpx = self.c.file(next(f["id"] for f in files if f["name"].endswith(".gpx"))).read_text(encoding="utf-8")
         self.assertIn("<name>Ownship</name>", gpx)
         self.assertIn("<type>traffic</type>", gpx)
+
+    def test_flight_log_once_a_second(self):
+        """Ticks every 0.1 s still log one point per UTC second, so the 32 MiB limit lasts the flight."""
+        runtime = Runtime({"intervalSeconds": .1})
+        runtime.flight, calls = io.StringIO(), []
+        runtime.core = SimpleNamespace(flight_points=lambda now, utc: calls.append(utc) or f"O,{utc},33,-112,\n")
+        for i in range(25):
+            with patch.object(gui_runtime.time, "time", return_value=1_800_000_000.0 + i / 10):
+                runtime._flight_points(i / 10)
+        self.assertEqual(calls, [1_800_000_000, 1_800_000_001, 1_800_000_002])
+        self.assertEqual(runtime.flight.getvalue().count("\n"), 3)
 
     def test_flight_log_left_by_a_crash(self):
         """A log left behind is saved before the next Start; one without a GPS fix is dropped; one that cannot

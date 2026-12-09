@@ -666,14 +666,25 @@ object NativeGui {
         files.getJSONObject(id).put("complete", true)
         File(directory, "files.json").writeText(files.toString())
     }
-    /** Where BridgeService appends the flight log while flightLog is on. */
-    val flightFile: File get() = File(directory, "flight-log.csv")
+    /** Flight logs: each run appends to its own file, so a run still saving after onDestroy's join gave up never
+     *  shares a log with the next one. Saving holds flightLock (worker threads only, never the main thread). */
+    private val flightLock = Any()
+    private val activeFlights = mutableSetOf<File>()
+    private val flightDir: File get() = File(directory, "flights").apply { mkdirs() }
+    /** A new log for a run (BridgeService); saveFlights leaves it alone until finishFlight. */
+    fun newFlightLog(): File = synchronized(flightLock) {
+        File(flightDir, "flight-${System.currentTimeMillis()}.csv").also { activeFlights += it }
+    }
+    /** After the run closed its log: save it. */
+    fun finishFlight(log: File) = synchronized(flightLock) { activeFlights -= log; saveFlight(log) }
+    /** Logs no run is writing, such as one a crash left behind. */
+    fun saveFlights() = synchronized(flightLock) {
+        (flightDir.listFiles() ?: emptyArray()).filter { it.name.endsWith(".csv") && it !in activeFlights }.forEach { saveFlight(it) }
+    }
 
-    /** The flight log as a GPX and a KML file in Files, then removed (gui_server.save_flight). Called after Stop and
-     *  before Start, for a log a crash left behind. A log without a GPS fix is dropped; one that cannot be saved
-     *  stays for the next try. */
-    fun saveFlight() {
-        val path = flightFile
+    /** A flight log as a GPX and a KML file in Files, then removed (gui_server.save_flight). A log without a GPS fix
+     *  is dropped; one that cannot be saved stays for the next try. */
+    private fun saveFlight(path: File) {
         if (!path.isFile) return
         val ids = mutableListOf<String>()
         fun discard() = discardNewFiles(synchronized(files) { files.keys().asSequence().toSet() } - ids.toSet())

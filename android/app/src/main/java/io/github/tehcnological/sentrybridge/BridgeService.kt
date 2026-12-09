@@ -189,6 +189,8 @@ class BridgeService : Service() {
         var txWifi: DatagramSocket? = null
         var lastSendError = 0L
         var flight: java.io.FileOutputStream? = null
+        var flightLog: java.io.File? = null
+        var flightSec = -1L
 
         val saved = s.routes?.let { routes ->
             runCatching { NativeGui.validateRoutes(org.json.JSONObject(routes), s).getJSONArray("routes") }
@@ -294,9 +296,10 @@ class BridgeService : Service() {
             log("bridge ${SbCore.version()} listening on UDP ${s.listenPort}, sending to $dests" +
                 if (s.autoEnable) ", auto-enable on" else "")
 
-            if (forwarding) NativeGui.saveFlight()  // a log a crash left behind
+            if (forwarding) NativeGui.saveFlights()  // a log a crash left behind
             if (forwarding && s.flightLog) {
-                flight = try { java.io.FileOutputStream(NativeGui.flightFile, true) }
+                val file = NativeGui.newFlightLog().also { flightLog = it }
+                flight = try { java.io.FileOutputStream(file, true) }
                     catch (e: IOException) { log("Flight log unavailable: ${e.message}"); null }
             }
             val buf = ByteBuffer.allocate(65535)
@@ -393,7 +396,9 @@ class BridgeService : Service() {
                     SbCore.tick(h, now)?.let { liveTraffic = it.size; send(it) }
                     for (line in SbCore.drainLog(h)) log(line)
                     val out = flight
-                    val lines = if (out == null) "" else SbCore.flightPoints(h, now, System.currentTimeMillis() / 1000.0)
+                    // Once per UTC second, whatever the report interval
+                    val sec = System.currentTimeMillis() / 1000
+                    val lines = if (out == null || sec == flightSec) "" else { flightSec = sec; SbCore.flightPoints(h, now, sec.toDouble()) }
                     if (out != null && lines.isNotEmpty()) try {
                         if (out.channel.size() + lines.length > FLIGHT_LOG_LIMIT) {
                             out.close(); flight = null; log("Flight log stopped at its 32 MiB limit.")
@@ -435,7 +440,7 @@ class BridgeService : Service() {
             txWifi?.close()
             SbCore.destroy(h)
             runCatching { flight?.close() }
-            if (forwarding) NativeGui.saveFlight()
+            flightLog?.let { NativeGui.finishFlight(it) }
         }
     }
 

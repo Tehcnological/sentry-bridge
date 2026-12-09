@@ -128,6 +128,7 @@ class Runtime:
         self.recording = None
         self.flight_path = None  # set by the controller: where Start appends the flight log when flightLog is on
         self.flight = None
+        self.flight_sec = None  # the UTC second last logged: once a second, whatever the report interval
         self.logs = deque(maxlen=120)
         self.discovered = {}  # (address, port) -> (app label, monotonic time last heard)
         self.view = dict(mode="UNKNOWN", datagrams=0, frames={}, lastPacketSeconds=None,
@@ -321,9 +322,11 @@ class Runtime:
                 self.log(f"Flight log could not be saved: {error}")
 
     def _flight_points(self, now):
-        if self.flight is None:
+        sec = int(time.time())
+        if self.flight is None or sec == self.flight_sec:
             return
-        lines = self.core.flight_points(now, time.time())
+        self.flight_sec = sec
+        lines = self.core.flight_points(now, sec)
         try:
             if lines and self.flight.tell() + len(lines) > FLIGHT_LOG_LIMIT:
                 self._close_flight()
