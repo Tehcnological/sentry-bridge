@@ -429,17 +429,21 @@ object NativeGui {
     @Volatile private var sensorsAt = 0L
     @Volatile private var sensorHistory = SensorHistory()  // the last run's, until the next Start
     private var sensorThread: Thread? = null
+    private var sensorGeneration = -1
     /** config/sensors.json, shipped as an asset (build.gradle.kts syncGuiAssets). */
     private val sensorTable by lazy { JSONArray(context.assets.open("sensors.json").bufferedReader().use { it.readText() }) }
     /** While forwarding, listen to the receiver's /stats WebSocket for the config/sensors.json readings. Read-only, like its
-     *  own statistics page. The static simulator has no WebSocket, so it shows none. */
+     *  own statistics page. The static simulator has no WebSocket, so it shows none. One reader per Start
+     *  (BridgeService.generation): one from an earlier run stops at its next check. */
     private fun watchSensors() {
-        if (sensorThread?.isAlive == true) return
+        val generation = BridgeService.generation
+        if (sensorThread?.isAlive == true && sensorGeneration == generation) return
+        sensorGeneration = generation
         val history = SensorHistory().also { sensorHistory = it }  // each Start begins afresh
         if (simulator) return
         val started = SystemClock.elapsedRealtime()
         sensorThread = Thread({
-            val forwarding = { BridgeService.status.running && !closing }
+            val forwarding = { BridgeService.status.running && !closing && BridgeService.generation == generation }
             while (forwarding()) {
                 runCatching {
                     val network = wifi() ?: throw IOException("Join Sentry WiFi first.")
@@ -456,7 +460,7 @@ object NativeGui {
                 }  // an older firmware without /stats, the receiver is away or restarted: retry
                 if (forwarding()) Thread.sleep(5000)
             }
-            sensors = null
+            if (BridgeService.generation == generation) sensors = null  // a newer run's reader owns them
         }, "sentry-sensors").apply { isDaemon = true; start() }
     }
 
