@@ -162,11 +162,12 @@ void sb_range_reset(sb_bridge *b);
 #define SB_FLIGHT_GAP_S 60            /* a longer gap between two points of one aircraft starts a new segment */
 #define SB_FLIGHT_MAX_AIRCRAFT 256    /* traffic tracks per export, in the order first logged */
 #define SB_FLIGHT_MIN_UTC 946684800LL /* log times are UTC seconds, 2000-01-01... */
-#define SB_FLIGHT_MAX_UTC 253402300800LL /* ...to the end of 9999 */
+#define SB_FLIGHT_MAX_UTC 32503680000LL /* ...to the end of 2999 (Windows gmtime stops in 3000) */
 /* Log lines, LF-terminated: "O,utc,lat,lon,alt" for ownship (the Sentry's GPS fix, no older than 10 s), then
    "T,utc,id,callsign,lat,lon,alt" for each target sb_tick() reports within SB_FLIGHT_NM. utc: whole seconds
    from the utc argument; id: six hex digits, after "~" for an address that is not ICAO; alt: pressure altitude
-   in feet, blank when unknown or on the ground. Writes nothing without a fix. Whole lines only, as many as
+   in feet, blank when unknown or on the ground. Writes nothing without a fix or when utc is outside
+   SB_FLIGHT_MIN_UTC to SB_FLIGHT_MAX_UTC (a clock that was never set). Whole lines only, as many as
    fit in cap (64 KiB holds a full table); returns the length written (NUL-terminated). */
 int sb_flight_points(const sb_bridge *b, double now, double utc, char *buf, size_t cap);
 /* A GPX 1.1 (kml 0) or KML 2.2 (kml 1) document from a log: one track for ownship, then one per aircraft, split

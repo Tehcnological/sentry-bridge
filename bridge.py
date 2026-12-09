@@ -61,7 +61,7 @@ RANGE_SECTORS = 36              # range plot: 10-degree bearing sectors, clockwi
 FLIGHT_NM = 10.0               # flight log: traffic this close to ownship (sb_flight_points)
 FLIGHT_GAP_S = 60              # a longer gap between two points of one aircraft starts a new segment
 FLIGHT_MAX_AIRCRAFT = 256      # traffic tracks per export
-FLIGHT_MIN_UTC, FLIGHT_MAX_UTC = 946684800, 253402300800   # log times: 2000-01-01 to the end of 9999
+FLIGHT_MIN_UTC, FLIGHT_MAX_UTC = 946684800, 32503680000   # log times: 2000-01-01 to the end of 2999 (Windows gmtime)
 MAX_LOCAL_REF_NM = 170.0       # airborne local CPR decode is valid within ~180 NM of ref
 MAX_GLOBAL_REF_NM = 300.0      # beyond 1090 radio range: a global fix farther from ownship is bad data
 # A one-message decode against ownship is ambiguous: an aircraft d NM away (180 < d <= 300) lands about
@@ -230,8 +230,9 @@ class Bridge:
 
     def flight_points(self, now: float, utc: float) -> str:
         """Flight log lines for one second, as sb_flight_points writes them: ownship, then each reported
-        target within FLIGHT_NM. Empty without a GPS fix no older than 10 s."""
-        if self.own_lat is None or now - self.own_t >= 10:
+        target within FLIGHT_NM. Empty without a GPS fix no older than 10 s, or when utc is outside FLIGHT_MIN_UTC
+        to FLIGHT_MAX_UTC (a clock that was never set)."""
+        if self.own_lat is None or now - self.own_t >= 10 or not FLIGHT_MIN_UTC <= utc < FLIGHT_MAX_UTC:
             return ""
         sec = math.floor(utc)
         alt = "" if self.own_alt is None else str(self.own_alt)

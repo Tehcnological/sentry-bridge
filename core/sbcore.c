@@ -1090,10 +1090,12 @@ int sb_flight_points(const sb_bridge *b, double now, double utc, char *buf, size
     char line[96], cs[9], alt[16];
     size_t n = 0;
     int i, w;
-    long long sec = (long long)floor(utc);
+    long long sec;
     if (!cap) return 0;
     buf[0] = 0;
     if (!b->has_own || now - b->own_t >= 10) return 0;
+    if (!(utc >= SB_FLIGHT_MIN_UTC && utc < SB_FLIGHT_MAX_UTC)) return 0; /* sb_flight_export would drop these lines */
+    sec = (long long)floor(utc);
     alt[0] = 0;
     if (b->has_own_alt) snprintf(alt, sizeof alt, "%ld", (long)b->own_alt);
     for (i = -1; i < SB_MAX_TARGETS; i++) {
@@ -1109,7 +1111,7 @@ int sb_flight_points(const sb_bridge *b, double now, double utc, char *buf, size
             w = snprintf(line, sizeof line, "T,%lld,%s%06X,%s,%.6f,%.6f,%s\n", sec,
                          t->addr_type == 0 || t->addr_type == 2 ? "" : "~", (unsigned)t->icao, cs, t->lat, t->lon, alt);
         }
-        if (w < 0 || (size_t)w >= cap - n) break; /* whole lines only */
+        if (w < 0 || (size_t)w >= sizeof line || (size_t)w >= cap - n) break; /* whole lines only */
         memcpy(buf + n, line, (size_t)w + 1);
         n += (size_t)w;
     }
@@ -1217,6 +1219,17 @@ static int same_track(const flight_pt *pt, const flight_track *tr) {
     return tr->id[0] ? !pt->own && !strcmp(pt->id, tr->id) : pt->own;
 }
 
+/* A cheap test that the line is this track's, before parse_flight: "O," for ownship, "T,utc,<id>," for traffic.
+   Without it, every track would fully parse every line of its span, which is slow on a long log. */
+static int line_is(const char *p, size_t n, const flight_track *tr) {
+    const char *c;
+    size_t k = strlen(tr->id);
+    if (n < 2 || p[0] != (k ? 'T' : 'O') || p[1] != ',') return 0;
+    if (!k) return 1;
+    c = memchr(p + 2, ',', n - 2);
+    return c && (size_t)(p + n - c) > k + 1 && !memcmp(c + 1, tr->id, k) && c[1 + k] == ',';
+}
+
 static void write_track(const flight_out *o, const char *log, size_t len, const flight_track *tr, int kml) {
     size_t at = tr->first, n;
     long long prev = 0;
@@ -1232,7 +1245,7 @@ static void write_track(const flight_out *o, const char *log, size_t len, const 
     while (at <= tr->last && at < len) {
         size_t start = at;
         at = next_line(log, len, at, &n);
-        if (!parse_flight(log + start, n, &pt) || !same_track(&pt, tr)) continue;
+        if (!line_is(log + start, n, tr) || !parse_flight(log + start, n, &pt) || !same_track(&pt, tr)) continue;
         if (seg && (pt.utc < prev || pt.utc - prev > SB_FLIGHT_GAP_S)) {
             /* a KML LineString needs two coordinates: a lone point is drawn as a zero-length line */
             if (kml && seg == 1) emitf(o, "%.6f,%.6f,%.1f\n", last.lon, last.lat, last.has_alt ? last.alt_ft * 0.3048 : 0.0);

@@ -487,17 +487,23 @@ enum FlightLogs {
     /// saved stays for the next try. Returns why it could not be saved, or nil.
     @discardableResult static func save() -> String? {
         guard let data = try? Data(contentsOf: log) else { return nil }  // no log
-        var written: [URL] = []
+        var written: [URL] = [], stem = ""
         do {
             for (ext, kml) in [("gpx", false), ("kml", true)] {
                 guard let exported = export(data, kml: kml) else { break }  // no GPS fix in the whole log
                 let (doc, first) = exported
-                let format = DateFormatter()
-                format.locale = Locale(identifier: "en_US_POSIX"); format.timeZone = TimeZone(identifier: "UTC")
-                format.dateFormat = "'flight-'yyyyMMdd-HHmm'Z'"
-                let base = format.string(from: Date(timeIntervalSince1970: TimeInterval(first)))
-                var url = directory.appending(path: "\(base).\(ext)"), n = 2
-                while FileManager.default.fileExists(atPath: url.path) { url = directory.appending(path: "\(base)-\(n).\(ext)"); n += 1 }
+                if stem.isEmpty {  // one name free for both files, so the pair stays together
+                    let format = DateFormatter()
+                    format.locale = Locale(identifier: "en_US_POSIX"); format.timeZone = TimeZone(identifier: "UTC")
+                    format.dateFormat = "'flight-'yyyyMMdd-HHmm'Z'"
+                    let base = format.string(from: Date(timeIntervalSince1970: TimeInterval(first)))
+                    var n = 2
+                    stem = base
+                    while ["gpx", "kml"].contains(where: { FileManager.default.fileExists(atPath: directory.appending(path: "\(stem).\($0)").path) }) {
+                        stem = "\(base)-\(n)"; n += 1
+                    }
+                }
+                let url = directory.appending(path: "\(stem).\(ext)")
                 try doc.write(to: url, options: .atomic)
                 written.append(url)
             }

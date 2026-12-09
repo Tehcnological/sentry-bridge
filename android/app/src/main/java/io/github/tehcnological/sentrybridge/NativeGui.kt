@@ -688,7 +688,11 @@ object NativeGui {
     private fun saveFlight(path: File) {
         if (!path.isFile) return
         val ids = mutableListOf<String>()
-        fun discard() = discardNewFiles(synchronized(files) { files.keys().asSequence().toSet() } - ids.toSet())
+        fun discard() = discardNewFiles(synchronized(files) {
+            // completed ones too: the log stays, so the next try would save the pair again
+            ids.forEach { if (files.has(it)) files.getJSONObject(it).put("complete", false) }
+            files.keys().asSequence().toSet()
+        } - ids.toSet())
         try {
             val log = path.readBytes()
             for ((suffix, kml) in listOf(".gpx" to false, ".kml" to true)) {

@@ -627,6 +627,9 @@ class Controller:
                 self.complete_file(token)
             path.unlink()
         except (OSError, ValueError) as error:
+            with self.lock:
+                for token in files:  # completed ones too: the log stays, so the next try would save the pair again
+                    self.artifacts[token]["complete"] = False
             self.discard_new_files(set(self.artifacts) - set(files))
             self.runtime.log(f"Flight log could not be saved: {error}")
 

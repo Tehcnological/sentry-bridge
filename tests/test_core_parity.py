@@ -206,12 +206,18 @@ class TestParity(unittest.TestCase):
         self.assertEqual(bridge.flight_export(many.encode(), True), sbcore_ffi.flight_export(LIB, many.encode(), True))
 
         # Whole lines only; nothing without a fix
-        c = sbcore_ffi.CBridge(LIB)
+        py, c = self.pair()
         for t in range(12):
             for d in s.datagrams(100 + t):
+                py.feed(d, SENTRY, 2_000.0 + t)
                 c.feed(d, SENTRY, 2_000.0 + t)
+            py.tick(2_000.0 + t)
             c.tick(2_000.0 + t)
         full = c.flight_points(2_011.0, UTC0)
+        # A clock outside the times the export reads (never set, or far off) writes nothing
+        for utc in (0.0, bridge.FLIGHT_MIN_UTC - 0.5, float(bridge.FLIGHT_MAX_UTC), 1e300, float("nan")):
+            self.assertEqual((py.flight_points(2_011.0, utc), c.flight_points(2_011.0, utc)), ("", ""), utc)
+        self.assertTrue(py.flight_points(2_011.0, bridge.FLIGHT_MAX_UTC - 1) and c.flight_points(2_011.0, bridge.FLIGHT_MAX_UTC - 1))
         self.assertGreater(full.count("\n"), 1)
         first_line = full.split("\n")[0] + "\n"
         self.assertEqual(c.flight_points(2_011.0, UTC0, cap=len(first_line) + 1), first_line)

@@ -214,6 +214,16 @@ class TestGUI(unittest.TestCase):
         with patch.object(self.c, "save_index", side_effect=OSError("No space left on device")):
             self.c.save_flight()   # the file index cannot be written: no file registered, the log kept
         self.assertEqual((self.c.artifacts, path.exists()), ({}, True))
+        real, calls = self.c.save_index, []
+
+        def fail_fourth():   # the second complete_file, after the GPX is already complete
+            calls.append(1)
+            if len(calls) == 4:
+                raise OSError("No space left on device")
+            real()
+        with patch.object(self.c, "save_index", side_effect=fail_fourth):
+            self.c.save_flight()   # neither file stays listed, so the retry below does not save the pair twice
+        self.assertEqual((self.c.artifacts, path.exists()), ({}, True))
         self.c.save_flight()
         self.assertEqual(sorted(item["name"] for item in self.c.artifacts.values()),
                          ["flight-20270115-0800Z.gpx", "flight-20270115-0800Z.kml"])

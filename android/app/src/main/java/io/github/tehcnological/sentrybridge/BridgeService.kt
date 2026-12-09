@@ -296,12 +296,14 @@ class BridgeService : Service() {
             log("bridge ${SbCore.version()} listening on UDP ${s.listenPort}, sending to $dests" +
                 if (s.autoEnable) ", auto-enable on" else "")
 
-            if (forwarding) NativeGui.saveFlights()  // a log a crash left behind
             if (forwarding && s.flightLog) {
                 val file = NativeGui.newFlightLog().also { flightLog = it }
                 flight = try { java.io.FileOutputStream(file, true) }
                     catch (e: IOException) { log("Flight log unavailable: ${e.message}"); null }
             }
+            // A log a crash left behind, saved off this thread so forwarding starts now. After newFlightLog, which
+            // would otherwise wait for the save on flightLock, and which keeps this run's log out of it.
+            if (forwarding) Thread({ NativeGui.saveFlights() }, "flight-save").start()
             val buf = ByteBuffer.allocate(65535)
             var nextTick = SystemClock.elapsedRealtime() + 1000
             var lastNotify = 0L
