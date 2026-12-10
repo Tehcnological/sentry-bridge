@@ -232,25 +232,26 @@ console.log(JSON.stringify(out));
         self.assertEqual(out["empty"], [0, "No receiver readings since Start."])
 
     def test_traffic_callouts_spoken_once(self):
-        """The page speaks each numbered callout once, nothing from before it opened, and nothing on Android."""
+        """The page speaks each numbered callout once, nothing from before it opened, nothing on Android, and stops at Stop."""
         if node() is None:
             self.skipTest("Node.js is needed to run the screen's own functions")
         harness = r"""
 const spoken = [];
-const window = {speechSynthesis: {}}, speechSynthesis = {speak: u => spoken.push(u.text)};
+const window = {speechSynthesis: {}}, speechSynthesis = {speak: u => spoken.push(u.text), cancel: () => spoken.push("cancel")};
 function SpeechSynthesisUtterance(text) { this.text = text; }
 FUNCTION
-speakCallouts([[4, "old"]]);                      // already there when the page opened
-speakCallouts([[4, "old"], [5, "A"], [6, "B"]]);
-speakCallouts([[4, "old"], [5, "A"], [6, "B"]]);  // the same status again
-speakCallouts(undefined);                         // Android: its service speaks
-speakCallouts([[1, "C"]]);                        // the server restarted: numbers start over
-speakCallouts([[1, "C"], [2, "D"]]);
+speakCallouts([[4, "old"]], true);                      // already there when the page opened
+speakCallouts([[4, "old"], [5, "A"], [6, "B"]], true);
+speakCallouts([[4, "old"], [5, "A"], [6, "B"]], true);  // the same status again
+speakCallouts(undefined, true);                         // Android: its service speaks
+speakCallouts([[1, "C"]], true);                        // the server restarted: numbers start over
+speakCallouts([[1, "C"], [2, "D"]], true);
+speakCallouts([[1, "C"], [2, "D"]], false);           // Stop: queued speech is cancelled
 console.log(JSON.stringify(spoken));
 """.replace("FUNCTION", "let calloutSeen = null;\n" + function_source((ROOT / "web/app.js").read_text(encoding="utf-8"), "speakCallouts"))
         result = subprocess.run([node(), "-"], input=harness, capture_output=True, text=True, encoding="utf-8", timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout), ["A", "B", "D"])
+        self.assertEqual(json.loads(result.stdout), ["A", "B", "D", "cancel"])
 
 
 if __name__ == "__main__":

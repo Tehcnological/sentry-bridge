@@ -353,8 +353,9 @@ function updateFiles(files) {
 // Traffic callouts: the desktop server lists the last few as [number, text]; speak the ones not yet spoken.
 // Android speaks them in its service instead, so its status has none.
 let calloutSeen = null;
-function speakCallouts(list) {
+function speakCallouts(list, running) {
   if (!Array.isArray(list) || !window.speechSynthesis) return;
+  if (!running) { speechSynthesis.cancel(); return; } // Stop: nothing queued is said afterwards
   const last = list.length ? list[list.length-1][0] : 0;
   if (calloutSeen === null || last < calloutSeen) { calloutSeen = last; return; } // page opened, or server restarted
   for (const [seq,text] of list) if (seq > calloutSeen) speechSynthesis.speak(new SpeechSynthesisUtterance(text));
@@ -462,7 +463,7 @@ function renderLive(s) {
   $("engine").textContent = s.engine;
   renderRange(s.range);
   renderHistory(s.sensorHistory);
-  speakCallouts(s.callouts);
+  speakCallouts(s.callouts, s.running);
   // Before the running output and the route locks below: a refreshed route resets both.
   const routeBefore = shownRoute;
   if (!pending) pullForm(s);
