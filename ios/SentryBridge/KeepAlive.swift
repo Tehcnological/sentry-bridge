@@ -1,7 +1,9 @@
 import Foundation
 import CoreLocation
 import UserNotifications
+#if !LITE
 import AVFoundation
+#endif
 
 /// Local notifications for a stopped or degraded bridge. Time Sensitive where the signing profile has the
 /// capability; without it iOS delivers them as normal notifications. No critical alerts.
@@ -30,8 +32,15 @@ final class LocalNotifications: NSObject, NoticePosting, UNUserNotificationCente
     }
 }
 
+#if LITE
+/// Lite builds link no audio framework, so they have no traffic callouts (Settings hides the switch).
+final class CalloutSpeaker {
+    func speak(_ line: String) {}
+    func stop() {}
+}
+#else
 /// Traffic callouts (sb_callouts), in English. Uses the shared audio session in the category SilentAudio sets,
-/// so speech mixes with EFB alerts and music; a build without background audio (Lite) speaks only while open.
+/// so speech mixes with EFB alerts and music and plays in the background.
 final class CalloutSpeaker {
     private let synthesizer = AVSpeechSynthesizer()
     private let voice = AVSpeechSynthesisVoice(language: "en-US")
@@ -46,6 +55,7 @@ final class CalloutSpeaker {
     /// Stop: nothing queued is said after the bridge has stopped.
     func stop() { synthesizer.stopSpeaking(at: .immediate) }
 }
+#endif
 
 #if !LITE
 /// Sideload builds only: plays silence while forwarding so iOS keeps the app running in the background.
