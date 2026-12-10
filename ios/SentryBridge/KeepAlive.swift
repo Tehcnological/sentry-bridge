@@ -42,18 +42,20 @@ final class CalloutSpeaker {
 /// Traffic callouts (sb_callouts), in English. Uses the shared audio session in the category SilentAudio sets,
 /// so speech mixes with EFB alerts and music and plays in the background.
 final class CalloutSpeaker {
-    private let synthesizer = AVSpeechSynthesizer()
-    private let voice = AVSpeechSynthesisVoice(language: "en-US")
+    // Made at the first callout: with callouts off, the app never starts the speech engine.
+    private var synthesizer: AVSpeechSynthesizer?
     func speak(_ line: String) {
         let session = AVAudioSession.sharedInstance()
         if session.category != .playback { try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers]) }
         try? session.setActive(true)
         let utterance = AVSpeechUtterance(string: line)
-        utterance.voice = voice
-        synthesizer.speak(utterance)
+        utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
+        let speech = synthesizer ?? AVSpeechSynthesizer()
+        synthesizer = speech
+        speech.speak(utterance)
     }
     /// Stop: nothing queued is said after the bridge has stopped.
-    func stop() { synthesizer.stopSpeaking(at: .immediate) }
+    func stop() { synthesizer?.stopSpeaking(at: .immediate) }
 }
 #endif
 
