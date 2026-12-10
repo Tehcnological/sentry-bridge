@@ -247,11 +247,15 @@ speakCallouts(undefined, true);                         // Android: its service 
 speakCallouts([[1, "C"]], true);                        // the server restarted: numbers start over
 speakCallouts([[1, "C"], [2, "D"]], true);
 speakCallouts([[1, "C"], [2, "D"]], false);           // Stop: queued speech is cancelled
+speakCallouts([[1, "C"], [2, "D"], [3, "E"]], true);   // the first update after Start: E is new
+calloutSeen = null;                                    // a page opened while stopped
+speakCallouts([[3, "E"]], false);
+speakCallouts([[3, "E"], [4, "F"]], true);             // F came before its first update while running
 console.log(JSON.stringify(spoken));
 """.replace("FUNCTION", "let calloutSeen = null;\n" + function_source((ROOT / "web/app.js").read_text(encoding="utf-8"), "speakCallouts"))
         result = subprocess.run([node(), "-"], input=harness, capture_output=True, text=True, encoding="utf-8", timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout), ["A", "B", "D", "cancel"])
+        self.assertEqual(json.loads(result.stdout), ["A", "B", "D", "cancel", "E", "cancel", "F"])
 
 
 if __name__ == "__main__":

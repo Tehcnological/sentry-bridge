@@ -355,8 +355,10 @@ function updateFiles(files) {
 let calloutSeen = null;
 function speakCallouts(list, running) {
   if (!Array.isArray(list) || !window.speechSynthesis) return;
-  if (!running) { speechSynthesis.cancel(); return; } // Stop: nothing queued is said afterwards
   const last = list.length ? list[list.length-1][0] : 0;
+  // Stopped: nothing queued is said afterwards, and everything listed so far is old, so the first callouts of the
+  // next run are spoken even if they come before the page's first update while running.
+  if (!running) { speechSynthesis.cancel(); calloutSeen = last; return; }
   if (calloutSeen === null || last < calloutSeen) { calloutSeen = last; return; } // page opened, or server restarted
   for (const [seq,text] of list) if (seq > calloutSeen) speechSynthesis.speak(new SpeechSynthesisUtterance(text));
   calloutSeen = last;
