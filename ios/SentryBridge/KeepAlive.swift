@@ -32,6 +32,33 @@ final class LocalNotifications: NSObject, NoticePosting, UNUserNotificationCente
     }
 }
 
+#if LITE
+/// Lite builds link no audio framework, so they have no traffic callouts (Settings hides the switch).
+final class CalloutSpeaker {
+    func speak(_ line: String) {}
+    func stop() {}
+}
+#else
+/// Traffic callouts (sb_callouts), in English. Uses the shared audio session in the category SilentAudio sets,
+/// so speech mixes with EFB alerts and music and plays in the background.
+final class CalloutSpeaker {
+    // Made at the first callout: with callouts off, the app never starts the speech engine.
+    private var synthesizer: AVSpeechSynthesizer?
+    func speak(_ line: String) {
+        let session = AVAudioSession.sharedInstance()
+        if session.category != .playback { try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers]) }
+        try? session.setActive(true)
+        let utterance = AVSpeechUtterance(string: line)
+        utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
+        let speech = synthesizer ?? AVSpeechSynthesizer()
+        synthesizer = speech
+        speech.speak(utterance)
+    }
+    /// Stop: nothing queued is said after the bridge has stopped.
+    func stop() { synthesizer?.stopSpeaking(at: .immediate) }
+}
+#endif
+
 #if !LITE
 /// Sideload builds only: plays silence while forwarding so iOS keeps the app running in the background.
 /// .playback with .mixWithOthers never interrupts EFB alerts or music. Phone calls and route changes are

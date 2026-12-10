@@ -324,6 +324,9 @@ void sbio_snapshot(sbio *io, sbio_status *status) {
 int sbio_flight_points(sbio *io, double utc, char *buf, size_t cap) {
     return sb_flight_points(&io->bridge, sbio_now(), utc, buf, cap);
 }
+int sbio_callouts(sbio *io, char *buf, size_t cap) {
+    return sb_callouts(&io->bridge, sbio_now(), buf, cap);
+}
 int sbio_refresh_shared_input(sbio *io) {
     uint32_t local;
     if (!io->shared || routed_address(io->shared_source, io->shared_port, &local) < 0 ||

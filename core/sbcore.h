@@ -83,6 +83,7 @@ typedef struct {
     uint32_t msgs;
     uint16_t ghost_hits;
     uint8_t ghost_reported;
+    uint8_t called; /* sb_callouts announced it and it has not left the callout zone since */
 } sb_target;
 
 typedef struct {
@@ -94,6 +95,8 @@ typedef struct {
     double own_lat, own_lon, own_t;
     int has_own_alt;
     int32_t own_alt;
+    int has_own_trk; /* track or heading valid in the last 0x0A */
+    double own_trk;
     int gps_valid;
     /* stream mode tracking */
     sb_mode mode;
@@ -175,6 +178,18 @@ int sb_flight_points(const sb_bridge *b, double now, double utc, char *buf, size
    and returns the number of tracks, or 0, writing nothing, when the log has no ownship point. first_utc (may be
    NULL) gets the first ownship time. */
 int sb_flight_export(const char *log, size_t len, int kml, long long *first_utc, sb_emit_fn emit, void *ctx);
+
+/* Traffic callouts. The platform calls sb_callouts() about once a second and speaks each line it writes:
+   "Traffic, 2 o'clock, 1.5 miles, 500 feet above". A target is called once when it is reported, airborne with a
+   fresh altitude, within SB_CALLOUT_NM and SB_CALLOUT_FT of ownship, and again only after it has gone past
+   SB_CALLOUT_CLEAR_NM or SB_CALLOUT_CLEAR_FT or stopped being reported. Needs ownship's fix (no older than
+   10 s), altitude and true track or heading; without an Ownship ICAO, a target within 0.2 NM and 300 ft is taken
+   for ownship's own transponder and skipped. Whole lines only; a target that does not fit is called next time. Returns the length written. */
+#define SB_CALLOUT_NM 2.0
+#define SB_CALLOUT_FT 1000
+#define SB_CALLOUT_CLEAR_NM 3.0
+#define SB_CALLOUT_CLEAR_FT 1500
+int sb_callouts(sb_bridge *b, double now, char *buf, size_t cap);
 
 sb_mode sb_get_mode(const sb_bridge *b);
 uint32_t sb_stream_starts(const sb_bridge *b); /* bumps on the first datagram and after each gap */

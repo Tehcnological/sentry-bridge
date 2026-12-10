@@ -72,6 +72,7 @@ enum RunMode { case foreground, audio, session }
     }
     private let notifications = LocalNotifications()
     private lazy var watchdog = Watchdog(poster: notifications)
+    private let speaker = CalloutSpeaker()
     private let location = PhoneLocation()
     private var gpsCheck = GPSCheck()
     private var locationStale = false
@@ -502,6 +503,7 @@ enum RunMode { case foreground, audio, session }
                 }
                 let previous = self.snapshot
                 self.snapshot = value
+                for line in value.callouts { self.speaker.speak(line) }
                 // Each shared-input rebind result after a WiFi address change is a diagnostics event.
                 if let rebind = value.inputRebind, rebind != previous.inputRebind { self.record("Receiver input: \(rebind)") }
                 if let follow = value.followMessage, follow != previous.followMessage { self.record("EFB: \(follow)") }
@@ -539,7 +541,7 @@ enum RunMode { case foreground, audio, session }
             DispatchQueue.main.async {
                 guard let self, self.token == id else { return }
                 self.record("Worker stopped; completed=\(completed); \(error ?? self.stopReason ?? (completed ? "monitoring period completed" : "user stop"))")
-                self.stopKeepAlive()
+                self.speaker.stop(); self.stopKeepAlive()
                 if completed && self.sessionActive { self.notify(.sessionEnded(gpsCheck: false)) }
                 self.task?.setTaskCompleted(success: completed && error == nil)
                 self.task = nil; self.sessionActive = false; self.taskIdentifier = nil
@@ -555,7 +557,7 @@ enum RunMode { case foreground, audio, session }
     }
     func stop(reason: String? = nil) {
         guard busy else { return }
-        state = "Stopping"; stopReason = reason
+        state = "Stopping"; stopReason = reason; speaker.stop()
         record(reason ?? "User Stop")
         // A stop the app makes is reported by its own notification; the watchdog is for one it cannot make.
         watchdog.stop()

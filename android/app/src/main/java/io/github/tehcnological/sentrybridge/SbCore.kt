@@ -29,6 +29,8 @@ object SbCore {
     @JvmStatic external fun rangeNm(h: Long): DoubleArray
     /** Flight log lines for one second (sb_flight_points); utc in seconds since 1970. Empty without a GPS fix. */
     @JvmStatic external fun flightPoints(h: Long, now: Double, utc: Double): String
+    /** Traffic callouts to speak now (sb_callouts), one per line; empty when there are none. Network thread only. */
+    @JvmStatic external fun callouts(h: Long, now: Double): String
     /** GPX (kml false) or KML from a flight log (sb_flight_export): empty when it has no ownship point, null when
      *  memory runs out. firstUtc[0] gets the first ownship time. */
     @JvmStatic external fun flightExport(log: ByteArray, kml: Boolean, firstUtc: LongArray): ByteArray?

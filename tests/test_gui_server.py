@@ -206,6 +206,22 @@ class TestGUI(unittest.TestCase):
         self.assertEqual(calls, [1_800_000_000, 1_800_000_001, 1_800_000_002])
         self.assertEqual(runtime.flight.getvalue().count("\n"), 3)
 
+    def test_traffic_callouts_numbered_for_the_page(self):
+        """Each callout gets the next number, so the page speaks it once; with the setting off, none are made."""
+        runtime = Runtime({"trafficCallouts": True})
+        self.assertEqual(runtime.snapshot()["callouts"], [])   # listed before the first Start, so the page has a baseline
+        said = iter(["Traffic, 2 o'clock, 1.5 miles, 500 feet above\n", "", "A\nB\n"])
+        stats = SimpleNamespace(frames={}, datagrams=0, crc_bad=0, uat_msgs=0, uat_fixed=0, uat_bad=0)
+        runtime.core = SimpleNamespace(tick=lambda now: [], callouts=lambda now: next(said), mode="PUBLIC", stats=stats,
+                                       range_nm=[[0.0] * 36, [0.0] * 36])
+        runtime.forwarding = True
+        for i in range(3):
+            runtime._periodic(float(i), float(i), 1e9, lambda frames, now: None)
+        self.assertEqual(runtime.view["callouts"], [[1, "Traffic, 2 o'clock, 1.5 miles, 500 feet above"], [2, "A"], [3, "B"]])
+        runtime.settings["trafficCallouts"] = False
+        runtime._periodic(3.0, 3.0, 1e9, lambda frames, now: None)   # callouts() is not called: said is used up
+        self.assertEqual(len(runtime.view["callouts"]), 3)
+
     def test_flight_log_left_by_a_crash(self):
         """A log left behind is saved before the next Start; one without a GPS fix is dropped; one that cannot
         be saved stays for the next try."""

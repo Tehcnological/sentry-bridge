@@ -231,6 +231,32 @@ console.log(JSON.stringify(out));
         self.assertIn("One point a minute", out["caption"])
         self.assertEqual(out["empty"], [0, "No receiver readings since Start."])
 
+    def test_traffic_callouts_spoken_once(self):
+        """The page speaks each numbered callout once, nothing from before it opened, nothing on Android, and stops at Stop."""
+        if node() is None:
+            self.skipTest("Node.js is needed to run the screen's own functions")
+        harness = r"""
+const spoken = [];
+const window = {speechSynthesis: {}}, speechSynthesis = {speak: u => spoken.push(u.text), cancel: () => spoken.push("cancel")};
+function SpeechSynthesisUtterance(text) { this.text = text; }
+FUNCTION
+speakCallouts([[4, "old"]], true);                      // already there when the page opened
+speakCallouts([[4, "old"], [5, "A"], [6, "B"]], true);
+speakCallouts([[4, "old"], [5, "A"], [6, "B"]], true);  // the same status again
+speakCallouts(undefined, true);                         // Android: its service speaks
+speakCallouts([[1, "C"]], true);                        // the server restarted: numbers start over
+speakCallouts([[1, "C"], [2, "D"]], true);
+speakCallouts([[1, "C"], [2, "D"]], false);           // Stop: queued speech is cancelled
+speakCallouts([[1, "C"], [2, "D"], [3, "E"]], true);   // the first update after Start: E is new
+calloutSeen = null;                                    // a page opened while stopped
+speakCallouts([[3, "E"]], false);
+speakCallouts([[3, "E"], [4, "F"]], true);             // F came before its first update while running
+console.log(JSON.stringify(spoken));
+""".replace("FUNCTION", "let calloutSeen = null;\n" + function_source((ROOT / "web/app.js").read_text(encoding="utf-8"), "speakCallouts"))
+        result = subprocess.run([node(), "-"], input=harness, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), ["A", "B", "D", "cancel", "E", "cancel", "F"])
+
 
 if __name__ == "__main__":
     unittest.main()

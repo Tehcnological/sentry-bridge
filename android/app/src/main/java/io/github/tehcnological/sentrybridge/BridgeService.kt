@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
 import android.graphics.drawable.Icon
 import android.net.ConnectivityManager
 import android.net.Network
@@ -17,6 +18,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
+import android.speech.tts.TextToSpeech
 import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -130,6 +132,8 @@ class BridgeService : Service() {
     private var wifiLock: WifiManager.WifiLock? = null
     private var multicastLock: WifiManager.MulticastLock? = null
     private var forwarding = true
+    @Volatile private var tts: TextToSpeech? = null  // set on the main thread, spoken to from the bridge thread
+    @Volatile private var ttsReady = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -149,6 +153,7 @@ class BridgeService : Service() {
             acquireLocks()
             watchWifi()
             status = Status(running = forwarding, monitoring = true)
+            if (forwarding && settings.trafficCallouts) startSpeech()
             worker = Thread({ runBridge() }, "sentry-bridge").also { it.start() }
         }
         return START_NOT_STICKY
@@ -169,10 +174,24 @@ class BridgeService : Service() {
         }
         netCallback = null
         releaseLocks()
+        tts?.shutdown(); tts = null; ttsReady = false
         status = status.copy(running = false, monitoring = false)
         NativeGui.stopped()
         log("stopped")
         super.onDestroy()
+    }
+
+    /** Traffic callouts: the device's speech engine, in English (the callouts are English), as guidance audio. */
+    private fun startSpeech() {
+        ttsReady = false
+        tts = TextToSpeech(this) { result ->
+            val engine = tts ?: return@TextToSpeech  // already stopped
+            if (result != TextToSpeech.SUCCESS) { log("Traffic callouts: no text-to-speech engine."); engine.shutdown(); tts = null; return@TextToSpeech }
+            if (engine.setLanguage(Locale.US) < TextToSpeech.LANG_AVAILABLE) log("Traffic callouts: English speech is not installed.")
+            engine.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            ttsReady = true
+        }
     }
 
     // ------------------------------------------------------------------ the bridge loop
@@ -398,6 +417,9 @@ class BridgeService : Service() {
                     nextTick = SystemClock.elapsedRealtime() + (s.intervalSeconds * 1000).toLong()
                     SbCore.tick(h, now)?.let { liveTraffic = it.size; send(it) }
                     for (line in SbCore.drainLog(h)) log(line)
+                    // Only once speech is ready: the core calls each aircraft once, so one made earlier would be lost.
+                    if (forwarding && s.trafficCallouts && ttsReady) for (line in SbCore.callouts(h, now).lines())
+                        if (line.isNotEmpty()) tts?.speak(line, TextToSpeech.QUEUE_ADD, null, "callout")
                     val out = flight
                     // Once per UTC second, whatever the report interval
                     val sec = System.currentTimeMillis() / 1000

@@ -81,6 +81,13 @@ static double dist_nm(double lat1, double lon1, double lat2, double lon2) {
     return 2 * NM_PER_RAD * asin(s < 1.0 ? s : 1.0);
 }
 
+/* initial great-circle bearing from 1 to 2, 0 to 360 degrees clockwise from true north */
+static double bearing_deg(double lat1, double lon1, double lat2, double lon2) {
+    double p1 = lat1 * DEG_TO_RAD, p2 = lat2 * DEG_TO_RAD, dl = (lon2 - lon1) * DEG_TO_RAD;
+    double brg = atan2(sin(dl) * cos(p2), cos(p1) * sin(p2) - sin(p1) * cos(p2) * cos(dl)) * (180.0 / M_PI); /* as math.degrees */
+    return brg < 0 ? brg + 360.0 : brg;
+}
+
 /* ------------------------------------------------------------------ GDL90 */
 
 static uint16_t crc_table[256];
@@ -137,6 +144,8 @@ typedef struct {
     int has_alt;
     int32_t alt_ft;
     int nic;
+    int has_trk;
+    double trk;
 } own_report;
 
 static long s24(uint32_t v) { return (v & 0x800000) ? (long)v - (1L << 24) : (long)v; }
@@ -152,6 +161,8 @@ static void decode_ownship(const uint8_t *m, own_report *r) {
     r->lon = (double)s24(lon24) * res;
     r->has_alt = alt != 0xFFF;
     r->alt_ft = alt * 25 - 1000;
+    r->has_trk = (m[12] & 3) == 1 || (m[12] & 3) == 3; /* GDL90 track type: true track or true heading */
+    r->trk = m[17] * 360.0 / 256;
 }
 
 /* Fields of a Traffic Report, as bridge.py's tick() fills gdl90.Report */
@@ -471,13 +482,11 @@ static int ref_position(sb_bridge *b, double now, double *lat, double *lon) {
 /* Range plot: called with every accepted position a target sent directly (direct: DF17, DF18 CF 0/1, UAT
    qualifier 0, 1 or 4) */
 static void note_range(sb_bridge *b, int band, double lat, double lon, double now) {
-    double rlat, rlon, d, p1, p2, dl, brg;
+    double rlat, rlon, d, brg;
     int s;
     if (!ref_position(b, now, &rlat, &rlon)) return;
     d = dist_nm(rlat, rlon, lat, lon);
-    p1 = rlat * DEG_TO_RAD; p2 = lat * DEG_TO_RAD; dl = (lon - rlon) * DEG_TO_RAD;
-    brg = atan2(sin(dl) * cos(p2), cos(p1) * sin(p2) - sin(p1) * cos(p2) * cos(dl)) * (180.0 / M_PI); /* as math.degrees */
-    if (brg < 0) brg += 360.0;
+    brg = bearing_deg(rlat, rlon, lat, lon);
     s = (int)(brg / (360.0 / SB_RANGE_SECTORS));
     if (s >= SB_RANGE_SECTORS) s = SB_RANGE_SECTORS - 1; /* a bearing a hair below 0 rounds up to 360 */
     if (d > b->range_nm[band][s]) b->range_nm[band][s] = d;
@@ -860,6 +869,8 @@ int sb_feed(sb_bridge *b, const uint8_t *d, size_t n, uint32_t src_ip, double no
                     b->own_t = now;
                     b->has_own_alt = r.has_alt;
                     b->own_alt = r.alt_ft;
+                    b->has_own_trk = r.has_trk;
+                    b->own_trk = r.trk;
                 }
             } else if (mid == 0x21) {
                 raw_modes(b, raw, ml, now);
@@ -1424,4 +1435,37 @@ int sb_parse_ref(const char *s, double *lat, double *lon) {
     *lat = la;
     *lon = lo;
     return 1;
+}
+
+/* ------------------------------------------------------------------ traffic callouts */
+
+int sb_callouts(sb_bridge *b, double now, char *buf, size_t cap) {
+    char line[96], height[32];
+    size_t n = 0;
+    int i, w, own;
+    if (!cap) return 0;
+    buf[0] = 0;
+    own = b->has_own && now - b->own_t < 10 && b->has_own_alt && b->has_own_trk;
+    for (i = 0; i < SB_MAX_TARGETS; i++) {
+        sb_target *t = &b->targets[i];
+        double d;
+        long dalt, clock, h;
+        if (!reported(t, now, b->cfg.stale_s)) { t->called = 0; continue; } /* even without ownship */
+        if (!own || !t->airborne || !t->has_alt || now - t->alt_t > b->cfg.stale_s) continue;
+        d = dist_nm(b->own_lat, b->own_lon, t->lat, t->lon);
+        dalt = (long)t->alt_ft - b->own_alt;
+        if (d > SB_CALLOUT_CLEAR_NM || labs(dalt) > SB_CALLOUT_CLEAR_FT) { t->called = 0; continue; }
+        if (t->called || d > SB_CALLOUT_NM || labs(dalt) > SB_CALLOUT_FT ||
+            (b->cfg.ownship_icao < 0 && d < 0.2 && labs(dalt) < 300)) continue; /* without an Ownship ICAO: our own transponder */
+        clock = pyround(pymod_d(bearing_deg(b->own_lat, b->own_lon, t->lat, t->lon) - b->own_trk, 360.0) / 30) % 12;
+        h = pyround(dalt / 100.0) * 100;
+        if (h) snprintf(height, sizeof height, "%ld feet %s", labs(h), h > 0 ? "above" : "below");
+        else snprintf(height, sizeof height, "same altitude");
+        w = snprintf(line, sizeof line, "Traffic, %ld o'clock, %.1f miles, %s\n", clock ? clock : 12, d, height);
+        if (w < 0 || (size_t)w >= sizeof line || (size_t)w >= cap - n) break; /* whole lines only */
+        memcpy(buf + n, line, (size_t)w + 1);
+        n += (size_t)w;
+        t->called = 1;
+    }
+    return (int)n;
 }

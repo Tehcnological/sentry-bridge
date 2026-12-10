@@ -192,6 +192,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
                 if (fn < 0 || (cap && ((size_t)fn >= cap || strlen(buf) != (size_t)fn)) || (!cap && fn)) abort();
                 if (fn && (buf[fn - 1] != '\n' || sb_flight_export(buf, (size_t)fn, op & 8, NULL, NULL, NULL) < 1)) abort();
             }
+            { /* traffic callouts: whole lines only */
+                int cn = sb_callouts(&b, now, buf, cap);
+                if (cn < 0 || (cap && ((size_t)cn >= cap || strlen(buf) != (size_t)cn)) || (!cap && cn)) abort();
+                if (cn && buf[cn - 1] != '\n') abort();
+            }
             free(buf);
             sb_wants_enable(&b, now);
             break;

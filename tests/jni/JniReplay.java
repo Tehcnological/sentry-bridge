@@ -49,6 +49,10 @@ public class JniReplay {
                         flight.append(r).append('\n');
                     }
                 }
+                List<String> said = new ArrayList<>();
+                for (String c : SbCore.callouts(h, next).split("\n")) if (!c.isEmpty()) said.add(c);
+                Collections.sort(said);
+                for (String c : said) out.append("Y ").append(tickNo).append(' ').append(c).append('\n');
                 tickNo++;
                 next += 1.0;
             }

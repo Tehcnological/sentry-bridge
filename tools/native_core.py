@@ -48,6 +48,8 @@ def library():
     lib.sb_range_nm.restype = C.c_double
     lib.sb_flight_points.argtypes = [C.c_void_p, C.c_double, C.c_double, C.c_char_p, C.c_size_t]
     lib.sb_flight_points.restype = C.c_int
+    lib.sb_callouts.argtypes = [C.c_void_p, C.c_double, C.c_char_p, C.c_size_t]
+    lib.sb_callouts.restype = C.c_int
     lib.sb_flight_export.argtypes = [C.c_char_p, C.c_size_t, C.c_int, C.POINTER(C.c_longlong), EMIT, C.c_void_p]
     lib.sb_flight_export.restype = C.c_int
     return lib
@@ -113,6 +115,12 @@ class Decoder:
         """This second's flight log lines (sb_flight_points), as text."""
         out = C.create_string_buffer(65536)
         self.lib.sb_flight_points(self.buf, now, utc, out, len(out))
+        return out.value.decode()
+
+    def callouts(self, now):
+        """Traffic callout lines to speak now (sb_callouts), as text."""
+        out = C.create_string_buffer(65536)   # room for every target, as bridge.py has no limit
+        self.lib.sb_callouts(self.buf, now, out, len(out))
         return out.value.decode()
 
     @property

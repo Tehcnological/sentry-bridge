@@ -74,6 +74,8 @@ class TestParity(unittest.TestCase):
                 fa, fb = py.flight_points(next_tick, utc).splitlines(), c.flight_points(next_tick, utc).splitlines()
                 self.assertEqual((fa[:1], sorted(fa[1:])), (fb[:1], sorted(fb[1:])), "flight log lines differ")
                 log += c.flight_points(next_tick, utc)
+                self.assertEqual(sorted(py.callouts(next_tick).splitlines()), sorted(c.callouts(next_tick).splitlines()),
+                                 "traffic callouts differ")
                 ticks += 1
                 reports += len(a)
                 next_tick += tick_every
@@ -224,6 +226,59 @@ class TestParity(unittest.TestCase):
         self.assertEqual(c.flight_points(2_011.0, UTC0, cap=len(first_line)), "")
         self.assertEqual(c.flight_points(2_021.0, UTC0), "")   # fix older than 10 s
         self.assertEqual(sbcore_ffi.CBridge(LIB).flight_points(0.0, UTC0), "")
+
+    def test_traffic_callouts(self):
+        la, lo = sim.ORIGIN
+        tracks = [sim.Track(0xA22222, "HEADON", la + 0.06, lo, 5000, 100, 180, 0),       # closes head-on, 500 ft below
+                  sim.Track(0xA33333, "HIGH", la + 0.02, lo + 0.02, 6600, 0, 0, 0),         # 1100 ft above: never
+                  sim.Track(0xADF00E, "SELF", la, lo, 5500, 100, 0, 0)]                   # own transponder: never
+        s = sim.SimSentry(tracks=tracks)
+        py, c = self.pair()
+        said = []
+        for t in range(150):
+            for d in s.datagrams(t):
+                py.feed(d, SENTRY, 3_000.0 + t)
+                c.feed(d, SENTRY, 3_000.0 + t)
+            py.tick(3_000.0 + t)
+            c.tick(3_000.0 + t)
+            a, b = py.callouts(3_000.0 + t), c.callouts(3_000.0 + t)
+            self.assertEqual(sorted(a.splitlines()), sorted(b.splitlines()), t)
+            said += [(t, line) for line in b.splitlines()]
+        # Called once as it comes inside 2 NM; it passes behind and opens past 3 NM without coming back
+        self.assertEqual(said, [(said[0][0], "Traffic, 12 o'clock, 2.0 miles, 500 feet below")], said)
+        # Heard again after a silence long enough to lose both ownship and the target: called again
+        py2, c2 = self.pair()
+        again = []
+        for t in range(60):
+            if t < 31 or t > 50:   # called at about 29 s, then nothing heard from 31 to 50
+                for d in s.datagrams(t):
+                    py2.feed(d, SENTRY, 4_000.0 + t)
+                    c2.feed(d, SENTRY, 4_000.0 + t)
+            py2.tick(4_000.0 + t)
+            c2.tick(4_000.0 + t)
+            a, b = py2.callouts(4_000.0 + t), c2.callouts(4_000.0 + t)
+            self.assertEqual(sorted(a.splitlines()), sorted(b.splitlines()), t)
+            again += [t for line in b.splitlines() if "12 o'clock" in line]
+        self.assertEqual(len(again), 2, again)
+        # Without ownship's true track (none, or a magnetic heading) there is no clock position, so nothing is said
+        for tt in (0, 2):
+            own = gdl90.Report(address=0xADF00D, lat=la, lon=lo, alt_ft=5500, track_deg=None if tt == 0 else 10.0,
+                               track_type=tt, nic=9)
+            for impl in (py, c):
+                impl.feed(gdl90.encode_report(own, gdl90.MSG_OWNSHIP), SENTRY, 3_150.0)
+                self.assertEqual(impl.callouts(3_150.0), "", tt)
+        # With an Ownship ICAO set, ownship's transponder is already filtered, so a target that close is called; a
+        # buffer too small for its line writes nothing and leaves it for the next call
+        py3, c3 = self.pair(ownship_icao=0xADF00D)
+        for t in range(5):
+            for d in s.datagrams(t):
+                py3.feed(d, SENTRY, 5_000.0 + t)
+                c3.feed(d, SENTRY, 5_000.0 + t)
+            py3.tick(5_000.0 + t)
+            c3.tick(5_000.0 + t)
+        self.assertEqual(c3.callouts(5_004.0, cap=20), "")
+        close = [impl.callouts(5_004.0) for impl in (py3, c3)]
+        self.assertTrue(all(text.count("\n") == 1 and text.endswith("0.0 miles, same altitude\n") for text in close), close)
 
     def test_sim_no_fix(self):
         s = sim.SimSentry(gps_fix=False)

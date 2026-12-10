@@ -231,7 +231,7 @@ const settingsFields = {sentryIp:"sentry-ip",listenPort:"listen-port",efbPort:"e
 const synced = {};
 function snapshotForm() {
   for (const id of [...Object.values(settingsFields), "ref-lat", "ref-lon"]) synced[id] = $(id).value;
-  for (const id of ["auto-restore", "relay", "update-check", "flight-log", "same"]) synced[id] = $(id).checked;
+  for (const id of ["auto-restore", "relay", "update-check", "flight-log", "traffic-callouts", "same"]) synced[id] = $(id).checked;
   synced.addresses = JSON.stringify(efbAddresses);
 }
 function pullValue(id, value) {
@@ -267,6 +267,7 @@ function pullSettings(s, settings) {
   pullCheck("relay", settings.relay);
   pullCheck("update-check", !!settings.updateCheck);
   pullCheck("flight-log", !!settings.flightLog);
+  pullCheck("traffic-callouts", !!settings.trafficCallouts);
   pullValue("ref-lat", settings.reference?.[0] ?? "");
   pullValue("ref-lon", settings.reference?.[1] ?? "");
   const request = s.routesRequest;
@@ -288,6 +289,7 @@ function fillSettings(s) {
   $("relay").checked = s.relay;
   $("update-check").checked = !!s.updateCheck;
   $("flight-log").checked = !!s.flightLog;
+  $("traffic-callouts").checked = !!s.trafficCallouts;
   $("ref-lat").value = s.reference?.[0] ?? "";
   $("ref-lon").value = s.reference?.[1] ?? "";
   snapshotForm();
@@ -295,7 +297,7 @@ function fillSettings(s) {
 function settingsRequest() {
   const s = {};
   for (const [key,id] of Object.entries(settingsFields)) s[key] = ["sentryIp","ownshipHex"].includes(key) ? $(id).value.trim() : Number($(id).value);
-  s.autoRestore = $("auto-restore").checked; s.relay = $("relay").checked; s.updateCheck = $("update-check").checked; s.flightLog = $("flight-log").checked;
+  s.autoRestore = $("auto-restore").checked; s.relay = $("relay").checked; s.updateCheck = $("update-check").checked; s.flightLog = $("flight-log").checked; s.trafficCallouts = $("traffic-callouts").checked;
   const lat = $("ref-lat").value, lon = $("ref-lon").value;
   if ((lat === "") !== (lon === "")) throw new Error("Enter both reference coordinates, or leave both blank.");
   s.reference = lat === "" ? null : [Number(lat),Number(lon)];
@@ -348,6 +350,21 @@ function updateFiles(files) {
     if ([...$(id).options].some(option => option.value === selected)) $(id).value = selected;
   }
 }
+// Traffic callouts: the desktop server lists the last few as [number, text]; speak the ones not yet spoken.
+// Android speaks them in its service instead, so its status has none.
+let calloutSeen = null;
+function speakCallouts(list, running) {
+  if (!Array.isArray(list) || !window.speechSynthesis) return;
+  const last = list.length ? list[list.length-1][0] : 0;
+  // Stopped: nothing queued is said afterwards, and everything listed so far is old, so the first callouts of the
+  // next run are spoken even if they come before the page's first update while running.
+  if (!running) { speechSynthesis.cancel(); calloutSeen = last; return; }
+  if (calloutSeen === null || last < calloutSeen) { calloutSeen = last; return; } // page opened, or server restarted
+  for (const [seq,text] of list) if (seq > calloutSeen) speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+  calloutSeen = last;
+}
+// A hidden page stops polling: on its return, callouts made meanwhile are stale and stay unspoken.
+document.addEventListener("visibilitychange",() => { if (document.hidden) calloutSeen = null; });
 // Range plot (Diagnostics): s.range is [1090ES, UAT], 36 ten-degree sectors each, in NM; north up.
 function renderRange(range) {
   const bands = Array.isArray(range) && range.length === 2 ? range : [[],[]];
@@ -448,6 +465,7 @@ function renderLive(s) {
   $("engine").textContent = s.engine;
   renderRange(s.range);
   renderHistory(s.sensorHistory);
+  speakCallouts(s.callouts, s.running);
   // Before the running output and the route locks below: a refreshed route resets both.
   const routeBefore = shownRoute;
   if (!pending) pullForm(s);
@@ -472,7 +490,7 @@ function renderLive(s) {
   $("discovered").querySelectorAll("button").forEach(button => button.disabled = locked || button.textContent === "Added");
   routeLocked = locked;
   renderEfbList();
-  for (const id of [...Object.values(settingsFields),"auto-restore","relay","update-check","flight-log","ref-lat","ref-lon","save-settings","simulator","sim-gps","sim-uat","sim-weather"]) $(id).disabled = locked;
+  for (const id of [...Object.values(settingsFields),"auto-restore","relay","update-check","flight-log","traffic-callouts","ref-lat","ref-lon","save-settings","simulator","sim-gps","sim-uat","sim-weather"]) $(id).disabled = locked;
   if (!pending) $("simulator").checked = s.simulator;
   // Routing is immutable while the UDP worker is running.
   for (const input of $("bridge-panel").querySelectorAll("input,select")) {
@@ -530,7 +548,7 @@ $("save-settings").addEventListener("click",async () => {
   // The EFB port belongs to the route: show it on the Bridge tab and check the route again.
   try { if (await act("settings",settingsRequest())) { $("settings-result").textContent = "Saved"; updateDestination(); } } catch(error) { showError(error); }
 });
-for (const id of ["auto-restore","flight-log"]) $(id).addEventListener("change",async () => {
+for (const id of ["auto-restore","flight-log","traffic-callouts"]) $(id).addEventListener("change",async () => {
   try { if (await act("settings",settingsRequest())) $("settings-result").textContent = "Saved"; } catch(error) { showError(error); }
 });
 $("compatibility").addEventListener("change",() => act("compatibility",{enabled:$("compatibility").checked,backup:$("mode-backup").checked,verify:$("mode-verify").checked,seconds:Number($("verify-seconds").value)}));
