@@ -772,7 +772,8 @@ class Controller:
             self.simulator = Simulator(port, request.get("gps", True), request.get("uat", True), request.get("weather", True))
             # Keep the EFB port: simulator traffic goes to the EFB on this device.
             self.runtime.settings = {**DEFAULTS, "sentryIp": "127.0.0.1", "listenPort": port, "efbPort": self.real_settings["efbPort"],
-                                     "httpPort": self.simulator.http.server_port, "announcePort": 0}
+                                     "httpPort": self.simulator.http.server_port, "announcePort": 0,
+                                     "trafficCallouts": self.real_settings["trafficCallouts"]}
             self.routes_request = None
         elif not enabled and self.simulator:
             self.simulator.close()

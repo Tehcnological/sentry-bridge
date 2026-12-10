@@ -269,8 +269,9 @@ class Bridge:
             if d > CALLOUT_CLEAR_NM or abs(dalt) > CALLOUT_CLEAR_FT:
                 t.called = False
                 continue
-            if t.called or d > CALLOUT_NM or abs(dalt) > CALLOUT_FT or (d < 0.2 and abs(dalt) < 300):
-                continue    # inside 0.2 NM and 300 ft: ownship's own transponder
+            if t.called or d > CALLOUT_NM or abs(dalt) > CALLOUT_FT or (
+                    self.ownship_icao is None and d < 0.2 and abs(dalt) < 300):
+                continue    # without an Ownship ICAO, inside 0.2 NM and 300 ft is ownship's own transponder
             clock = round(((bearing_deg(self.own_lat, self.own_lon, t.lat, t.lon) - self.own_trk) % 360.0) / 30) % 12
             h = round(dalt / 100) * 100
             height = f"{abs(h)} feet {'above' if h > 0 else 'below'}" if h else "same altitude"

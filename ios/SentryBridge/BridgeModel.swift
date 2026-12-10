@@ -541,7 +541,7 @@ enum RunMode { case foreground, audio, session }
             DispatchQueue.main.async {
                 guard let self, self.token == id else { return }
                 self.record("Worker stopped; completed=\(completed); \(error ?? self.stopReason ?? (completed ? "monitoring period completed" : "user stop"))")
-                self.stopKeepAlive(); self.speaker.stop()
+                self.speaker.stop(); self.stopKeepAlive()
                 if completed && self.sessionActive { self.notify(.sessionEnded(gpsCheck: false)) }
                 self.task?.setTaskCompleted(success: completed && error == nil)
                 self.task = nil; self.sessionActive = false; self.taskIdentifier = nil

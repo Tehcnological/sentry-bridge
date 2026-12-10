@@ -185,8 +185,8 @@ class BridgeService : Service() {
     private fun startSpeech() {
         ttsReady = false
         tts = TextToSpeech(this) { result ->
-            val engine = tts
-            if (result != TextToSpeech.SUCCESS || engine == null) { log("Traffic callouts: no text-to-speech engine."); return@TextToSpeech }
+            val engine = tts ?: return@TextToSpeech  // already stopped
+            if (result != TextToSpeech.SUCCESS) { log("Traffic callouts: no text-to-speech engine."); engine.shutdown(); tts = null; return@TextToSpeech }
             if (engine.setLanguage(Locale.US) < TextToSpeech.LANG_AVAILABLE) log("Traffic callouts: English speech is not installed.")
             engine.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())

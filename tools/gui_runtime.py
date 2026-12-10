@@ -136,7 +136,8 @@ class Runtime:
         self.logs = deque(maxlen=120)
         self.discovered = {}  # (address, port) -> (app label, monotonic time last heard)
         self.view = dict(mode="UNKNOWN", datagrams=0, frames={}, lastPacketSeconds=None,
-                         gps=False, traffic=0, weather=0, engine="—", error=None, apps=0)
+                         gps=False, traffic=0, weather=0, engine="—", error=None, apps=0,
+                         callouts=[])  # listed from the start, so the page knows none came before the first Start
 
     def log(self, text):
         with self.lock:

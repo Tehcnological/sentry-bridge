@@ -326,7 +326,7 @@ final class BridgeWorker: @unchecked Sendable {
         defer { try? flight?.close() }
         let pointsCap = 64 * 1024
         var points = [CChar](repeating: 0, count: pointsCap)
-        var said = [CChar](repeating: 0, count: 4096)
+        var said = [CChar](repeating: 0, count: 64 * 1024)
         if !demo {
             for address in destinations.dropFirst() where sbio_add_destination(io, address) != 0 {
                 return ("\(address): Use the other EFB device's unicast IPv4 address, then Start again.", false)

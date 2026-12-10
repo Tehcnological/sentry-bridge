@@ -209,6 +209,7 @@ class TestGUI(unittest.TestCase):
     def test_traffic_callouts_numbered_for_the_page(self):
         """Each callout gets the next number, so the page speaks it once; with the setting off, none are made."""
         runtime = Runtime({"trafficCallouts": True})
+        self.assertEqual(runtime.snapshot()["callouts"], [])   # listed before the first Start, so the page has a baseline
         said = iter(["Traffic, 2 o'clock, 1.5 miles, 500 feet above\n", "", "A\nB\n"])
         stats = SimpleNamespace(frames={}, datagrams=0, crc_bad=0, uat_msgs=0, uat_fixed=0, uat_bad=0)
         runtime.core = SimpleNamespace(tick=lambda now: [], callouts=lambda now: next(said), mode="PUBLIC", stats=stats,

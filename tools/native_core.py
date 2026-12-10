@@ -119,7 +119,7 @@ class Decoder:
 
     def callouts(self, now):
         """Traffic callout lines to speak now (sb_callouts), as text."""
-        out = C.create_string_buffer(4096)
+        out = C.create_string_buffer(65536)   # room for every target, as bridge.py has no limit
         self.lib.sb_callouts(self.buf, now, out, len(out))
         return out.value.decode()
 

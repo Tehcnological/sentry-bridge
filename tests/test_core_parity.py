@@ -267,8 +267,18 @@ class TestParity(unittest.TestCase):
             for impl in (py, c):
                 impl.feed(gdl90.encode_report(own, gdl90.MSG_OWNSHIP), SENTRY, 3_150.0)
                 self.assertEqual(impl.callouts(3_150.0), "", tt)
-        # Small buffers take whole lines only
-        self.assertEqual(c.callouts(3_150.0, cap=1), "")
+        # With an Ownship ICAO set, ownship's transponder is already filtered, so a target that close is called; a
+        # buffer too small for its line writes nothing and leaves it for the next call
+        py3, c3 = self.pair(ownship_icao=0xADF00D)
+        for t in range(5):
+            for d in s.datagrams(t):
+                py3.feed(d, SENTRY, 5_000.0 + t)
+                c3.feed(d, SENTRY, 5_000.0 + t)
+            py3.tick(5_000.0 + t)
+            c3.tick(5_000.0 + t)
+        self.assertEqual(c3.callouts(5_004.0, cap=20), "")
+        close = [impl.callouts(5_004.0) for impl in (py3, c3)]
+        self.assertTrue(all(text.count("\n") == 1 and text.endswith("0.0 miles, same altitude\n") for text in close), close)
 
     def test_sim_no_fix(self):
         s = sim.SimSentry(gps_fix=False)

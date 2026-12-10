@@ -1455,7 +1455,8 @@ int sb_callouts(sb_bridge *b, double now, char *buf, size_t cap) {
         d = dist_nm(b->own_lat, b->own_lon, t->lat, t->lon);
         dalt = (long)t->alt_ft - b->own_alt;
         if (d > SB_CALLOUT_CLEAR_NM || labs(dalt) > SB_CALLOUT_CLEAR_FT) { t->called = 0; continue; }
-        if (t->called || d > SB_CALLOUT_NM || labs(dalt) > SB_CALLOUT_FT || (d < 0.2 && labs(dalt) < 300)) continue;
+        if (t->called || d > SB_CALLOUT_NM || labs(dalt) > SB_CALLOUT_FT ||
+            (b->cfg.ownship_icao < 0 && d < 0.2 && labs(dalt) < 300)) continue; /* without an Ownship ICAO: our own transponder */
         clock = pyround(pymod_d(bearing_deg(b->own_lat, b->own_lon, t->lat, t->lon) - b->own_trk, 360.0) / 30) % 12;
         h = pyround(dalt / 100.0) * 100;
         if (h) snprintf(height, sizeof height, "%ld feet %s", labs(h), h > 0 ? "above" : "below");
