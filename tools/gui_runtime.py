@@ -130,8 +130,9 @@ class Runtime:
         self.flight = None
         self.flight_sec = None  # the UTC second last logged: once a second, whatever the report interval
         # Traffic callouts as [number, text]: the page speaks numbers it has not spoken. Never reset, so a new run
-        # cannot reuse a number the page has already seen.
-        self.callouts, self.callout_seq = deque(maxlen=10), 0
+        # cannot reuse a number the page has already seen. Room for more than one tick's worth (the native core
+        # writes about 80 at most), so none drop before the page polls.
+        self.callouts, self.callout_seq = deque(maxlen=100), 0
         self.logs = deque(maxlen=120)
         self.discovered = {}  # (address, port) -> (app label, monotonic time last heard)
         self.view = dict(mode="UNKNOWN", datagrams=0, frames={}, lastPacketSeconds=None,

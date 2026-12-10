@@ -43,6 +43,8 @@ final class CalloutSpeaker {
         utterance.voice = voice
         synthesizer.speak(utterance)
     }
+    /// Stop: nothing queued is said after the bridge has stopped.
+    func stop() { synthesizer.stopSpeaking(at: .immediate) }
 }
 
 #if !LITE
