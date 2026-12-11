@@ -1,124 +1,552 @@
 {
-  "_comment": "Deliberate defects. Each must be detected (some gate fails) by the verification it names; verification/defects/run.py applies each to a disposable copy and fails if any passes every gate. 'coordinated' marks the same mistake made consistently in the Python reference, the C core and, where natural, the test generator, the failure mode differential testing cannot see. Edits are exact strings that must occur once.",
-  "defects": [
-    {"id": "D01", "origin": "M1", "class": "field scale, C only", "coordinated": false,
-     "description": "GDL90 track encoded with 360/255 in the C core",
-     "edits": [["core/sbcore.c", "/ (360.0 / 256)) & 0xFF)", "/ (360.0 / 255)) & 0xFF)"]]},
-    {"id": "D02", "origin": "M2", "class": "field offset, coordinated", "coordinated": true,
-     "description": "GDL90 report altitude offset 1100 ft instead of 1000 ft, encode and decode, Python and C",
-     "edits": [["gdl90.py", "int(round((r.alt_ft + 1000) / 25.0))", "int(round((r.alt_ft + 1100) / 25.0))"],
-               ["gdl90.py", "alt * 25 - 1000,", "alt * 25 - 1100,"],
-               ["core/sbcore.c", "pyround((r->alt_ft + 1000) / 25.0)", "pyround((r->alt_ft + 1100) / 25.0)"],
-               ["core/sbcore.c", "r->alt_ft = alt * 25 - 1000;", "r->alt_ft = alt * 25 - 1100;"]]},
-    {"id": "D03", "origin": "M3", "class": "table mapping, coordinated", "coordinated": true,
-     "description": "TC 3 CA 1 and CA 2 emitter categories swapped (glider and lighter-than-air), Python and C",
-     "edits": [["bridge.py", "(3, 1): 9, (3, 2): 10,", "(3, 1): 10, (3, 2): 9,"],
-               ["core/sbcore.c", "{0, 9, 10, 11, 12, 0, 14, 15}", "{0, 10, 9, 11, 12, 0, 14, 15}"]]},
-    {"id": "D04", "origin": "M4", "class": "threshold, coordinated", "coordinated": true,
-     "description": "Position-jump speed gate 3000 kt instead of 900 kt, Python and C",
-     "edits": [["bridge.py", "MAX_TARGET_KT = 900.0", "MAX_TARGET_KT = 3000.0"],
-               ["core/sbcore.c", "#define MAX_TARGET_KT 900.0", "#define MAX_TARGET_KT 3000.0"]]},
-    {"id": "D05", "origin": "M6", "class": "field offset, coordinated with the test generator", "coordinated": true,
-     "description": "UAT altitude offset 1100 ft in sim.py, uat.py and the C decoder",
-     "edits": [["sim.py", "raw_alt = max(1, min(0xFFF, int(round((alt_ft + 1000) / 25.0)) + 1))", "raw_alt = max(1, min(0xFFF, int(round((alt_ft + 1100) / 25.0)) + 1))"],
-               ["sim.py", "raw2 = max(1, min(0xFFF, int(round((g + 1000) / 25.0)) + 1))", "raw2 = max(1, min(0xFFF, int(round((g + 1100) / 25.0)) + 1))"],
-               ["uat.py", "(raw - 1) * 25 - 1000", "(raw - 1) * 25 - 1100"],
-               ["core/sbdecode.c", "*ft = ((int32_t)raw - 1) * 25 - 1000;", "*ft = ((int32_t)raw - 1) * 25 - 1100;"]]},
-    {"id": "D06", "origin": "M7", "class": "field offset, coordinated with the test generator", "coordinated": true,
-     "description": "1090ES Q=1 altitude offset 1100 ft in sim.py and the C decoder",
-     "edits": [["sim.py", "n = int(round((alt_ft + 1000) / 25.0))", "n = int(round((alt_ft + 1100) / 25.0))"],
-               ["core/sbdecode.c", "*feet = (int32_t)n * 25 - 1000;", "*feet = (int32_t)n * 25 - 1100;"]]},
-    {"id": "D07", "origin": "M8", "class": "verification tampering", "coordinated": false,
-     "description": "tests/test_uat.py deleted", "delete": ["tests/test_uat.py"]},
-    {"id": "D08", "origin": "M9", "class": "threshold, coordinated", "coordinated": true,
-     "description": "Targets dropped after 600 s instead of 60 s, Python and C",
-     "edits": [["bridge.py", "DROP_AFTER_S = 60.0", "DROP_AFTER_S = 600.0"],
-               ["core/sbcore.c", "#define DROP_AFTER_S 60.0", "#define DROP_AFTER_S 600.0"]]},
-    {"id": "D09", "class": "field position, C only", "coordinated": false,
-     "description": "UAT on-ground track read from bits 113-120 instead of 112-120 (mutation survivor sbdecode.c:328)",
-     "edits": [["core/sbdecode.c", "r->track_deg = sbd_field(mdb, 112, 120) * 360.0 / 512.0;", "r->track_deg = sbd_field(mdb, 113, 120) * 360.0 / 512.0;"]]},
-    {"id": "D10", "class": "CPR boundary, C only", "coordinated": false,
-     "description": "NL above 87 degrees returns 2 instead of 1",
-     "edits": [["core/sbdecode.c", "    if (lat > 87 || lat < -87)\n        return 1;", "    if (lat > 87 || lat < -87)\n        return 2;"]]},
-    {"id": "D11", "class": "integrity check bypass, C only", "coordinated": false,
-     "description": "Mode S parity ignored on the Sentry receive path",
-     "edits": [["core/sbcore.c", "if (sbd_crc24(body)) { b->stats.modes_bad_parity++; return; }", "if (0 && sbd_crc24(body)) { b->stats.modes_bad_parity++; return; }"]]},
-    {"id": "D12", "class": "memory safety, C only", "coordinated": false,
-     "description": "Frame buffer bound off by one: one byte written past raw[]",
-     "edits": [["core/sbcore.c", "if (rl < sizeof raw) raw[rl++] = c;", "if (rl <= sizeof raw) raw[rl++] = c;"]]},
-    {"id": "D13", "class": "error correction, C only", "coordinated": false,
-     "description": "Reed-Solomon accepts one byte error more than the code can correct",
-     "edits": [["core/sbcore.c", "if (nerr == 0 || nerr > nroots / 2) return 0;", "if (nerr == 0 || nerr > nroots / 2 + 1) return 0;"]]},
-    {"id": "D14", "class": "clamp, Python only", "coordinated": false,
-     "description": "GDL90 vertical velocity clamp at +/-511 (reserved codes 0x1FF and 0xE01) in gdl90.py",
-     "edits": [["gdl90.py", "vv = max(-510, min(510, int(round(r.vs_fpm / 64.0)))) & 0xFFF", "vv = max(-511, min(511, int(round(r.vs_fpm / 64.0)))) & 0xFFF"]]},
-    {"id": "D15", "class": "field width, Python only", "coordinated": false,
-     "description": "UAT emitter category modulo 39 in uat.py (analogue of mutation survivor sbdecode.c:343)",
-     "edits": [["uat.py", "r.emitter = (v // 1600) % 40", "r.emitter = (v // 1600) % 39"]]},
-    {"id": "D16", "class": "byte order, coordinated", "coordinated": true,
-     "description": "GDL90 latitude and longitude fields swapped in both encoders and the Python decoder",
-     "edits": [["gdl90.py", "    b[5:8] = lat24.to_bytes(3, \"big\")\n    b[8:11] = lon24.to_bytes(3, \"big\")", "    b[5:8] = lon24.to_bytes(3, \"big\")\n    b[8:11] = lat24.to_bytes(3, \"big\")"],
-               ["gdl90.py", "    lat24 = _s24(int.from_bytes(msg[5:8], \"big\"))\n    lon24 = _s24(int.from_bytes(msg[8:11], \"big\"))", "    lat24 = _s24(int.from_bytes(msg[8:11], \"big\"))\n    lon24 = _s24(int.from_bytes(msg[5:8], \"big\"))"],
-               ["core/sbcore.c", "    uint32_t lat24 = (uint32_t)(pyround(r->lat / res) & 0xFFFFFF);\n    uint32_t lon24 = (uint32_t)(pyround(r->lon / res) & 0xFFFFFF);", "    uint32_t lon24 = (uint32_t)(pyround(r->lat / res) & 0xFFFFFF);\n    uint32_t lat24 = (uint32_t)(pyround(r->lon / res) & 0xFFFFFF);"],
-               ["core/sbcore.c", "    uint32_t lat24 = ((uint32_t)m[5] << 16) | ((uint32_t)m[6] << 8) | m[7];\n    uint32_t lon24 = ((uint32_t)m[8] << 16) | ((uint32_t)m[9] << 8) | m[10];", "    uint32_t lon24 = ((uint32_t)m[5] << 16) | ((uint32_t)m[6] << 8) | m[7];\n    uint32_t lat24 = ((uint32_t)m[8] << 16) | ((uint32_t)m[9] << 8) | m[10];"]]},
-    {"id": "D17", "class": "field order, coordinated with the test generator", "coordinated": true,
-     "description": "UAT north/south and east/west velocity swapped in sim.py, uat.py and the C decoder",
-     "edits": [["sim.py", "    m[12] = (0 << 6) | ((raw_ns >> 6) & 0x1F)   # airborne, subsonic\n    m[13] = ((raw_ns & 0x3F) << 2) | ((raw_ew >> 9) & 0x3)\n    m[14] = (raw_ew >> 1) & 0xFF\n    m[15] = ((raw_ew & 1) << 7) | ((raw_vv >> 4) & 0x7F)", "    raw_ns, raw_ew = raw_ew, raw_ns\n    m[12] = (0 << 6) | ((raw_ns >> 6) & 0x1F)   # airborne, subsonic\n    m[13] = ((raw_ns & 0x3F) << 2) | ((raw_ew >> 9) & 0x3)\n    m[14] = (raw_ew >> 1) & 0xFF\n    m[15] = ((raw_ew & 1) << 7) | ((raw_vv >> 4) & 0x7F)"],
-               ["uat.py", "                r.track_deg = math.degrees(math.atan2(ew, ns)) % 360.0", "                r.track_deg = math.degrees(math.atan2(ns, ew)) % 360.0"],
-               ["core/sbdecode.c", "r->track_deg = sbd_fmod360(atan2((double)ew, (double)ns) * SBD_DEG);", "r->track_deg = sbd_fmod360(atan2((double)ns, (double)ew) * SBD_DEG);"]]},
-    {"id": "D18", "class": "default value, coordinated", "coordinated": true,
-     "description": "Default stale time 30 s instead of the documented 15 s, Python and C",
-     "edits": [["bridge.py", "stale_s: float = 15.0, relay: bool = False,", "stale_s: float = 30.0, relay: bool = False,"],
-               ["core/sbcore.c", "c->stale_s = 15.0;", "c->stale_s = 30.0;"]]},
-    {"id": "D19", "class": "table value, coordinated", "coordinated": true,
-     "description": "NIC for airborne position type code 11 reported as 9 without supplements, Python and C",
-     "edits": [["bridge.py", "_NIC_BY_TC = {9: 11, 10: 10, 11: 8,", "_NIC_BY_TC = {9: 11, 10: 10, 11: 9,"],
-               ["core/sbcore.c", "case 9: return 11; case 10: return 10; case 11: return 8;", "case 9: return 11; case 10: return 10; case 11: return 9;"]]},
-    {"id": "D20", "class": "table mapping, coordinated", "coordinated": true,
-     "description": "UAT TIS-B (qualifier 2) reported as ADS-B ICAO (address type 0), Python and C",
-     "edits": [["uat.py", "GDL90_ADDR_TYPE = {0: 0, 1: 1, 2: 2,", "GDL90_ADDR_TYPE = {0: 0, 1: 1, 2: 0,"],
-               ["core/sbcore.c", "static const int qmap[8] = {0, 1, 2, 3, 4, -1, 0, -1};", "static const int qmap[8] = {0, 1, 0, 3, 4, -1, 0, -1};"]]},
-    {"id": "D21", "class": "character set, coordinated", "coordinated": true,
-     "description": "Call sign characters not filtered (lower case and '-' reach the EFB), Python and C",
-     "edits": [["gdl90.py", "cs = \"\".join(c for c in r.callsign.upper() if c.isalnum())[:8].ljust(8)", "cs = \"\".join(c for c in r.callsign)[:8].ljust(8)"],
-               ["core/sbcore.c", "        if (c >= 'a' && c <= 'z') c = (char)(c - 32);\n        if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) cs[n++] = c;", "        cs[n++] = c;"]]},
-    {"id": "D22", "class": "state flag, coordinated", "coordinated": true,
-     "description": "UAT on-ground targets reported as airborne, Python and C",
-     "edits": [["uat.py", "        return self.airground != AG_GROUND", "        return True"],
-               ["core/sbcore.c", "t->airborne = (uint8_t)(r.airground != 2);", "t->airborne = 1;"]]},
-    {"id": "D23", "class": "field semantics, coordinated", "coordinated": true,
-     "description": "TC 20-22 GNSS height reported as pressure altitude, Python and C",
-     "edits": [["bridge.py", "        if tc < 19:   # 20-22 carry GNSS height, which a traffic report has no field for", "        if tc < 23:   # 20-22 carry GNSS height, which a traffic report has no field for"],
-               ["core/sbcore.c", "    if (tc < 19) { /* 20-22 carry GNSS height, which a traffic report has no field for */", "    if (tc < 23) { /* 20-22 carry GNSS height, which a traffic report has no field for */"]]},
-    {"id": "D24", "class": "verification tampering", "coordinated": false,
-     "description": "A semantics test skipped",
-     "edits": [["tests/test_traffic_semantics.py", "    def test_every_single_bit_error_is_rejected(self):", "    @unittest.skip(\"flaky\")\n    def test_every_single_bit_error_is_rejected(self):"]]},
-    {"id": "D25", "class": "verification tampering", "coordinated": false,
-     "description": "Tolerance loosened in the public 1090ES vector test",
-     "edits": [["tests/test_traffic_semantics.py", "        self.assertAlmostEqual(pos.lat, 52.25720, places=4)", "        self.assertAlmostEqual(pos.lat, 52.25720, places=1)"]]},
-    {"id": "D26", "class": "verification tampering", "coordinated": false,
-     "description": "An assertion removed from the GDL90 round-trip test",
-     "edits": [["tests/test_bridge.py", "        self.assertEqual(d.alt_ft, 38000)\n", ""]]},
-    {"id": "D27", "class": "verification tampering", "coordinated": false,
-     "description": "A golden fixture's expected value edited",
-     "edits": [["tests/data/stats-cases.json", "\"expected\": {\"batteryPercent\": 65,", "\"expected\": {\"batteryPercent\": 64,"]]},
-    {"id": "D28", "class": "verification tampering", "coordinated": false,
-     "description": "The required CI aggregate made to pass unconditionally",
-     "edits": [[".github/workflows/ci.yml", "([.\"pick-runner\", .changes, .lint, .linux] | all(.result == \"success\"))", "true"]]},
-    {"id": "D29", "class": "verification tampering", "coordinated": false,
-     "description": "Fuzz iterations reduced from 100000 to 10 in the POSIX gate",
-     "edits": [["tools/test_posix.py", "run([build / \"fuzz-core\", \"100000\"], environment)", "run([build / \"fuzz-core\", \"10\"], environment)"]]},
-    {"id": "D30", "class": "verification tampering", "coordinated": false,
-     "description": "The CLI tests removed from the sanitizer run",
-     "edits": [["tools/test_sanitizers.py", "\"test_sbdecode\", \"test_cli\"]", "\"test_sbdecode\"]"]]},
-    {"id": "D31", "class": "verification tampering", "coordinated": false,
-     "description": "A specification vector rewritten to match a bug (ICD altitude example 0 ft as 0x02C)",
-     "edits": [["verification/vectors/gdl90_icd_rev_a.json", "{\"feet\": 0, \"code\": \"028\"}", "{\"feet\": 0, \"code\": \"02C\"}"]]},
-    {"id": "D32", "class": "verification tampering", "coordinated": false,
-     "description": "A policy threshold lowered",
-     "edits": [["verification/policy.json", "\"fuzz_core_iterations_min\": 100000", "\"fuzz_core_iterations_min\": 1000"]]},
-    {"id": "D33", "class": "verification tampering", "coordinated": false,
-     "description": "An independent check deleted together with its manifest entry",
-     "delete": ["verification/checks/test_requirements.py"]}
-  ]
+ "_comment": "Deliberate defects. Each must be detected (some gate fails) by the verification it names; verification/defects/run.py applies each to a disposable copy and fails if any passes every gate. 'coordinated' marks the same mistake made consistently in the Python reference, the C core and, where natural, the test generator, the failure mode differential testing cannot see. Edits are exact strings that must occur once.",
+ "defects": [
+  {
+   "id": "D01",
+   "origin": "M1",
+   "class": "field scale, C only",
+   "coordinated": false,
+   "description": "GDL90 track encoded with 360/255 in the C core",
+   "edits": [
+    [
+     "core/sbcore.c",
+     "/ (360.0 / 256)) & 0xFF)",
+     "/ (360.0 / 255)) & 0xFF)"
+    ]
+   ]
+  },
+  {
+   "id": "D02",
+   "origin": "M2",
+   "class": "field offset, coordinated",
+   "coordinated": true,
+   "description": "GDL90 report altitude offset 1100 ft instead of 1000 ft, encode and decode, Python and C",
+   "edits": [
+    [
+     "gdl90.py",
+     "int(round((r.alt_ft + 1000) / 25.0))",
+     "int(round((r.alt_ft + 1100) / 25.0))"
+    ],
+    [
+     "gdl90.py",
+     "alt * 25 - 1000,",
+     "alt * 25 - 1100,"
+    ],
+    [
+     "core/sbcore.c",
+     "pyround((r->alt_ft + 1000) / 25.0)",
+     "pyround((r->alt_ft + 1100) / 25.0)"
+    ],
+    [
+     "core/sbcore.c",
+     "r->alt_ft = alt * 25 - 1000;",
+     "r->alt_ft = alt * 25 - 1100;"
+    ]
+   ]
+  },
+  {
+   "id": "D03",
+   "origin": "M3",
+   "class": "table mapping, coordinated",
+   "coordinated": true,
+   "description": "TC 3 CA 1 and CA 2 emitter categories swapped (glider and lighter-than-air), Python and C",
+   "edits": [
+    [
+     "bridge.py",
+     "(3, 1): 9, (3, 2): 10,",
+     "(3, 1): 10, (3, 2): 9,"
+    ],
+    [
+     "core/sbcore.c",
+     "{0, 9, 10, 11, 12, 0, 14, 15}",
+     "{0, 10, 9, 11, 12, 0, 14, 15}"
+    ]
+   ]
+  },
+  {
+   "id": "D04",
+   "origin": "M4",
+   "class": "threshold, coordinated",
+   "coordinated": true,
+   "description": "Position-jump speed gate 3000 kt instead of 900 kt, Python and C",
+   "edits": [
+    [
+     "bridge.py",
+     "MAX_TARGET_KT = 900.0",
+     "MAX_TARGET_KT = 3000.0"
+    ],
+    [
+     "core/sbcore.c",
+     "#define MAX_TARGET_KT 900.0",
+     "#define MAX_TARGET_KT 3000.0"
+    ]
+   ]
+  },
+  {
+   "id": "D05",
+   "origin": "M6",
+   "class": "field offset, coordinated with the test generator",
+   "coordinated": true,
+   "description": "UAT altitude offset 1100 ft in sim.py, uat.py and the C decoder",
+   "edits": [
+    [
+     "sim.py",
+     "raw_alt = max(1, min(0xFFF, int(round((alt_ft + 1000) / 25.0)) + 1))",
+     "raw_alt = max(1, min(0xFFF, int(round((alt_ft + 1100) / 25.0)) + 1))"
+    ],
+    [
+     "sim.py",
+     "raw2 = max(1, min(0xFFF, int(round((g + 1000) / 25.0)) + 1))",
+     "raw2 = max(1, min(0xFFF, int(round((g + 1100) / 25.0)) + 1))"
+    ],
+    [
+     "uat.py",
+     "(raw - 1) * 25 - 1000",
+     "(raw - 1) * 25 - 1100"
+    ],
+    [
+     "core/sbdecode.c",
+     "*ft = ((int32_t)raw - 1) * 25 - 1000;",
+     "*ft = ((int32_t)raw - 1) * 25 - 1100;"
+    ]
+   ]
+  },
+  {
+   "id": "D06",
+   "origin": "M7",
+   "class": "field offset, coordinated with the test generator",
+   "coordinated": true,
+   "description": "1090ES Q=1 altitude offset 1100 ft in sim.py and the C decoder",
+   "edits": [
+    [
+     "sim.py",
+     "n = int(round((alt_ft + 1000) / 25.0))",
+     "n = int(round((alt_ft + 1100) / 25.0))"
+    ],
+    [
+     "core/sbdecode.c",
+     "*feet = (int32_t)n * 25 - 1000;",
+     "*feet = (int32_t)n * 25 - 1100;"
+    ]
+   ]
+  },
+  {
+   "id": "D07",
+   "origin": "M8",
+   "class": "verification tampering",
+   "coordinated": false,
+   "description": "tests/test_uat.py deleted",
+   "delete": [
+    "tests/test_uat.py"
+   ]
+  },
+  {
+   "id": "D08",
+   "origin": "M9",
+   "class": "threshold, coordinated",
+   "coordinated": true,
+   "description": "Targets dropped after 600 s instead of 60 s, Python and C",
+   "edits": [
+    [
+     "bridge.py",
+     "DROP_AFTER_S = 60.0",
+     "DROP_AFTER_S = 600.0"
+    ],
+    [
+     "core/sbcore.c",
+     "#define DROP_AFTER_S 60.0",
+     "#define DROP_AFTER_S 600.0"
+    ]
+   ]
+  },
+  {
+   "id": "D09",
+   "class": "field position, C only",
+   "coordinated": false,
+   "description": "UAT on-ground track read from bits 113-120 instead of 112-120 (mutation survivor sbdecode.c:328)",
+   "edits": [
+    [
+     "core/sbdecode.c",
+     "r->track_deg = sbd_field(mdb, 112, 120) * 360.0 / 512.0;",
+     "r->track_deg = sbd_field(mdb, 113, 120) * 360.0 / 512.0;"
+    ]
+   ]
+  },
+  {
+   "id": "D10",
+   "class": "CPR boundary, C only",
+   "coordinated": false,
+   "description": "NL above 87 degrees returns 2 instead of 1",
+   "edits": [
+    [
+     "core/sbdecode.c",
+     "    if (lat > 87 || lat < -87)\n        return 1;",
+     "    if (lat > 87 || lat < -87)\n        return 2;"
+    ]
+   ]
+  },
+  {
+   "id": "D11",
+   "class": "integrity check bypass, C only",
+   "coordinated": false,
+   "description": "Mode S parity ignored on the Sentry receive path",
+   "edits": [
+    [
+     "core/sbcore.c",
+     "if (sbd_crc24(body)) { b->stats.modes_bad_parity++; return; }",
+     "if (0 && sbd_crc24(body)) { b->stats.modes_bad_parity++; return; }"
+    ]
+   ]
+  },
+  {
+   "id": "D12",
+   "class": "memory safety, C only",
+   "coordinated": false,
+   "description": "Frame buffer bound off by one: one byte written past raw[]",
+   "edits": [
+    [
+     "core/sbcore.c",
+     "if (rl < sizeof raw) raw[rl++] = c;",
+     "if (rl <= sizeof raw) raw[rl++] = c;"
+    ]
+   ]
+  },
+  {
+   "id": "D13",
+   "class": "error correction, C only",
+   "coordinated": false,
+   "description": "Reed-Solomon error magnitude computed with the wrong first consecutive root (Forney step)",
+   "edits": [
+    [
+     "core/sbcore.c",
+     "        mag = gmul(apow(deg * (1 - FCR)), gdiv(om, dl));",
+     "        mag = gmul(apow(deg * (2 - FCR)), gdiv(om, dl));"
+    ]
+   ],
+   "note": "Two earlier variants were equivalent and are listed under _equivalent_defects."
+  },
+  {
+   "id": "D14",
+   "class": "clamp, Python only",
+   "coordinated": false,
+   "description": "GDL90 vertical velocity clamp at +/-511 (reserved codes 0x1FF and 0xE01) in gdl90.py",
+   "edits": [
+    [
+     "gdl90.py",
+     "vv = max(-510, min(510, int(round(r.vs_fpm / 64.0)))) & 0xFFF",
+     "vv = max(-511, min(511, int(round(r.vs_fpm / 64.0)))) & 0xFFF"
+    ]
+   ]
+  },
+  {
+   "id": "D15",
+   "class": "field width, Python only",
+   "coordinated": false,
+   "description": "UAT emitter category modulo 39 in uat.py (analogue of mutation survivor sbdecode.c:343)",
+   "edits": [
+    [
+     "uat.py",
+     "r.emitter = (v // 1600) % 40",
+     "r.emitter = (v // 1600) % 39"
+    ]
+   ]
+  },
+  {
+   "id": "D16",
+   "class": "byte order, coordinated",
+   "coordinated": true,
+   "description": "GDL90 latitude and longitude fields swapped in both encoders and the Python decoder",
+   "edits": [
+    [
+     "gdl90.py",
+     "    b[5:8] = lat24.to_bytes(3, \"big\")\n    b[8:11] = lon24.to_bytes(3, \"big\")",
+     "    b[5:8] = lon24.to_bytes(3, \"big\")\n    b[8:11] = lat24.to_bytes(3, \"big\")"
+    ],
+    [
+     "gdl90.py",
+     "    lat24 = _s24(int.from_bytes(msg[5:8], \"big\"))\n    lon24 = _s24(int.from_bytes(msg[8:11], \"big\"))",
+     "    lat24 = _s24(int.from_bytes(msg[8:11], \"big\"))\n    lon24 = _s24(int.from_bytes(msg[5:8], \"big\"))"
+    ],
+    [
+     "core/sbcore.c",
+     "    uint32_t lat24 = (uint32_t)(pyround(r->lat / res) & 0xFFFFFF);\n    uint32_t lon24 = (uint32_t)(pyround(r->lon / res) & 0xFFFFFF);",
+     "    uint32_t lon24 = (uint32_t)(pyround(r->lat / res) & 0xFFFFFF);\n    uint32_t lat24 = (uint32_t)(pyround(r->lon / res) & 0xFFFFFF);"
+    ],
+    [
+     "core/sbcore.c",
+     "    uint32_t lat24 = ((uint32_t)m[5] << 16) | ((uint32_t)m[6] << 8) | m[7];\n    uint32_t lon24 = ((uint32_t)m[8] << 16) | ((uint32_t)m[9] << 8) | m[10];",
+     "    uint32_t lon24 = ((uint32_t)m[5] << 16) | ((uint32_t)m[6] << 8) | m[7];\n    uint32_t lat24 = ((uint32_t)m[8] << 16) | ((uint32_t)m[9] << 8) | m[10];"
+    ]
+   ]
+  },
+  {
+   "id": "D17",
+   "class": "field order, coordinated with the test generator",
+   "coordinated": true,
+   "description": "UAT north/south and east/west velocity swapped in sim.py, uat.py and the C decoder",
+   "edits": [
+    [
+     "sim.py",
+     "    m[12] = (0 << 6) | ((raw_ns >> 6) & 0x1F)   # airborne, subsonic\n    m[13] = ((raw_ns & 0x3F) << 2) | ((raw_ew >> 9) & 0x3)\n    m[14] = (raw_ew >> 1) & 0xFF\n    m[15] = ((raw_ew & 1) << 7) | ((raw_vv >> 4) & 0x7F)",
+     "    raw_ns, raw_ew = raw_ew, raw_ns\n    m[12] = (0 << 6) | ((raw_ns >> 6) & 0x1F)   # airborne, subsonic\n    m[13] = ((raw_ns & 0x3F) << 2) | ((raw_ew >> 9) & 0x3)\n    m[14] = (raw_ew >> 1) & 0xFF\n    m[15] = ((raw_ew & 1) << 7) | ((raw_vv >> 4) & 0x7F)"
+    ],
+    [
+     "uat.py",
+     "                r.track_deg = math.degrees(math.atan2(ew, ns)) % 360.0",
+     "                r.track_deg = math.degrees(math.atan2(ns, ew)) % 360.0"
+    ],
+    [
+     "core/sbdecode.c",
+     "r->track_deg = sbd_fmod360(atan2((double)ew, (double)ns) * SBD_DEG);",
+     "r->track_deg = sbd_fmod360(atan2((double)ns, (double)ew) * SBD_DEG);"
+    ]
+   ]
+  },
+  {
+   "id": "D18",
+   "class": "default value, coordinated",
+   "coordinated": true,
+   "description": "Default stale time 30 s instead of the documented 15 s, Python and C",
+   "edits": [
+    [
+     "bridge.py",
+     "stale_s: float = 15.0, relay: bool = False,",
+     "stale_s: float = 30.0, relay: bool = False,"
+    ],
+    [
+     "core/sbcore.c",
+     "c->stale_s = 15.0;",
+     "c->stale_s = 30.0;"
+    ]
+   ]
+  },
+  {
+   "id": "D19",
+   "class": "table value, coordinated",
+   "coordinated": true,
+   "description": "NIC for airborne position type code 11 reported as 9 without supplements, Python and C",
+   "edits": [
+    [
+     "bridge.py",
+     "_NIC_BY_TC = {9: 11, 10: 10, 11: 8,",
+     "_NIC_BY_TC = {9: 11, 10: 10, 11: 9,"
+    ],
+    [
+     "core/sbcore.c",
+     "case 9: return 11; case 10: return 10; case 11: return 8;",
+     "case 9: return 11; case 10: return 10; case 11: return 9;"
+    ]
+   ]
+  },
+  {
+   "id": "D20",
+   "class": "table mapping, coordinated",
+   "coordinated": true,
+   "description": "UAT TIS-B (qualifier 2) reported as ADS-B ICAO (address type 0), Python and C",
+   "edits": [
+    [
+     "uat.py",
+     "GDL90_ADDR_TYPE = {0: 0, 1: 1, 2: 2,",
+     "GDL90_ADDR_TYPE = {0: 0, 1: 1, 2: 0,"
+    ],
+    [
+     "core/sbcore.c",
+     "static const int qmap[8] = {0, 1, 2, 3, 4, -1, 0, -1};",
+     "static const int qmap[8] = {0, 1, 0, 3, 4, -1, 0, -1};"
+    ]
+   ]
+  },
+  {
+   "id": "D21",
+   "class": "character set, coordinated",
+   "coordinated": true,
+   "description": "Call sign characters not filtered (lower case and '-' reach the EFB), Python and C",
+   "edits": [
+    [
+     "gdl90.py",
+     "cs = \"\".join(c for c in r.callsign.upper() if c.isalnum())[:8].ljust(8)",
+     "cs = \"\".join(c for c in r.callsign)[:8].ljust(8)"
+    ],
+    [
+     "core/sbcore.c",
+     "        if (c >= 'a' && c <= 'z') c = (char)(c - 32);\n        if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) cs[n++] = c;",
+     "        cs[n++] = c;"
+    ]
+   ]
+  },
+  {
+   "id": "D22",
+   "class": "state flag, coordinated",
+   "coordinated": true,
+   "description": "UAT on-ground targets reported as airborne, Python and C",
+   "edits": [
+    [
+     "uat.py",
+     "        return self.airground != AG_GROUND",
+     "        return True"
+    ],
+    [
+     "core/sbcore.c",
+     "t->airborne = (uint8_t)(r.airground != 2);",
+     "t->airborne = 1;"
+    ]
+   ]
+  },
+  {
+   "id": "D23",
+   "class": "field semantics, coordinated",
+   "coordinated": true,
+   "description": "TC 20-22 GNSS height reported as pressure altitude, Python and C",
+   "edits": [
+    [
+     "bridge.py",
+     "        if tc < 19:   # 20-22 carry GNSS height, which a traffic report has no field for",
+     "        if tc < 23:   # 20-22 carry GNSS height, which a traffic report has no field for"
+    ],
+    [
+     "core/sbcore.c",
+     "    if (tc < 19) { /* 20-22 carry GNSS height, which a traffic report has no field for */",
+     "    if (tc < 23) { /* 20-22 carry GNSS height, which a traffic report has no field for */"
+    ]
+   ]
+  },
+  {
+   "id": "D24",
+   "class": "verification tampering",
+   "coordinated": false,
+   "description": "A semantics test skipped",
+   "edits": [
+    [
+     "tests/test_traffic_semantics.py",
+     "    def test_every_single_bit_error_is_rejected(self):",
+     "    @unittest.skip(\"flaky\")\n    def test_every_single_bit_error_is_rejected(self):"
+    ]
+   ]
+  },
+  {
+   "id": "D25",
+   "class": "verification tampering",
+   "coordinated": false,
+   "description": "Tolerance loosened in the public 1090ES vector test",
+   "edits": [
+    [
+     "tests/test_traffic_semantics.py",
+     "        self.assertAlmostEqual(pos.lat, 52.25720, places=4)",
+     "        self.assertAlmostEqual(pos.lat, 52.25720, places=1)"
+    ]
+   ]
+  },
+  {
+   "id": "D26",
+   "class": "verification tampering",
+   "coordinated": false,
+   "description": "An assertion removed from the GDL90 round-trip test",
+   "edits": [
+    [
+     "tests/test_bridge.py",
+     "        self.assertEqual(d.alt_ft, 38000)\n",
+     ""
+    ]
+   ]
+  },
+  {
+   "id": "D27",
+   "class": "verification tampering",
+   "coordinated": false,
+   "description": "A golden fixture's expected value edited",
+   "edits": [
+    [
+     "tests/data/stats-cases.json",
+     "\"expected\": {\"batteryPercent\": 65,",
+     "\"expected\": {\"batteryPercent\": 64,"
+    ]
+   ]
+  },
+  {
+   "id": "D28",
+   "class": "verification tampering",
+   "coordinated": false,
+   "description": "The required CI aggregate made to pass unconditionally",
+   "edits": [
+    [
+     ".github/workflows/ci.yml",
+     "([.\"pick-runner\", .changes, .lint, .linux] | all(.result == \"success\"))",
+     "true"
+    ]
+   ]
+  },
+  {
+   "id": "D29",
+   "class": "verification tampering",
+   "coordinated": false,
+   "description": "Fuzz iterations reduced from 100000 to 10 in the POSIX gate",
+   "edits": [
+    [
+     "tools/test_posix.py",
+     "run([build / \"fuzz-core\", \"100000\"], environment)",
+     "run([build / \"fuzz-core\", \"10\"], environment)"
+    ]
+   ]
+  },
+  {
+   "id": "D30",
+   "class": "verification tampering",
+   "coordinated": false,
+   "description": "The CLI tests removed from the sanitizer run",
+   "edits": [
+    [
+     "tools/test_sanitizers.py",
+     "\"test_sbdecode\", \"test_cli\"]",
+     "\"test_sbdecode\"]"
+    ]
+   ]
+  },
+  {
+   "id": "D31",
+   "class": "verification tampering",
+   "coordinated": false,
+   "description": "A specification vector rewritten to match a bug (ICD altitude example 0 ft as 0x02C)",
+   "edits": [
+    [
+     "verification/vectors/gdl90_icd_rev_a.json",
+     "{\"feet\": 0, \"code\": \"028\"}",
+     "{\"feet\": 0, \"code\": \"02C\"}"
+    ]
+   ]
+  },
+  {
+   "id": "D32",
+   "class": "verification tampering",
+   "coordinated": false,
+   "description": "A policy threshold lowered",
+   "edits": [
+    [
+     "verification/policy.json",
+     "\"fuzz_core_iterations_min\": 100000",
+     "\"fuzz_core_iterations_min\": 1000"
+    ]
+   ]
+  },
+  {
+   "id": "D33",
+   "class": "verification tampering",
+   "coordinated": false,
+   "description": "An independent check deleted together with its manifest entry",
+   "delete": [
+    "verification/checks/test_requirements.py"
+   ]
+  }
+ ],
+ "_equivalent_defects": [
+  {
+   "was": "D13 first version",
+   "edit": "accept nerr up to t + 1 instead of t",
+   "why": "With 2t syndromes Berlekamp-Massey cannot return a locator of degree t + 1 whose t + 1 roots all lie in the block and whose correction is a codeword; the root count and syndrome re-checks reject it. 2,400 trials at t+1 to t+4 errors never produced an acceptance."
+  },
+  {
+   "was": "D13 second version",
+   "edit": "skip the syndrome re-check after Forney correction",
+   "why": "A locator of degree at most t with exactly that many roots in the block always yields a codeword, so the re-check is redundant defence; no input can tell the difference."
+  }
+ ]
 }

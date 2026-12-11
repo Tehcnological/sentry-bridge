@@ -1,0 +1,57 @@
+# Verification
+
+Evidence about whether Sentry Bridge is correct, kept apart from the code it judges. Passing tests are not
+proof of correctness; this directory records which evidence is independent and which is not, and tests the
+tests themselves.
+
+## Evidence classes
+
+| Class | Meaning | Where |
+|---|---|---|
+| **Independent** | Expected values come from a specification or an implementation by someone else, never from this project's code | `verification/checks/` against `vectors/`, dump978, pyModeS, reedsolo |
+| **Requirement** | Product behaviour no specification defines, checked against values the owner decided (`requirements.json`); proves the decision still holds, not that it is right | `checks/test_requirements.py` |
+| **Consistency** | Two implementations from the same author agree. Catches drift between them, not shared misunderstandings | `tests/test_core_parity.py`, `tests/test_jni.py`, `tests/test_web_route_sync.py`, Kotlin and Swift replays |
+| **Regression pin** | A number observed from the code at some point (for example `modes_msgs == 8266` on the recording); detects change only | parts of `tests/test_traffic_semantics.py`, `tests/test_core_parity.py` |
+| **Robustness** | No crash or sanitizer report on corrupt input; says nothing about values | `tools/fuzz_core.c`, `tools/libfuzzer/` (which now also checks ICD field ranges) |
+
+Mixed modules: `tests/test_traffic_semantics.py` and `tests/test_sbdecode.py` hold a few independent checks
+(the public 1090ES vectors, single-bit parity errors) among consistency checks; `tests/test_uat.py` uses
+reedsolo independently for Reed-Solomon but decodes simulated payloads written by the same author;
+`tests/test_bridge.py` checks the GDL90 heartbeat CRC example from the ICD but its report round trip uses the
+project's own decoder.
+
+## Contents
+
+| Path | What |
+|---|---|
+| `sources.json` | Every specification and oracle relied on: URL, SHA-256, retrieval date, authority, and what is not in hand |
+| `vectors/` | Values copied from those documents with section and page |
+| `independent/` | Code written from the specifications only (ICD GDL90 reader, UAT and 1090ES input packers); may not import production code (`checks/test_independence.py`) |
+| `oracles/dump978/` | The dump978 UAT decoder, fetched at a pinned commit with per-file SHA-256, never committed |
+| `adjudications.json` | Every known disagreement with an oracle, with status (`oracle-defect`, `open`, `specification`). A new disagreement fails; an entry that explains nothing fails |
+| `requirements.json` | Product requirements with their source or marked as unratified pins |
+| `checks/` | The independent checks, run by `run.py` (fails on any skip and on a set of checks that differs from the manifest) |
+| `integrity/` | Inventory of tests (IDs, assertion counts, tolerances, skips) and protected files; `check` compares a candidate with the base |
+| `defects/` | Deliberate defects that must all be detected (`run.py`), including coordinated and tampering cases |
+| `mutation/` | Mutation runner scoring against the existing suite and with the independent checks; reviewed equivalent mutants |
+| `policy.json` | Protected paths and thresholds that may only rise |
+| `ARCHITECTURE.md` | How this becomes trustworthy against a hostile candidate, and the settings proposed for approval |
+
+## Tiers
+
+| Tier | What runs | Measured cost (local, 16 cores; GitHub runners have 4) |
+|---|---|---|
+| Pull request | existing CI; `Verification` job (independent checks, integrity against the base commit); `libFuzzer` 60 s per target | checks 1 s plus build; integrity about 10 s; libFuzzer 4 min |
+| Nightly | libFuzzer 600 s per target with a growing corpus; corruption harness with a new logged seed; ThreadSanitizer on the CLI tests | about 45 min of runner time |
+| Weekly | defect acceptance suite; mutation samples of 200 per file | defects about 31 min on 5 workers locally; mutation about 30 to 60 min per file |
+| Release | everything above on the release commit, plus the hardware checklist | |
+
+## Running locally (Linux or WSL)
+
+```
+python verification/run.py                         # independent checks
+python verification/integrity/inventory.py snapshot --out /tmp/base.json   # on the base tree
+python verification/integrity/inventory.py --root . check --base /tmp/base.json
+python verification/defects/run.py --jobs 4        # every defect must be detected
+python verification/mutation/run.py core/sbdecode.c --sample 100
+```

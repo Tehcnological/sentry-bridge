@@ -1,0 +1,67 @@
+name: Weekly
+
+# Verification of the verification (verification/README.md, tier "weekly"): the defect acceptance suite must
+# detect every defect in verification/defects/catalog.json, and mutation scores are measured with and without
+# the independent checks.
+on:
+  schedule:
+    - cron: '41 8 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  defects:
+    name: Defect acceptance suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python -m pip install -r requirements-dev.txt
+      - name: Every defect detected, clean baseline
+        run: python verification/defects/run.py --jobs 4 --report dist/defect-report.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: defect-report
+          path: dist/defect-report.json
+          retention-days: 90
+
+  mutation:
+    name: Mutation (${{ matrix.file }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        file: [core/sbdecode.c, core/sbcore.c, uat.py, gdl90.py]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - name: Sample of 200 mutants, seed from the week number (recorded in the report)
+        run: python verification/mutation/run.py "${{ matrix.file }}" --sample 200 --seed "$(date +%G%V)" --jobs 4 --report "dist/mutation.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: mutation-${{ strategy.job-index }}
+          path: dist/mutation.json
+          retention-days: 90

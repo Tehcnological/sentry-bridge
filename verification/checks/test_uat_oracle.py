@@ -50,6 +50,56 @@ class TestBuilderAgainstOracle(unittest.TestCase):
         self.assertEqual((o["sec_altitude_type"], o["sec_altitude"]), (1, 299 * 25 - 1000))
 
 
+class TestReedSolomonAgainstReedsolo(unittest.TestCase):
+    """RS(48,34) and RS(30,18) correct at most t = nroots/2 byte errors. With t+1 or more errors a decoder must
+    reject the block or return a valid codeword within t errors of it; it may never report more than t
+    corrected errors. Codewords and the validity test come from reedsolo."""
+
+    def check(self, impl, nroots, n, rng, nerr):
+        import reedsolo
+        rs = reedsolo.RSCodec(nroots, fcr=120, prim=0x187, generator=2, c_exp=8)
+        data = bytes(rng.randrange(256) for _ in range(n - nroots))
+        block = bytearray(rs.encode(data))
+        for pos in rng.sample(range(n), nerr):
+            block[pos] ^= rng.randrange(1, 256)
+        result = impl(bytes(block), nroots)
+        if result is None:
+            return None if nerr > nroots // 2 else "rejected a correctable block"
+        fixed, count = result
+        if count > nroots // 2:
+            return f"reported {count} corrected errors, more than t = {nroots // 2}"
+        if not rs.check(rs.encode(fixed))[0] or sum(a != b for a, b in zip(rs.encode(fixed), block)) > nroots // 2:
+            return "accepted output is not a codeword within t of the received block"
+        if nerr <= nroots // 2 and fixed != data:
+            return "wrong correction within t"
+        return None
+
+    def test_c_and_python_at_and_beyond_the_radius(self):
+        import ctypes
+        import random
+        import uat as production_uat
+        lib = harness.lib()
+        lib.sb_uat_correct.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.POINTER(ctypes.c_int)]
+
+        def c_impl(block, nroots):
+            out, nerr = ctypes.create_string_buffer(34), ctypes.c_int()
+            if not lib.sb_uat_correct(block, len(block), out, ctypes.byref(nerr)):
+                return None
+            return out.raw[:len(block) - nroots], nerr.value
+
+        rng = random.Random(978)
+        bad = []
+        for name, impl in (("c", c_impl), ("python", production_uat.rs_correct)):
+            for nroots, n in ((14, 48), (12, 30)):
+                t = nroots // 2
+                for nerr in (t, t + 1, t + 2, t + 4):
+                    for _ in range(300):
+                        problem = self.check(impl, nroots, n, rng, nerr)
+                        if problem:
+                            bad.append((name, n, nerr, problem))
+        self.assertEqual(bad[:10], [], f"{len(bad)} failures")
+
+
 class TestRecordedCorpus(unittest.TestCase):
     def test_every_recorded_payload_decodes_as_dump978_does(self):
         payloads = harness.dump978_sample_payloads()

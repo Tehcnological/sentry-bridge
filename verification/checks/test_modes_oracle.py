@@ -84,6 +84,64 @@ class TestEmitterCategory(unittest.TestCase):
         self.assertEqual(bad, [], "(implementation, (tc, ca), CS-ACNS/ICD code, reported code)")
 
 
+def _c_cpr_global(even, odd):
+    import ctypes
+    lib = harness.lib()
+    lib.sbd_cpr_global.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_double, ctypes.c_double,
+                                   ctypes.POINTER(ctypes.c_double), ctypes.POINTER(ctypes.c_double)]
+    lat, lon = ctypes.c_double(), ctypes.c_double()
+    ok = lib.sbd_cpr_global(even, odd, 0.0, 1.0, ctypes.byref(lat), ctypes.byref(lon))
+    return (lat.value, lon.value) if ok else None
+
+
+def _c_cpr_local(msg, ref):
+    import ctypes
+    lib = harness.lib()
+    lib.sbd_cpr_local.argtypes = [ctypes.c_char_p, ctypes.c_double, ctypes.c_double, ctypes.c_double,
+                                  ctypes.POINTER(ctypes.c_double), ctypes.POINTER(ctypes.c_double)]
+    lat, lon = ctypes.c_double(), ctypes.c_double()
+    lib.sbd_cpr_local(msg, 360.0, ref[0], ref[1], ctypes.byref(lat), ctypes.byref(lon))
+    return lat.value, ((lon.value + 180) % 360) - 180
+
+
+class TestCprAgainstPyModeS(unittest.TestCase):
+    """Global and local CPR decoding in the C core against pyModeS, including the polar zones and both sides
+    of NL transition latitudes, where a wrong zone count moves an aircraft by whole zones."""
+
+    LATS = ([86.9, 87.0, 87.0001, 87.5, 88.0, 89.0, 89.9] + [-87.5, -89.0] +
+            [t + d for t in (10.47047130, 59.95459277, 72.89759183, 80.42020473, 86.53536998)
+             for d in (-0.0005, 0.0005)] + [0.0, 0.0001, 45.0, -45.0])
+
+    def test_global_pairs(self):
+        bad = []
+        for lat in self.LATS:
+            for lon in (-179.9, -100.0, 0.0, 0.05, 45.0, 120.5, 179.9):
+                even, odd = positions(0x123456, lat, lon, 4500)
+                want = pms.adsb.position(even.hex(), odd.hex(), 0, 1)
+                got = _c_cpr_global(even, odd)
+                if want is None or want[0] is None:
+                    if got is not None:
+                        bad.append((lat, lon, "pyModeS rejects the pair", got))
+                    continue
+                wlon = ((want[1] + 180) % 360) - 180
+                if got is None or abs(got[0] - want[0]) > 1e-6 or abs(((got[1] - wlon + 180) % 360) - 180) > 1e-6:
+                    bad.append((lat, lon, want, got))
+        self.assertEqual(bad, [])
+
+    def test_local_decode(self):
+        bad = []
+        for lat in self.LATS:
+            for lon in (-120.0, 0.0, 77.7):
+                ref = (lat - 0.3 if lat > 0 else lat + 0.3, lon + 0.2)
+                for msg in positions(0x123456, lat, lon, 4500):
+                    want = pms.adsb.position_with_ref(msg.hex(), *ref)
+                    got = _c_cpr_local(msg, ref)
+                    wlon = ((want[1] + 180) % 360) - 180
+                    if abs(got[0] - want[0]) > 1e-6 or abs(((got[1] - wlon + 180) % 360) - 180) > 1e-6:
+                        bad.append((lat, lon, want, got))
+        self.assertEqual(bad, [])
+
+
 class TestCDecoderAgainstPyModeS(unittest.TestCase):
     def check(self, msg):
         h = msg.hex()
