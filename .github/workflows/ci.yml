@@ -210,6 +210,11 @@ jobs:
           APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'verification-change-approved') }}
         run: |
           git worktree add --detach ../base "$BASE"
+          if [ ! -f ../base/verification/integrity/inventory.py ]; then
+            # The pull request that introduces verification/ has no base tool to be measured by: owner approval only.
+            [ "$APPROVED" = true ] && { echo "::warning::Base has no integrity tool; accepted on the owner's label"; exit 0; }
+            echo "::error::Base has no integrity tool; this change needs the owner's approval label"; exit 1
+          fi
           # The base's own inventory tool measures both trees, so the candidate cannot change the yardstick.
           python ../base/verification/integrity/inventory.py --root ../base snapshot --out ../base.json
           if python ../base/verification/integrity/inventory.py --root . check --base ../base.json --report dist/integrity.json; then
