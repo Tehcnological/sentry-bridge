@@ -12,6 +12,8 @@ are free for public repositories. The Windows and macOS jobs can instead run on 
 | Lint | `ubuntu-latest` | Python syntax and pyflakes rules (ruff), C with warnings as errors (GCC), clang static analyzer with findings as errors |
 | Linux (Python 3.10, 3.13) | `ubuntu-latest` | `tools/test_posix.py`: native build, full test suite, UDP smoke test, 100,000 corruption inputs under ASan and UBSan |
 | Sanitizers | `ubuntu-latest` | `tools/test_sanitizers.py`: the tests that drive the C core (parity, traffic, firmware, CLI, sbdecode) against an AddressSanitizer and UndefinedBehaviorSanitizer build; any report or skip fails |
+| Verification | `ubuntu-latest` | `verification/run.py`: checks against the GDL 90 ICD, the dump978 UAT decoder and pyModeS, whose expected values never come from this project's code; then, on pull requests, the test-integrity comparison with the base commit (removed tests, fewer assertions, looser tolerances, new skips, lowered thresholds, changed protected files). See [verification/README.md](../verification/README.md) |
+| libFuzzer | `ubuntu-latest` | The four `tools/libfuzzer` targets for 60 s each under ASan and UBSan, with GDL90 field-range invariants, from a corpus kept between runs on `master` |
 | Windows | `windows-latest` | `tools/Test-Local.ps1`: MSVC build, full test suite, packaged control tool and GUI smoke tests, 100,000 corruption inputs under ASan |
 | macOS | `macos-latest` | `tools/test_posix.py` |
 | Android | `ubuntu-latest` | Unsigned release APK with the pinned SDK, NDK and Gradle; package name and JNI exports in all three ABIs; `tools/test_android_diagnostics.py` |
@@ -22,6 +24,11 @@ are free for public repositories. The Windows and macOS jobs can instead run on 
 
 No test may be skipped on any runner: `tools/ci_report.py` fails the job if one is, and shows failed
 tests as annotations on the pull request.
+
+Nightly ([`.github/workflows/nightly.yml`](../.github/workflows/nightly.yml)): libFuzzer for 10 minutes per
+target, the corruption harness with a new logged seed, and the CLI tests under ThreadSanitizer. Weekly
+([`.github/workflows/weekly.yml`](../.github/workflows/weekly.yml)): the defect acceptance suite, which must detect
+every deliberate defect in `verification/defects/catalog.json`, and mutation samples. Neither is a required check.
 
 CodeQL ([`.github/workflows/codeql.yml`](../.github/workflows/codeql.yml)) analyzes the C and Python code
 on every pull request, every push to `master` and weekly, and posts its findings under Security > Code
