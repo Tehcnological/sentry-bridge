@@ -1,0 +1,95 @@
+{
+  "_source": "gdl90-icd (verification/sources.json): GDL 90 Data Interface Specification, 560-1058-00 Rev A, June 5 2007. Every value below is copied from the cited section and page of that document; none was produced by this project's code.",
+  "framing": {
+    "heartbeat_example": {
+      "section": "2.2.4", "page": 7,
+      "stream": "7E 00 81 41 DB D0 08 02 B3 8B 7E",
+      "note": "Represents a Heartbeat message including the Flags and the CRC value."
+    },
+    "byte_stuffing_examples": {
+      "section": "2.2.1", "page": 5,
+      "cases": [
+        {"text": "start of message ID #2 with second byte 0x7E", "clear_prefix": "02 7E", "stuffed_prefix": "7E 02 7D 5E"},
+        {"text": "start of message ID #3 with second byte 0x7D", "clear_prefix": "03 7D", "stuffed_prefix": "7E 03 7D 5D"},
+        {"text": "end of message with CRC value of 0x7D 0x7E", "clear_suffix": "7D 7E", "stuffed_suffix": "7D 5D 7D 5E 7E"}
+      ]
+    }
+  },
+  "heartbeat": {
+    "message_counts_example": {
+      "section": "3.1.4", "page": 12,
+      "uplink": 4, "basic_long": 567, "byte6": "22", "byte7": "37"
+    }
+  },
+  "traffic_report_example": {
+    "section": "3.5.2", "page": 25, "table": "Table 12",
+    "stated": {
+      "traffic_alert": false, "address_octal": "52642511", "address_hex": "AB4549",
+      "latitude": 44.90708, "longitude": -122.99488, "altitude_ft": 5000, "airborne": true,
+      "track_type": "true track", "nic": 10, "nacp": 9, "horizontal_velocity_kt": 123, "track_deg": 45,
+      "vertical_velocity_fpm": 64, "emergency": 0, "emitter": "Light", "callsign": "N825V"
+    },
+    "message": "14 00 AB 45 49 1F EF 15 A8 89 78 0F 09 A9 07 B0 01 20 01 4E 38 32 35 56 20 20 20 00"
+  },
+  "latitude_longitude_examples": {
+    "section": "3.5.1.3", "page": 19,
+    "cases": [
+      {"degrees": 0.0, "code": "000000"},
+      {"degrees": "+LSB", "code": "000001"},
+      {"degrees": "-LSB", "code": "FFFFFF"},
+      {"degrees": 45.0, "code": "200000"},
+      {"degrees": -45.0, "code": "E00000"},
+      {"degrees": 90.0, "code": "400000"},
+      {"degrees": -180.0, "code": "800000"},
+      {"degrees": "180-LSB", "code": "7FFFFF"}
+    ],
+    "lsb_degrees": "180 / 2^23"
+  },
+  "altitude_examples": {
+    "section": "3.5.1.4", "page": 20,
+    "cases": [
+      {"feet": -1000, "code": "000"}, {"feet": 0, "code": "028"}, {"feet": 1000, "code": "050"},
+      {"feet": 101350, "code": "FFE"}, {"feet": null, "code": "FFF"}
+    ]
+  },
+  "miscellaneous_field": {
+    "section": "3.5.1.5", "page": 20, "table": "Table 9",
+    "bits": {"airborne": 8, "extrapolated": 4, "track_type_mask": 3},
+    "track_types": {"0": "not valid", "1": "true track", "2": "magnetic heading", "3": "true heading"}
+  },
+  "horizontal_velocity": {
+    "section": "3.5.1.7", "page": 21,
+    "unavailable_code": "FFF", "hold_code": "FFE", "hold_from_kt": 4094
+  },
+  "vertical_velocity_examples": {
+    "section": "3.5.1.8", "page": 22,
+    "cases": [
+      {"fpm": 0, "code": "000"}, {"fpm": 64, "code": "001"}, {"fpm": -64, "code": "FFF"},
+      {"fpm": 32576, "code": "1FD"}, {"fpm": "> 32576", "code": "1FE"},
+      {"fpm": -32576, "code": "E03"}, {"fpm": "< -32576", "code": "E02"}, {"fpm": null, "code": "800"}
+    ]
+  },
+  "track": {"section": "3.5.1.9", "page": 22, "resolution_deg": "360/256", "north_code": 0, "south_code": 128},
+  "emitter_categories": {
+    "section": "3.5.1.10", "page": 23, "table": "Table 11",
+    "codes": {
+      "0": "No aircraft type information", "1": "Light (ICAO) < 15 500 lbs", "2": "Small - 15 500 to 75 000 lbs",
+      "3": "Large - 75 000 to 300 000 lbs", "4": "High Vortex Large", "5": "Heavy (ICAO) - > 300 000 lbs",
+      "6": "Highly Maneuverable > 5G acceleration and high speed", "7": "Rotorcraft", "8": "(Unassigned)",
+      "9": "Glider/sailplane", "10": "Lighter than air", "11": "Parachutist/sky diver",
+      "12": "Ultra light/hang glider/paraglider", "13": "(Unassigned)", "14": "Unmanned aerial vehicle",
+      "15": "Space/transatmospheric vehicle", "16": "(Unassigned)", "17": "Surface vehicle - emergency vehicle",
+      "18": "Surface vehicle - service vehicle", "19": "Point Obstacle (includes tethered balloons)",
+      "20": "Cluster Obstacle", "21": "Line Obstacle"
+    },
+    "example": {"code": "11", "meaning": "Surface Emergency Vehicle"}
+  },
+  "callsign": {"section": "3.5.1.11", "page": 23, "valid": "0-9, A-Z, and Space as trailing pad"},
+  "address_types": {"section": "3.5.1.2", "page": 19,
+    "codes": {"0": "ADS-B with ICAO address", "1": "ADS-B with Self-assigned address", "2": "TIS-B with ICAO address",
+              "3": "TIS-B with track file ID", "4": "Surface Vehicle", "5": "Ground Station Beacon"}},
+  "ownship_geo_altitude_examples": {
+    "section": "3.8", "page": 28,
+    "cases": [{"feet": -1000, "code": "FF38"}, {"feet": 0, "code": "0000"}, {"feet": 1000, "code": "00C8"}]
+  }
+}

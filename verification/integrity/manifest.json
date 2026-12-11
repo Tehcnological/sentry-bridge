@@ -1,0 +1,2889 @@
+{
+ "protected": {
+  ".github/ISSUE_TEMPLATE/bug_report.yml": "d10601328b32dc0549f66ef67ba41e304a34d278d03bfe26842d9f14c876dba4",
+  ".github/ISSUE_TEMPLATE/config.yml": "cf25682027335c72291c691aba87f48535f39b121e7758722d2a5cbc9f6a13da",
+  ".github/dependabot.yml": "432cafe1b5e3750029751f56934dac0db26ecb400ebb2168614479dac7ddbd65",
+  ".github/pull_request_template.md": "42c0671e41609682026d44d46aa159ae330831b499ac0e3ca4d4b7270727dc54",
+  ".github/workflows/ci.yml": "e7f9c833df6f3230a9c17f5aa01ffdfb07b82928dc4201f0c52959799bb66a1b",
+  ".github/workflows/codeql.yml": "c54a5bb2750d29eb0a493c85ab5863538a4e5bb3fc9facba389f1e290c4bdc91",
+  "CMakeLists.txt": "f167e66b66bae94322fd84824a4ba84601a2e56208045474203bfbb4b2a6ec60",
+  "docs/Decoder-Spec.md": "a7acd1aa5a0dc6d1693ab1dbd0aa09e664a6b7911aea95fc73271a95b53ada6a",
+  "ios/tests/BridgeUITests.swift": "3424750c6ee714a6272372eb86a96a5c7fb0055df0a39292f05637196b2705bf",
+  "ios/tests/WorkerSmoke.swift": "02e81dce88907e6fc4731a2359043fc71354c560c2a5df211179c25e9c6ff83c",
+  "ios/tests/test_ios_adapter.py": "830bd9b65d7752eb089139288391ed014bb2aff85362d49e9f030746d98fab10",
+  "tests/data/compat-sanitized.txt.gz": "cc741e55969dc22ee27fb893a5c86239426dccd3e376b77f315c9584f57cda46",
+  "tests/data/history-cases.json": "b7a55c8fbc936621a5557c9a6b375c6c29479b54a8f36a75962f0a6e191f3845",
+  "tests/data/route-cases.json": "3ff3d6ef03897e953487ba6349fd01a3b9aebb528d196eda655435b10c202996",
+  "tests/data/stats-cases.json": "8a2fc223fb308e1e7aac9309b6ad32662efcf577a9952584dff5c54e34766954",
+  "tests/jni/AndroidDiagnosticsReplay.java": "a69efd1202eb5be42a1faa9d7537f870c4eda6ec5d83aca6914ec262c0e022e3",
+  "tests/jni/JniReplay.java": "b15e164d189c3ed4b236a97343e34189cbb918c010f1157056af394b2a30a0c7",
+  "tests/jni/host/android/net/Network.java": "1a2fa20c26340a6221fcad4c6effe0e90d0a334b442fac8a0cca40bb4aebeee5",
+  "tests/jni/io/github/tehcnological/sentrybridge/SbCore.java": "539286e827dabc3e877da6d6df4b67fad5f2deefbe65aeb453efa3d308f72234",
+  "tests/sbcore_ffi.py": "e6b62ca36ca2a0c3127a81825900aad46ce83cb2d2404dbc071101562aba2a82",
+  "tests/test_altsource.py": "5a389813dc68ba3d71a0b315027b8b5b0f92887b74e64f79c300e5c9a3fa2f2b",
+  "tests/test_apk_matches.py": "457bb2bda8d869a22203c068011e1e3b290b5696f5840fa5c4cda4650b974ca6",
+  "tests/test_bridge.py": "7fe2edfeadcb972a5af6387393296b1422e21ab7c3f529bc83043af1623aa0f1",
+  "tests/test_bridge_uat.py": "68e43a4e06c8854cd6da8a83f371d23a1dd9a2f6884bfb6f6eb5b4c650dd4ab2",
+  "tests/test_ci_report.py": "f0413c812619dc9c6d3a3f3b2fb04b5db2dcc548de66d99deff2ff33c26876cb",
+  "tests/test_cli.py": "446cf49b3a408bc771b50a250df7d292c2c30d7ec8775dfa64745d5998147add",
+  "tests/test_clock.py": "44ad78202417b7c1c6118c43a06f6b10512e877aff27ed60d66eace20aa8a155",
+  "tests/test_core_parity.py": "1d0ab74dcb1460624978cf3b3bc0a8011768629e2427c20062a6433cb7846be0",
+  "tests/test_ctl.py": "a177567e971effe3cc17975f402919ea6fc4fb47ddfb02af0d19784e23f1e583",
+  "tests/test_ctl_logs.py": "4bd51d07a7ddd033a96f57c5b77a63e20b9853db1f4d23bc571b7da921251439",
+  "tests/test_efb_sweep.py": "cc1fda1e29cdad551e6c4654218dea08ab9cefc4e901a57a496647c8a4cc9c44",
+  "tests/test_firmware_common.py": "b1983885ca51b8523c96f33b53b36fdec95ef350108e14059358d3da1114a8b2",
+  "tests/test_gui_server.py": "29e13bb4d73dc74408387ea3984e822519bb159bce69fd2f1162a89c2ee4c3e5",
+  "tests/test_jni.py": "712e500111ff17987f69e68d97b780a234681be14a4d3b0ef8502153a2040e3d",
+  "tests/test_jni_coverage.py": "f19ccde359d39691d429be01b6bc3935596f97302e8d4b15bc0ea2620a891f3e",
+  "tests/test_legal_assets.py": "528302cef5b22240bc6dc33dc1be5a47c07fe7a324e9266049704267810efe8c",
+  "tests/test_network.py": "fa881764ae91b6f1fc5da77b746692713e25d464939fd0a1a7ed0a7f46b8a9a6",
+  "tests/test_platform_gui.py": "2460951471c3a29d4fcc523f706e99e73a21e277fb1fd77d2b3f82e714391d4e",
+  "tests/test_posix_runner.py": "ff12b0e811bfe0070ca9b2aac3e2a2c2f8a9cfe7fe5ce01020cf6318c89aa3f2",
+  "tests/test_preview_ui.py": "0729df8481d1cac137ad86ac1d76aacd18b90aef09206d469ea0d47040ccb2d6",
+  "tests/test_publish_release.py": "c2306f887e968d907a0e2b9f4e532f17b7e612addde0e7e8e71f63394b16abb2",
+  "tests/test_receiver_http.py": "c20cd92c0ff6e9139583929b1f1aca3e55c47d25e206fffc1145b44522b4b41f",
+  "tests/test_release_bundle.py": "d32c70ef8590239e138f0a532a432311a5f5c5bb6ea2ac485689d2d0ca390cf4",
+  "tests/test_routes.py": "de3345770190c5b0a53bf5a1c9a608fd3d956adb27eea56036a2e9f13cc84405",
+  "tests/test_sbdecode.py": "61744c92adb626cc9e92e2ec8f195a3ebfa81bb69256dc594d8b99830aaf016d",
+  "tests/test_traffic_semantics.py": "ad42cf8cfae552c810debdeb8e845cf1c1bec44ea4f067cf0e2e096a798a0f56",
+  "tests/test_uat.py": "9f7dc1eb9462c9ed943ea347360d41290a4feb738b32577964af0f695463008c",
+  "tests/test_version.py": "9af0770f3134676b9166da29aee7fc0312e89a15afeb3f1d61a362f72319bad5",
+  "tests/test_weather_check.py": "98abdcc2bc1af6c527acb23de043a2b30d0ea5840763f8afc763ff9a7c337e08",
+  "tests/test_web_route_sync.py": "fc16e6bcfe1679ac8d3593d438d100bdc04b1fa94169a2c709c95251c5e047cb",
+  "tests/test_ws_probe.py": "3368539f5fd0fe77b6fa5e6e9467a598398cc92bfb2c296c1352f60466d3f30f",
+  "tools/Test-Local.ps1": "eaa0c196072b3cea64f220f72f792c5b4c17067e09b3bc82796550a03104cbf9",
+  "tools/ci_report.py": "f98769ba36db17ed994c0b83e35f6cb7b32a740e614307c6860d8e8a994a14d4",
+  "tools/fuzz_core.c": "e55f170953ef72cf06529f923a3b02c3c674e06f54c110c9230c90f305b48350",
+  "tools/libfuzzer/fuzz.dict": "4cd1c83b4919a5520c8ff77cd78e12ffc0c102892ac84c23ddfb57d4d86fe201",
+  "tools/libfuzzer/fuzz_feed.c": "971f03bab6bcc5bf29de04f175b9595a6f24800e455abf7d7c741cd335f1e400",
+  "tools/libfuzzer/fuzz_helpers.c": "ccd1bad8e0bb7de1187efd83e84d4a48861477892752ee2b0041820aea25e5ef",
+  "tools/libfuzzer/fuzz_ws.c": "a41ec6474997dcf08b8a7357cbcb88ed655e681f13e8aefda0025bd89c00d7a6",
+  "tools/libfuzzer/run.sh": "502c962a6504d73c6cf65c9392ea1ae99e3d3dbfe68013de2affbfe121d05737",
+  "tools/run_tests.py": "b6eeb2c128f5cdc8a8a4e4deded4e648fa031bffbca4d828ed0a925d1f6e811d",
+  "tools/test_posix.py": "addc9cf0dd65f3c772975bf35cd98b36eb4c1cdc5fb99c77243cbcf8b19a8637",
+  "tools/test_sanitizers.py": "e239e2ec3ae95d1306d4886831f35cbeb6fd8910d7b440318d3d44a88ca3fde0",
+  "verification/adjudications.json": "7abb04a7451b6bb4abe38887663ce811320c1aef3390cef5d3734c6eab834c75",
+  "verification/checks/test_gdl90_icd.py": "82bf98e486179acfb8b60cc32e6fef77b3bc6e57b26f69cccf22fecb61b87df9",
+  "verification/checks/test_independence.py": "2d263acf509964f803c3d7ea21d5be57ce701cdb6b3b87c68098bdd3d13e5ee6",
+  "verification/checks/test_modes_oracle.py": "79f1eb27f0d6d167e3ea22d36ec2f44edf9f9f2cca32c7c8b74b0d8407483a68",
+  "verification/checks/test_requirements.py": "85a37c54f271d8c113563c9b71c42f0fcb8581a7faee6013bcf488acedde661d",
+  "verification/checks/test_uat_oracle.py": "08f68e83b523efa26d49702b0be97ddc6715cc859ea7afb2e3c82d08e1594b05",
+  "verification/harness.py": "1d4c17c4f1159c9e529616f5390913f02dcd22ed89e1ea0971eaad054e1d3822",
+  "verification/independent/adsb_builder.py": "b9f0dfbe34c0bcf01ff08dcce83a083b368cb838ed193425bfc6038ecea19021",
+  "verification/independent/gdl90_reader.py": "e058b8f84f6a7ee1ca726d2242701b8d484a75b657295768fed80a017e580e53",
+  "verification/independent/uat_builder.py": "5fd5c9de59fd634a5b30cd432d931ed6990ea171d75cf5d99bb8c02a6ef0580d",
+  "verification/integrity/inventory.py": "6a3100468512cd90db59efb073aac00ede6cc066271e4f21890d87c11b479fbb",
+  "verification/oracles/dump978/build.py": "0914d0c8497e4a1900cb92c1b56ede99f2548064c948c3f445c13914dcefbf86",
+  "verification/oracles/dump978/uat_oracle.c": "35d0a312833a3515640250fa3991b146373f2e1afe174874d9525f9e43a8d971",
+  "verification/policy.json": "fea8924e3e2c36cd2f048992420c980ac31761dd62bb526f8747f05b30c9ac75",
+  "verification/requirements.json": "3230ded84f3e758b90d70b3998721c976cea9cc2145d0adc9a08b28c78e5eae9",
+  "verification/run.py": "5c0c42c342999b6c37857e6ec2da996ee7a914938b0de6eca206ee6dc4d14d78",
+  "verification/sources.json": "b2595d918475e99548fa2ca82f1598a9b3a5ffb9994f5d999e763320f3822381",
+  "verification/uat_cases.py": "e980c4de860fbac2f9bdf9901e2febaa45282d864e7eb27b26b5c3e8382cd483",
+  "verification/uat_compare.py": "701184b5ab0496b2057b94a07fc2b1a51592f2194a125d05b2c06931b84b2885",
+  "verification/vectors/adsb_emitter_categories.json": "951ce13624b20f91c612677bb9327599c119bfcc60a6018b7db2e4c49aedce4d",
+  "verification/vectors/gdl90_icd_rev_a.json": "2162214e9e3440bc0bda94eafc4a3bdca7c857995967effd503268cf085b4fc2"
+ },
+ "tests": {
+  "tests:test_altsource.TestAltSource.test_a_rebuilt_version_replaces_its_entry": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_altsource.TestAltSource.test_published_source_matches_the_app": {
+   "asserts": 0,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_altsource.TestAltSource.test_releases_are_listed_newest_first_with_their_ipa": {
+   "asserts": 9,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_altsource.TestAltSource.test_wrong_bundle_or_changed_permissions_are_rejected": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_apk_matches.TestApkMatches.test_changed_or_malformed_zip_envelope_is_rejected": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_apk_matches.TestApkMatches.test_signed_apk_matches_only_its_own_unsigned_build": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge.TestBridgeAccuracy.test_bench_no_fix_no_ref": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge.TestBridgeAccuracy.test_emitter_category": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge.TestBridgeAccuracy.test_with_gps_fix": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge.TestBridgeBehaviour.test_changed_route_reports_only_a_new_usable_address": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge.TestBridgeBehaviour.test_garbage_does_not_crash": {
+   "asserts": 0,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge.TestBridgeBehaviour.test_keepalive_schedule": {
+   "asserts": 7,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge.TestBridgeBehaviour.test_malformed_receiver_http_is_reported_not_raised": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge.TestBridgeBehaviour.test_mode_s_frame_must_be_exactly_18_bytes": {
+   "asserts": 5,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge.TestBridgeBehaviour.test_ownship_filter_and_ghost_hint": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge.TestBridgeBehaviour.test_relay": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge.TestBridgeBehaviour.test_relay_fisb_uplink_intact": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge.TestBridgeBehaviour.test_source_filter": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge.TestBridgeBehaviour.test_stale_and_drop": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge.TestCapture.test_analyze_jsonl": {
+   "asserts": 8,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge.TestCapture.test_analyze_pcap_and_pcapng": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge.TestCapture.test_callsign_matches_pymodes_without_importing_it": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge.TestGDL90.test_byte_stuffing_and_multiframe": {
+   "asserts": 5,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge.TestGDL90.test_invalid_fields": {
+   "asserts": 5,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge.TestGDL90.test_known_crc": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge.TestGDL90.test_report_roundtrip": {
+   "asserts": 10,
+   "delta_max": null,
+   "places_min": 4,
+   "skips": 0
+  },
+  "tests:test_bridge.TestSockets.test_parse_announce": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge.TestSockets.test_udp_announced_app": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge.TestSockets.test_udp_static_dest": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge_uat.TestModeWatchdog.test_mid_stream_disable_is_left_alone": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge_uat.TestModeWatchdog.test_power_cycle_reverts_are_fixed_every_time": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge_uat.TestModeWatchdog.test_public_start_never_fires": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge_uat.TestModeWatchdog.test_starts_encrypted_retries_then_gives_up": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge_uat.TestPackagedEntry.test_double_click_detection": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge_uat.TestPackagedEntry.test_port_in_use_is_reported_not_raised": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge_uat.TestPowerSavings.test_check_against_http": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge_uat.TestPowerSavings.test_parse": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge_uat.TestPowerSavings.test_stream_starts_counts_gaps": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge_uat.TestPowerSavings.test_unreachable_is_logged_not_raised": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge_uat.TestUatTraffic.test_counts_match_what_was_sent": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge_uat.TestUatTraffic.test_ownship_filtered": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge_uat.TestUatTraffic.test_relay_skips_vendor_frames": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_bridge_uat.TestUatTraffic.test_reports_track_the_truth": {
+   "asserts": 9,
+   "delta_max": 64,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_ci_report.TestCiReport.test_failed_test_is_annotated": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_ci_report.TestCiReport.test_passing_report_with_a_byte_order_mark": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_ci_report.TestCiReport.test_report_from_a_failed_preflight_has_no_counts": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_ci_report.TestCiReport.test_skipped_test_fails": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_cli.TestCli.test_announced_destinations_are_bounded_and_never_this_bridge": {
+   "asserts": 5,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_cli.TestCli.test_auto_enable_and_power_savings_warning": {
+   "asserts": 10,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_cli.TestCli.test_broadcast_destination_is_rejected": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_cli.TestCli.test_efb_discovery": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_cli.TestCli.test_efb_on_this_device_shares_the_input_port": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_cli.TestCli.test_hostname_destination_is_accepted": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_cli.TestCli.test_keepalive_repeats_while_receiver_is_silent": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_cli.TestCli.test_no_auto_enable_without_flag_and_no_warning_when_off": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_cli.TestCli.test_port_in_use": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_cli.TestCli.test_rejects_invalid_timing_and_ports": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_cli.TestCli.test_sbs_and_aircraft_json_feeds": {
+   "asserts": 8,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_cli.TestCli.test_sbs_clients_that_close_free_their_slot_without_traffic": {
+   "asserts": 5,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_cli.TestCli.test_slow_sentry_web_server_does_not_pause_forwarding": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_clock.TestClockCorrections.test_wall_clock_jumps_do_not_extend_targets_or_change_retries": {
+   "asserts": 5,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_core_parity.TestParity.test_busy_traffic_global_decode": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_core_parity.TestParity.test_busy_traffic_ownship_filter_and_short_stale": {
+   "asserts": 0,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_core_parity.TestParity.test_busy_traffic_with_fixed_reference": {
+   "asserts": 0,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_core_parity.TestParity.test_crowded_sky_eviction": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_core_parity.TestParity.test_feeds": {
+   "asserts": 6,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_core_parity.TestParity.test_flight_log": {
+   "asserts": 27,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_core_parity.TestParity.test_garbage": {
+   "asserts": 0,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_core_parity.TestParity.test_helpers": {
+   "asserts": 6,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_core_parity.TestParity.test_mode_watchdog": {
+   "asserts": 0,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_core_parity.TestParity.test_oversized_frames_are_counted_as_bad": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_core_parity.TestParity.test_ownship_latitude_past_90_is_not_a_reference": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_core_parity.TestParity.test_range_plot": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_core_parity.TestParity.test_rs_matches_python": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_core_parity.TestParity.test_sanitized_real_recording": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_core_parity.TestParity.test_sim_no_fix": {
+   "asserts": 0,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_core_parity.TestParity.test_sim_with_fix_and_relay": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_core_parity.TestParity.test_source_filter_and_any_source": {
+   "asserts": 0,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_core_parity.TestParity.test_structured_fuzz_every_message_type": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_core_parity.TestParity.test_target_table_limit": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_core_parity.TestParity.test_traffic_callouts": {
+   "asserts": 7,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_core_parity.TestParity.test_uat_with_byte_errors": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_ctl.TestCtl.test_full_cycle": {
+   "asserts": 9,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_ctl.TestCtl.test_status_and_backup": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_ctl_logs.TestLogs.test_get_all_flags_columns_and_caps_size": {
+   "asserts": 9,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_ctl_logs.TestLogs.test_get_one_and_missing": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_ctl_logs.TestLogs.test_list": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_ctl_logs.TestLogs.test_log_names_stay_in_the_download_folder": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_efb_sweep.TestSweep.test_a_cancelled_sweep_finds_nothing": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_efb_sweep.TestSweep.test_a_device_answers_whether_it_accepts_or_refuses": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_efb_sweep.TestSweep.test_answering_probes_every_listed_address": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_efb_sweep.TestSweep.test_follow_never_picks_an_address_already_listed": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_efb_sweep.TestSweep.test_follow_switches_only_to_a_single_other_device": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_efb_sweep.TestSweep.test_sweep_lists_answering_devices_except_this_device_and_the_receiver": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_efb_sweep.TestSweep.test_sweeps_stay_on_the_receivers_network": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_firmware_common.TestFirmwareLoop.test_broadcasts_traffic_only_and_keeps_the_receiver_streaming": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_firmware_common.TestFirmwareLoop.test_busy_http_is_retried": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_firmware_common.TestFirmwareLoop.test_receiver_up_in_foreflight_mode_is_switched_back": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_firmware_common.TestFirmwareLoop.test_silent_receiver_is_contacted_every_5_s": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_firmware_common.TestFirmwareNotices.test_notice_files_named_in_the_notices_exist": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_a_route_changed_before_the_move_is_left_alone": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_a_route_saved_before_several_efbs_loads_as_a_list": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_a_silent_stats_connection_is_replaced": {
+   "asserts": 0,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_a_sweep_that_finds_only_listed_devices_moves_nothing": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_an_efb_is_not_moved_when_several_devices_answer_or_it_never_answered": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_an_efb_that_answers_the_sweep_again_is_kept": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_an_efb_that_moved_is_followed_to_the_only_other_device": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_auto_enable_requested_while_busy_runs_when_operation_finishes": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_auto_restore_keeps_only_recent_automatic_backups": {
+   "asserts": 5,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_auto_restore_survives_failed_backup_and_cleans_partial_file": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_auto_restore_then_manual_disable_is_respected": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_auto_restore_works_at_file_limit_after_receiver_restart": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_busy_configuration_and_conflicting_ports_rejected": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_capture_auto_stops_and_cannot_download_active_recording": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_close_finishes_shutdown_when_bridge_thread_is_slow": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_completed_backup_survives_later_job_failure": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_compressed_receiver_json_and_plain_text_acknowledgement": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_data_folder_is_private": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_diagnostic_worker_timeout_stops_the_process": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_discovery_list_is_bounded_pruned_and_cleared_on_restart": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_each_efb_shows_its_state_while_forwarding": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_exit_does_not_wait_for_a_running_receiver_job": {
+   "asserts": 5,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_exit_during_a_probe_starts_no_sweep_and_waits_for_the_follower": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_exit_during_a_slow_connect_sends_no_upgrade_request": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_exit_during_an_empty_log_download_requests_no_further_log": {
+   "asserts": 7,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_exit_during_automatic_backup_sends_nothing_further": {
+   "asserts": 10,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_exit_during_find_efb_cancels_and_waits_for_the_sweep": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_exit_stops_a_running_diagnostic_worker": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_exit_stops_a_sensor_reader_in_a_trickled_handshake_or_frame": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_exit_stops_a_sensor_reader_that_only_receives_pings": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_exit_stops_a_worker_and_its_children": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_failed_job_does_not_consume_file_slots": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_find_efb_adds_devices_found_by_the_sweep": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_find_efb_listens_for_announcements_while_stopped": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_find_efb_offers_only_valid_other_device_addresses": {
+   "asserts": 6,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_find_efb_uses_the_running_bridges_list": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_flight_log_left_by_a_crash": {
+   "asserts": 7,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_flight_log_once_a_second": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_flight_log_saved_after_stop": {
+   "asserts": 7,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_gps_fix_expires_when_heartbeats_stop_but_weather_continues": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_gps_status_follows_heartbeat_freshness_only": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_keepalive_never_waits_for_the_controller_lock": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_keepalive_schedule_and_one_request_at_a_time": {
+   "asserts": 7,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_logs_downloaded_with_limit_and_safe_archive_names": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_malformed_receiver_http_is_a_receiver_error": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_no_follow_while_no_receiver_data_arrives": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_non_loopback_local_output_cannot_feed_input_socket": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_one_silent_efb_of_two_is_replaced_in_place": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_only_complete_crc_valid_heartbeats_refresh_gps": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_packet_fault_is_logged_and_forwarding_continues": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_range_plot_reaches_the_status": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_real_forwarding_capture_and_check_share_input_socket": {
+   "asserts": 7,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_receiver_redirects_are_refused": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_receiver_settings_cannot_be_silently_discarded_by_simulator": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_receiver_switches_backup_and_packet_verification": {
+   "asserts": 5,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_recording_close_error_on_stop_releases_input_port": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_recording_failure_does_not_stop_weather_or_traffic_forwarding": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_repeated_packet_faults_do_not_stop_traffic_reports": {
+   "asserts": 5,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_restart_cancels_the_waiting_reader_and_uses_the_new_receiver": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_restart_during_a_trickled_frame_closes_the_old_reader_first": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_running_bridge_offers_a_remote_efb_on_port_4000": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_running_bridge_records_announcing_efbs_for_find_efb": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_runtime_adapter_matches_reference_with_filter_reference_and_full_weather": {
+   "asserts": 5,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_saved_files_survive_restart_and_index_cannot_escape_data_directory": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_sensors_come_from_the_statistics_websocket_while_forwarding": {
+   "asserts": 7,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_session_token_file_is_private_and_replaced_each_launch": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_session_token_waits_for_a_second_launch_reading_it": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_settings_save_keeps_the_saved_route_startable": {
+   "asserts": 5,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_settings_validation_and_persistence": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_simulator_receives_keepalive_outside_the_job_slot": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_simulator_restores_real_settings_and_blocks_external_output": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_traffic_callouts_numbered_for_the_page": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_two_silent_efbs_move_nothing_and_are_reported_once": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_unusable_saved_route_keeps_the_receiver_settings": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_update_check_reports_a_newer_stable_release_once_a_day": {
+   "asserts": 8,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_upload_analysis_weather_and_no_arbitrary_file_access": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_websocket_probe_uses_receiver_settings_and_exports_results": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUI.test_worker_timeout_stops_its_children": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUIHTTP.test_desktop_relaunch_reports_a_launch_failure_and_keeps_the_instance": {
+   "asserts": 8,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUIHTTP.test_desktop_second_launch_opens_a_one_time_url": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUIHTTP.test_exit_stays_available_and_cancels_a_running_job": {
+   "asserts": 7,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUIHTTP.test_first_window_fits_small_screens": {
+   "asserts": 5,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUIHTTP.test_http_routes_origin_checks_and_downloads": {
+   "asserts": 6,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUIHTTP.test_rejected_post_with_a_late_body_still_gets_its_reply": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUIHTTP.test_session_token_is_required_and_swapped_for_a_cookie": {
+   "asserts": 18,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_gui_server.TestGUIHTTP.test_start_gui_relaunch_reports_a_launch_failure_and_keeps_the_instance": {
+   "asserts": 7,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_jni.TestJni.test_altitude_freshness_and_address_namespaces": {
+   "asserts": 6,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_jni.TestJni.test_flight_log": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_jni.TestJni.test_message_id_counters_for_gui_include_only_crc_valid_frames": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_jni.TestJni.test_sim_traffic": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_jni.TestJni.test_sim_traffic_relay": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_jni.TestJni.test_traffic_callouts": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_jni.TestJni.test_watchdog_and_helpers": {
+   "asserts": 6,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_jni_coverage.TestJniCoverage.test_lf_crlf_and_python_310_names": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_jni_coverage.TestJniCoverage.test_skips_and_empty_coverage_fail": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_legal_assets.TestLegalAssets.test_notices_are_in_corresponding_source_inventory": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_legal_assets.TestLegalAssets.test_packaged_pages_and_native_notice_are_current": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_network.TestNetwork.test_foreign_sender_is_filtered_but_the_receiver_is_accepted": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_network.TestNetwork.test_large_stuffed_weather_and_multiple_frames_survive_udp": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_network.TestNetwork.test_relay_disabled_still_decodes_traffic_without_forwarding_weather": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_network.TestNetwork.test_stream_gap_expires_targets_and_recovers_without_restart": {
+   "asserts": 8,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_platform_gui.FrozenToolTests.test_discovery_retains_reference_protocol_behavior": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_platform_gui.FrozenToolTests.test_worker_rejects_arbitrary_executables": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_platform_gui.FrozenToolTests.test_worker_runs_capture_without_python_script_files": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_posix_runner.TestPosixRunner.test_jni_skip_or_failure_cannot_pass_the_gate": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_posix_runner.TestPosixRunner.test_other_skips_with_the_same_reason_are_rejected": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_posix_runner.TestPosixRunner.test_preflight_failure_invalidates_previous_success": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_posix_runner.TestPosixRunner.test_publication_skips_without_pwsh_are_allowed": {
+   "asserts": 0,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_posix_runner.TestPosixRunner.test_python_310_skip_names_and_stable_ids": {
+   "asserts": 0,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_posix_runner.TestPosixRunner.test_skip_reason_matches_the_publication_tests": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_preview_ui.TestPreviewUi.test_assets_meet_compressed_size_target": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_preview_ui.TestPreviewUi.test_compatibility_links_reach_real_sections": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_preview_ui.TestPreviewUi.test_dns_rebinding_host_and_cross_origin_post_rejected": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_preview_ui.TestPreviewUi.test_malformed_and_oversized_json_rejected": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_preview_ui.TestPreviewUi.test_old_webviews_and_icon_notice": {
+   "asserts": 6,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_preview_ui.TestPreviewUi.test_private_files_and_traversal_are_not_served": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_preview_ui.TestPreviewUi.test_public_assets_and_headers": {
+   "asserts": 7,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_preview_ui.TestPreviewUi.test_validation_api_never_applies_changes": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_publish_release.TestPublishRelease.test_a_repository_without_workflows_can_publish": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_publish_release.TestPublishRelease.test_an_unreadable_workflow_listing_prevents_upload": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_publish_release.TestPublishRelease.test_any_workflow_with_automatic_triggers_prevents_upload": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_publish_release.TestPublishRelease.test_automatic_ci_prevents_any_upload": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_publish_release.TestPublishRelease.test_commit_not_on_master_prevents_upload": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_publish_release.TestPublishRelease.test_draft_targeting_another_commit_is_not_published": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_publish_release.TestPublishRelease.test_existing_annotated_tag_at_the_commit_is_used": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_publish_release.TestPublishRelease.test_existing_draft_beyond_the_first_page_prevents_upload": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_publish_release.TestPublishRelease.test_existing_draft_for_the_tag_prevents_upload": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_publish_release.TestPublishRelease.test_existing_tag_at_another_commit_prevents_upload": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_publish_release.TestPublishRelease.test_failed_later_release_page_prevents_upload": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_publish_release.TestPublishRelease.test_late_tag_and_late_draft_are_waited_for": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_publish_release.TestPublishRelease.test_prerelease_switch_marks_a_plain_tag": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_publish_release.TestPublishRelease.test_published_tag_at_another_commit_fails_confirmation": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_publish_release.TestPublishRelease.test_publishes_only_after_complete_verified_upload": {
+   "asserts": 9,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_publish_release.TestPublishRelease.test_publishes_when_an_annotated_tag_points_to_the_commit": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_publish_release.TestPublishRelease.test_stderr_notices_do_not_corrupt_json": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_publish_release.TestPublishRelease.test_tag_pushed_during_upload_is_not_published": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_publish_release.TestPublishRelease.test_two_drafts_for_the_tag_are_not_published": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_publish_release.TestPublishRelease.test_uppercase_commit_is_sent_in_lowercase": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_publish_release.TestPublishRelease.test_wrong_upload_digest_leaves_a_draft": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_receiver_http.TestReceiverHttp.test_proxy_settings_are_ignored": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_receiver_http.TestReceiverHttp.test_redirects_are_not_followed": {
+   "asserts": 6,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestReleaseBundle.test_apk_tampering_is_rejected": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestReleaseBundle.test_bundle_tampering_and_wrong_commit_are_rejected": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestReleaseBundle.test_checkout_with_converted_line_endings_cannot_prepare": {
+   "asserts": 5,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestReleaseBundle.test_complete_bundle_and_matching_commit": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestReleaseBundle.test_entitlements_must_be_in_the_indexed_code_signature": {
+   "asserts": 6,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestReleaseBundle.test_firmware_is_not_distributed_yet": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestReleaseBundle.test_ios_export_changes_invalidate_local_release_reports": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestReleaseBundle.test_ios_only_release_keeps_other_platform_versions_and_assets_out": {
+   "asserts": 6,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestReleaseBundle.test_ios_only_release_requires_current_passing_host_and_ui_evidence": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestReleaseBundle.test_ipa_must_match_its_report_sources_version_and_be_unsigned": {
+   "asserts": 10,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestReleaseBundle.test_ipa_pins_every_file_the_xcode_project_uses_outside_ios": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestReleaseBundle.test_manifest_requires_all_validation": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestReleaseBundle.test_missing_asset_is_rejected": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestReleaseBundle.test_only_named_public_web_and_catalog_assets_are_selected": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestReleaseBundle.test_private_and_generated_ios_files_are_excluded_locally_and_remotely": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestReleaseBundle.test_public_assets_are_part_of_release_source_gate": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestReleaseBundle.test_remote_ios_export_must_be_complete_and_match_built_sources": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestReleaseBundle.test_renamed_bundle_cannot_publish_as_another_version": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestReleaseBundle.test_reviewed_ios_files_are_in_public_snapshot": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestReleaseBundle.test_signing_files_and_captures_are_never_in_source_manifest": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestReleaseBundle.test_skip_is_a_release_failure": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestReleaseBundle.test_source_archive_carries_exact_validated_bytes_and_licenses": {
+   "asserts": 6,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestReleaseBundle.test_source_content_checked_even_when_archive_hash_is_updated": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestReleaseBundle.test_sources_changed_since_tests": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestReleaseBundle.test_unverified_control_tool_is_rejected": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestReleaseBundle.test_unverified_or_changed_gui_is_rejected": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestWorkflowTriggers.test_workflows_that_can_start_on_a_release_or_tag": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_release_bundle.TestWorkflowTriggers.test_workflows_that_cannot": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_routes.TestPortSharing.test_an_efb_that_does_not_share_is_reported": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_routes.TestPortSharing.test_receiver_on_this_device_or_unset_cannot_share": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_routes.TestPortSharing.test_receiver_tools_bind_like_a_shared_route": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_routes.TestPortSharing.test_receiver_unicast_reaches_the_bridge_and_loopback_reaches_the_efb": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_routes.TestPortSharing.test_shared_input_follows_a_changed_route_and_explains_silence_once": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_routes.TestRoutes.test_getifaddrs_broadcast_lookup_handles_bsd_and_linux_layouts": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_routes.TestRoutes.test_invalid_ports_addresses_and_request_shapes_rejected": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_routes.TestRoutes.test_known_interface_broadcasts_cannot_be_selected": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_routes.TestRoutes.test_no_efb_hosts_cannot_turn_on_this_device": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_routes.TestRoutes.test_old_routes_upgrade_to_this_device_and_a_list": {
+   "asserts": 6,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_routes.TestRoutes.test_other_devices_on_every_host": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_routes.TestRoutes.test_shared_cases": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_routes.TestRoutes.test_this_device_sharing_warns_and_nothing_is_applied": {
+   "asserts": 5,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_routes.TestRoutes.test_v016_routes_upgrade_and_keep_their_port": {
+   "asserts": 6,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_sbdecode.TestDecodeApi.test_airborne_velocity": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": 2,
+   "skips": 1
+  },
+  "tests:test_sbdecode.TestDecodeApi.test_identification": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_sbdecode.TestDecodeApi.test_operational_status": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_sbdecode.TestDecodeApi.test_parse_ref": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_sbdecode.TestDecodeApi.test_position_and_global_cpr": {
+   "asserts": 5,
+   "delta_max": null,
+   "places_min": 5,
+   "skips": 1
+  },
+  "tests:test_sbdecode.TestDecodeApi.test_rejects": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_sbdecode.TestDecodeApi.test_uat_payload_and_fec_block_agree_with_reference": {
+   "asserts": 7,
+   "delta_max": null,
+   "places_min": 6,
+   "skips": 1
+  },
+  "tests:test_sbdecode.TestFeedApi.test_same_traffic_reports": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_sbdecode.TestSbdecodeCli.test_avr_hex_and_dump978_lines": {
+   "asserts": 7,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_sbdecode.TestSbdecodeCli.test_bad_arguments": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_sbdecode.TestSbdecodeCli.test_ref_places_a_single_message": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": 3,
+   "skips": 1
+  },
+  "tests:test_sbdecode.TestSbdecodeCli.test_sbs_out": {
+   "asserts": 5,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_sbdecode.TestSbdecodeCli.test_timestamped_replay_keeps_tracking_and_only_position_lines_get_lat": {
+   "asserts": 5,
+   "delta_max": null,
+   "places_min": 3,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestC256FrameRules.test_aircraft_beyond_half_a_zone_is_not_placed_at_its_alias": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestC256FrameRules.test_crowded_table_keeps_new_targets_long_enough_to_pair": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestC256FrameRules.test_df18_variants_need_their_own_parity": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestC256FrameRules.test_every_single_bit_error_is_rejected": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestC256FrameRules.test_full_table_evicts_an_unreported_target_first": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestC256FrameRules.test_full_table_evicts_the_farthest_positioned_target": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestC256FrameRules.test_full_table_ranks_a_moved_1090_target_by_its_new_position": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestC256FrameRules.test_full_table_ranks_a_moved_uat_target_by_its_new_position": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestC256FrameRules.test_full_table_ranks_distances_from_the_current_reference": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestC256FrameRules.test_full_table_without_reference_evicts_least_recently_heard": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestC256FrameRules.test_interleaved_newcomers_get_their_pair_in_a_full_table": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestC256FrameRules.test_more_aircraft_than_slots_are_still_shown": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestC256FrameRules.test_nic_follows_integrity_supplements": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestC256FrameRules.test_public_extended_squitter_vectors": {
+   "asserts": 8,
+   "delta_max": null,
+   "places_min": 4,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestC256FrameRules.test_sanitized_real_recording_is_not_rejected": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestC256FrameRules.test_time_of_reception_value_does_not_matter": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestC256FrameRules.test_uat_payload_type_must_match_length": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestC256FrameRules.test_velocity_and_track_age_on_their_own": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCFrameRules.test_aircraft_beyond_half_a_zone_is_not_placed_at_its_alias": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCFrameRules.test_crowded_table_keeps_new_targets_long_enough_to_pair": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCFrameRules.test_df18_variants_need_their_own_parity": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCFrameRules.test_every_single_bit_error_is_rejected": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCFrameRules.test_full_table_evicts_an_unreported_target_first": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCFrameRules.test_full_table_evicts_the_farthest_positioned_target": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCFrameRules.test_full_table_ranks_a_moved_1090_target_by_its_new_position": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCFrameRules.test_full_table_ranks_a_moved_uat_target_by_its_new_position": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCFrameRules.test_full_table_ranks_distances_from_the_current_reference": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCFrameRules.test_full_table_without_reference_evicts_least_recently_heard": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCFrameRules.test_interleaved_newcomers_get_their_pair_in_a_full_table": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCFrameRules.test_more_aircraft_than_slots_are_still_shown": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCFrameRules.test_nic_follows_integrity_supplements": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCFrameRules.test_public_extended_squitter_vectors": {
+   "asserts": 8,
+   "delta_max": null,
+   "places_min": 4,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCFrameRules.test_sanitized_real_recording_is_not_rejected": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCFrameRules.test_time_of_reception_value_does_not_matter": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCFrameRules.test_uat_payload_type_must_match_length": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCFrameRules.test_velocity_and_track_age_on_their_own": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCTraffic.test_address_namespaces_keep_distinct_callsigns_and_altitudes": {
+   "asserts": 5,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCTraffic.test_alternating_altitude_sources_and_pressure_freshness": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCTraffic.test_closely_spaced_messages_keep_the_track": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCTraffic.test_global_fix_beyond_local_cpr_radius": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCTraffic.test_gnss_only_has_position_and_unknown_pressure_altitude": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": 4,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCTraffic.test_local_cpr_folds_longitude": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCTraffic.test_monotonic_ages_at_boot_and_after_long_uptime": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCTraffic.test_operational_status_sets_nacp_only_for_versions_with_the_field": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCTraffic.test_ownship_filter_preserves_non_icao_namespaces": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCTraffic.test_repeated_jumps_cannot_return_through_fallback_decodes": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCTraffic.test_same_icao_can_fuse_across_bands": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCTraffic.test_surface_jump_is_rejected": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCTraffic.test_surface_operational_status_and_reserved_subtypes": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCTraffic.test_track_resumes_at_the_last_fix_or_reacquires_after_30_s": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCTraffic.test_uat_accuracy_unknown_until_mode_status": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCTraffic.test_uat_geometric_primary_uses_pressure_auxiliary": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestCTraffic.test_unavailable_baro_altitude_clears_previous_value": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_traffic_semantics.TestPythonFrameRules.test_aircraft_beyond_half_a_zone_is_not_placed_at_its_alias": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonFrameRules.test_crowded_table_keeps_new_targets_long_enough_to_pair": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonFrameRules.test_df18_variants_need_their_own_parity": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonFrameRules.test_every_single_bit_error_is_rejected": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonFrameRules.test_full_table_evicts_an_unreported_target_first": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonFrameRules.test_full_table_evicts_the_farthest_positioned_target": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonFrameRules.test_full_table_ranks_a_moved_1090_target_by_its_new_position": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonFrameRules.test_full_table_ranks_a_moved_uat_target_by_its_new_position": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonFrameRules.test_full_table_ranks_distances_from_the_current_reference": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonFrameRules.test_full_table_scan_reuses_distances_until_the_reference_moves": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonFrameRules.test_full_table_without_reference_evicts_least_recently_heard": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonFrameRules.test_interleaved_newcomers_get_their_pair_in_a_full_table": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonFrameRules.test_more_aircraft_than_slots_are_still_shown": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonFrameRules.test_nic_follows_integrity_supplements": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonFrameRules.test_public_extended_squitter_vectors": {
+   "asserts": 8,
+   "delta_max": null,
+   "places_min": 4,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonFrameRules.test_sanitized_real_recording_is_not_rejected": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonFrameRules.test_time_of_reception_value_does_not_matter": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonFrameRules.test_uat_payload_type_must_match_length": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonFrameRules.test_velocity_and_track_age_on_their_own": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonTraffic.test_address_namespaces_keep_distinct_callsigns_and_altitudes": {
+   "asserts": 5,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonTraffic.test_alternating_altitude_sources_and_pressure_freshness": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonTraffic.test_closely_spaced_messages_keep_the_track": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonTraffic.test_global_fix_beyond_local_cpr_radius": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonTraffic.test_gnss_only_has_position_and_unknown_pressure_altitude": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": 4,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonTraffic.test_local_cpr_folds_longitude": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonTraffic.test_monotonic_ages_at_boot_and_after_long_uptime": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonTraffic.test_operational_status_sets_nacp_only_for_versions_with_the_field": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonTraffic.test_ownship_filter_preserves_non_icao_namespaces": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonTraffic.test_repeated_jumps_cannot_return_through_fallback_decodes": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonTraffic.test_same_icao_can_fuse_across_bands": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonTraffic.test_surface_jump_is_rejected": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonTraffic.test_surface_operational_status_and_reserved_subtypes": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonTraffic.test_track_resumes_at_the_last_fix_or_reacquires_after_30_s": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonTraffic.test_uat_accuracy_unknown_until_mode_status": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonTraffic.test_uat_geometric_primary_uses_pressure_auxiliary": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_traffic_semantics.TestPythonTraffic.test_unavailable_baro_altitude_clears_previous_value": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_uat.TestDecode.test_corrected_frame_decodes": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": 4,
+   "skips": 0
+  },
+  "tests:test_uat.TestDecode.test_rejects_other_ids_and_lengths": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_uat.TestDecode.test_southern_and_western_hemispheres": {
+   "asserts": 5,
+   "delta_max": 1,
+   "places_min": 4,
+   "skips": 0
+  },
+  "tests:test_uat.TestDecode.test_squawk_field_is_not_a_flight_id": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_uat.TestDecode.test_state_vector_and_mode_status": {
+   "asserts": 19,
+   "delta_max": 1,
+   "places_min": 4,
+   "skips": 0
+  },
+  "tests:test_uat.TestReedSolomon.test_clean": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_uat.TestReedSolomon.test_encode_roundtrip_both_lengths": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_uat.TestReedSolomon.test_parity_matches_independent_implementation": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 2
+  },
+  "tests:test_uat.TestReedSolomon.test_random_corruption": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_uat.TestReedSolomon.test_seeded_twelve_error_blocks_are_rejected": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_uat.TestReedSolomon.test_seven_errors_fixed": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_uat.TestReedSolomon.test_uncorrectable_rejected": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_version.TestVersion.test_consistency_rule": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_version.TestVersion.test_full_release_requires_every_version_to_match_the_tag": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_version.TestVersion.test_tag_check": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_version.TestVersion.test_versions_agree": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_weather_check.TestWeatherCheck.test_bad_crc_and_wrong_length_are_reported_on_either_side": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_weather_check.TestWeatherCheck.test_changed_weather_with_a_valid_crc_is_rejected": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_weather_check.TestWeatherCheck.test_identical_messages_match_across_datagram_boundaries": {
+   "asserts": 5,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_weather_check.TestWeatherCheck.test_malformed_recording_returns_two": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_weather_check.TestWeatherCheck.test_missing_duplicate_is_not_hidden_by_a_set_comparison": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_weather_check.TestWeatherCheck.test_no_input_weather_is_inconclusive_and_returns_two": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_weather_check.TestWeatherCheck.test_original_capture_cannot_be_used_as_report_or_both_jsonl_inputs": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_weather_check.TestWeatherCheck.test_shared_pcap_filters_destination_port_not_source_port": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_web_route_sync.TestWebRouteSync.test_efb_list_on_the_shared_screen": {
+   "asserts": 41,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 1
+  },
+  "tests:test_web_route_sync.TestWebRouteSync.test_sensor_history_charts": {
+   "asserts": -1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_web_route_sync.TestWebRouteSync.test_traffic_callouts_spoken_once": {
+   "asserts": -1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_ws_probe.TestProbe.test_a_connect_slower_than_one_step_keeps_its_attempt": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_ws_probe.TestProbe.test_a_refused_first_address_falls_back_to_the_next": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_ws_probe.TestProbe.test_an_address_that_fails_at_once_falls_back_to_the_next": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_ws_probe.TestProbe.test_cancel_while_connecting_sends_nothing": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_ws_probe.TestProbe.test_collects_all_fields": {
+   "asserts": 9,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_ws_probe.TestProbe.test_message_and_recording_limits": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_ws_probe.TestProbe.test_refused_handshake_reports_headers": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_ws_probe.TestProbe.test_sensor_history_matches_shared_cases": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_ws_probe.TestProbe.test_sensor_values_match_shared_cases": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_ws_probe.TestProbe.test_timeout_mid_frame_loses_nothing": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestBridgesAgainstIcd.test_altitude_examples_end_to_end": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestBridgesAgainstIcd.test_every_output_frame_is_well_formed": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestBridgesAgainstIcd.test_ground_state_sets_on_ground_and_track": {
+   "asserts": 5,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestBridgesAgainstIcd.test_input_is_the_table12_aircraft_per_dump978": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestBridgesAgainstIcd.test_table12_byte_for_byte": {
+   "asserts": 7,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestBridgesAgainstIcd.test_vertical_velocity_end_to_end": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestPythonEncoderAgainstIcd.test_altitude_examples": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestPythonEncoderAgainstIcd.test_callsign_characters": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestPythonEncoderAgainstIcd.test_heartbeat_and_framing": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestPythonEncoderAgainstIcd.test_horizontal_velocity_limits": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestPythonEncoderAgainstIcd.test_no_position_zeroes_latitude_longitude_and_nic": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestPythonEncoderAgainstIcd.test_position_examples": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestPythonEncoderAgainstIcd.test_stated_decimal_position_is_within_one_code": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestPythonEncoderAgainstIcd.test_table12_byte_for_byte": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestPythonEncoderAgainstIcd.test_track_north_and_south": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestPythonEncoderAgainstIcd.test_vertical_velocity_examples": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestReaderAgainstIcdExamples.test_byte_stuffing_examples": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestReaderAgainstIcdExamples.test_heartbeat_example": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestReaderAgainstIcdExamples.test_message_count_example": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestReaderAgainstIcdExamples.test_table12_example": {
+   "asserts": 7,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestReaderAgainstIcdExamples.test_value_examples": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_independence.TestIndependence.test_independent_modules_import_no_production_code": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_independence.TestIndependence.test_oracle_adapter_includes_only_dump978_and_libc": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_modes_oracle.TestBuilderAgainstPyModeS.test_identification_and_position_read_back": {
+   "asserts": 6,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_modes_oracle.TestCDecoderAgainstPyModeS.test_public_and_built_messages": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_modes_oracle.TestCDecoderAgainstPyModeS.test_recorded_messages": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_modes_oracle.TestEmitterCategory.test_both_bridges_end_to_end": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_modes_oracle.TestEmitterCategory.test_c_decoder": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_modes_oracle.TestEmitterCategory.test_every_combination_is_what_pymodes_reads": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_requirements.TestDropAfter.test_identity_is_kept_until_the_drop_time_then_forgotten": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_requirements.TestSpeedGate.test_jump_beyond_the_gate_is_rejected_and_within_it_accepted": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_requirements.TestStaleDefault.test_reported_until_stale_then_not": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_uat_oracle.TestBuilderAgainstOracle.test_raw_codes_round_trip_through_dump978": {
+   "asserts": 6,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_uat_oracle.TestConstructedCoverage.test_constructed_payloads_decode_as_dump978_does": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_uat_oracle.TestConstructedCoverage.test_constructed_set_reaches_every_state": {
+   "asserts": 6,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_uat_oracle.TestRecordedCorpus.test_every_recorded_payload_decodes_as_dump978_does": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  }
+ },
+ "thresholds": {
+  "defect_suite_detection_required": "all",
+  "fuzz_core_iterations_min": 100000,
+  "libfuzzer_nightly_seconds_per_target_min": 600,
+  "libfuzzer_pr_seconds_per_target_min": 60,
+  "mutation_score_floor": {
+   "core/sbcore.c": null,
+   "core/sbdecode.c": null,
+   "gdl90.py": null,
+   "uat.py": null
+  },
+  "production_tests_min": 422,
+  "verification_checks_min": 31
+ },
+ "verification_checks": [
+  "test_gdl90_icd.TestBridgesAgainstIcd.test_altitude_examples_end_to_end",
+  "test_gdl90_icd.TestBridgesAgainstIcd.test_every_output_frame_is_well_formed",
+  "test_gdl90_icd.TestBridgesAgainstIcd.test_ground_state_sets_on_ground_and_track",
+  "test_gdl90_icd.TestBridgesAgainstIcd.test_input_is_the_table12_aircraft_per_dump978",
+  "test_gdl90_icd.TestBridgesAgainstIcd.test_table12_byte_for_byte",
+  "test_gdl90_icd.TestBridgesAgainstIcd.test_vertical_velocity_end_to_end",
+  "test_gdl90_icd.TestPythonEncoderAgainstIcd.test_altitude_examples",
+  "test_gdl90_icd.TestPythonEncoderAgainstIcd.test_callsign_characters",
+  "test_gdl90_icd.TestPythonEncoderAgainstIcd.test_heartbeat_and_framing",
+  "test_gdl90_icd.TestPythonEncoderAgainstIcd.test_horizontal_velocity_limits",
+  "test_gdl90_icd.TestPythonEncoderAgainstIcd.test_no_position_zeroes_latitude_longitude_and_nic",
+  "test_gdl90_icd.TestPythonEncoderAgainstIcd.test_position_examples",
+  "test_gdl90_icd.TestPythonEncoderAgainstIcd.test_stated_decimal_position_is_within_one_code",
+  "test_gdl90_icd.TestPythonEncoderAgainstIcd.test_table12_byte_for_byte",
+  "test_gdl90_icd.TestPythonEncoderAgainstIcd.test_track_north_and_south",
+  "test_gdl90_icd.TestPythonEncoderAgainstIcd.test_vertical_velocity_examples",
+  "test_gdl90_icd.TestReaderAgainstIcdExamples.test_byte_stuffing_examples",
+  "test_gdl90_icd.TestReaderAgainstIcdExamples.test_heartbeat_example",
+  "test_gdl90_icd.TestReaderAgainstIcdExamples.test_message_count_example",
+  "test_gdl90_icd.TestReaderAgainstIcdExamples.test_table12_example",
+  "test_gdl90_icd.TestReaderAgainstIcdExamples.test_value_examples",
+  "test_independence.TestIndependence.test_independent_modules_import_no_production_code",
+  "test_independence.TestIndependence.test_oracle_adapter_includes_only_dump978_and_libc",
+  "test_modes_oracle.TestBuilderAgainstPyModeS.test_identification_and_position_read_back",
+  "test_modes_oracle.TestCDecoderAgainstPyModeS.test_public_and_built_messages",
+  "test_modes_oracle.TestCDecoderAgainstPyModeS.test_recorded_messages",
+  "test_modes_oracle.TestEmitterCategory.test_both_bridges_end_to_end",
+  "test_modes_oracle.TestEmitterCategory.test_c_decoder",
+  "test_modes_oracle.TestEmitterCategory.test_every_combination_is_what_pymodes_reads",
+  "test_requirements.TestDropAfter.test_identity_is_kept_until_the_drop_time_then_forgotten",
+  "test_requirements.TestSpeedGate.test_jump_beyond_the_gate_is_rejected_and_within_it_accepted",
+  "test_requirements.TestStaleDefault.test_reported_until_stale_then_not",
+  "test_uat_oracle.TestBuilderAgainstOracle.test_raw_codes_round_trip_through_dump978",
+  "test_uat_oracle.TestConstructedCoverage.test_constructed_payloads_decode_as_dump978_does",
+  "test_uat_oracle.TestConstructedCoverage.test_constructed_set_reaches_every_state",
+  "test_uat_oracle.TestRecordedCorpus.test_every_recorded_payload_decodes_as_dump978_does"
+ ]
+}

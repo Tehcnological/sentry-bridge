@@ -1,0 +1,11 @@
+{
+  "_comment": "Product behaviour that no protocol specification defines. Values here are requirements, not facts about correctness: a check against them proves the code still does what was decided, nothing more. 'documented' cites the user documentation that states the value; 'pinned' marks a value taken from the current code that the owner has not yet ratified (a regression pin). Changing any value needs owner approval.",
+  "requirements": [
+    {"id": "REQ-STALE-DEFAULT", "value_s": 15, "status": "documented",
+     "source": "docs/Command-Line.md: --stale S, default 15: drop an aircraft S seconds after its last position; altitude, speed, track and vertical rate each also drop S seconds after their own last update."},
+    {"id": "REQ-DROP-AFTER", "value_s": 60, "status": "pinned",
+     "source": "bridge.py DROP_AFTER_S and core/sbcore.c DROP_AFTER_S; a silent target is forgotten (identity and all) after this long."},
+    {"id": "REQ-SPEED-GATE", "value_kt": 900, "slack_nm": 0.1, "status": "pinned",
+     "source": "bridge.py MAX_TARGET_KT and JUMP_SLACK_NM, core/sbcore.c: a new position farther from the last accepted one than value_kt allows in the elapsed time (plus slack) is rejected, within 30 s of that position."}
+  ]
+}

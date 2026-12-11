@@ -1,0 +1,31 @@
+{
+  "_comment": "Trusted verification policy. In the target architecture (verification/ARCHITECTURE.md) the copy that judges a pull request is read from the base commit, never from the candidate, and changes to it need the owner's approval. Thresholds may only rise.",
+  "protected_paths": [
+    ".github/**",
+    "CODEOWNERS",
+    "CMakeLists.txt",
+    "tests/**",
+    "ios/tests/**",
+    "tools/run_tests.py",
+    "tools/test_posix.py",
+    "tools/test_sanitizers.py",
+    "tools/ci_report.py",
+    "tools/Test-Local.ps1",
+    "tools/fuzz_core.c",
+    "tools/libfuzzer/**",
+    "docs/Decoder-Spec.md",
+    "verification/**"
+  ],
+  "allowed_skips": [
+    {"module": "test_publish_release", "reason": "PowerShell 7 (pwsh) is required for the publication tool tests", "runners": ["linux-local-only"]}
+  ],
+  "thresholds": {
+    "verification_checks_min": 31,
+    "production_tests_min": 422,
+    "fuzz_core_iterations_min": 100000,
+    "libfuzzer_pr_seconds_per_target_min": 60,
+    "libfuzzer_nightly_seconds_per_target_min": 600,
+    "defect_suite_detection_required": "all",
+    "mutation_score_floor": {"core/sbdecode.c": null, "core/sbcore.c": null, "gdl90.py": null, "uat.py": null}
+  }
+}

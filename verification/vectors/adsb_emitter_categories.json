@@ -1,0 +1,41 @@
+{
+  "_source": "easa-cs-acns-4 (verification/sources.json): EASA Easy Access Rules for CS-ACNS, Issue 4, Subpart D Appendices, Definition 13, Table 13 'Emitter Category Encoding' (pages 193-194 of 278): Sets A, B, C, D are identified by TYPE Codes 4, 3, 2 and 1. GDL90 codes are taken by meaning from gdl90-icd Table 11 (section 3.5.1.10, page 23). Reserved ADS-B codes have no GDL90 counterpart; this file maps them to GDL90 0 (No aircraft type information), which is a project decision recorded here, not a specification value.",
+  "mapping": [
+    {"tc": 4, "ca": 0, "meaning": "No ADS-B Emitter Category Information", "gdl90": 0},
+    {"tc": 4, "ca": 1, "meaning": "Light (< 7 031 kg (15 500 lbs))", "gdl90": 1},
+    {"tc": 4, "ca": 2, "meaning": "Small (7 031 to 34 019 kg)", "gdl90": 2},
+    {"tc": 4, "ca": 3, "meaning": "Large (34 019 to 136 078 kg)", "gdl90": 3},
+    {"tc": 4, "ca": 4, "meaning": "High-Vortex Large (aircraft such as B-757)", "gdl90": 4},
+    {"tc": 4, "ca": 5, "meaning": "Heavy (> 136 078 kg)", "gdl90": 5},
+    {"tc": 4, "ca": 6, "meaning": "High Performance (> 5g and > 400 knots)", "gdl90": 6},
+    {"tc": 4, "ca": 7, "meaning": "Rotorcraft", "gdl90": 7},
+    {"tc": 3, "ca": 0, "meaning": "No ADS-B Emitter Category Information", "gdl90": 0},
+    {"tc": 3, "ca": 1, "meaning": "Glider / Sailplane", "gdl90": 9},
+    {"tc": 3, "ca": 2, "meaning": "Lighter-than-Air", "gdl90": 10},
+    {"tc": 3, "ca": 3, "meaning": "Parachutist / Skydiver", "gdl90": 11},
+    {"tc": 3, "ca": 4, "meaning": "Ultralight / hang-glider / paraglider", "gdl90": 12},
+    {"tc": 3, "ca": 5, "meaning": "Reserved", "gdl90": 0, "decision": true},
+    {"tc": 3, "ca": 6, "meaning": "Unmanned Aerial Vehicle", "gdl90": 14},
+    {"tc": 3, "ca": 7, "meaning": "Space / Trans-atmospheric vehicle", "gdl90": 15},
+    {"tc": 2, "ca": 0, "meaning": "No ADS-B Emitter Category Information", "gdl90": 0},
+    {"tc": 2, "ca": 1, "meaning": "Surface Vehicle - Emergency Vehicle", "gdl90": 17},
+    {"tc": 2, "ca": 2, "meaning": "Surface Vehicle - Service Vehicle", "gdl90": 18},
+    {"tc": 2, "ca": 3, "meaning": "Point Obstacle (includes tethered balloons)", "gdl90": 19},
+    {"tc": 2, "ca": 4, "meaning": "Cluster Obstacle", "gdl90": 20},
+    {"tc": 2, "ca": 5, "meaning": "Line Obstacle", "gdl90": 21},
+    {"tc": 2, "ca": 6, "meaning": "Reserved", "gdl90": 0, "decision": true},
+    {"tc": 2, "ca": 7, "meaning": "Reserved", "gdl90": 0, "decision": true},
+    {"tc": 1, "ca": 0, "meaning": "No ADS-B Emitter Category Information", "gdl90": 0},
+    {"tc": 1, "ca": 1, "meaning": "Reserved", "gdl90": 0, "decision": true},
+    {"tc": 1, "ca": 2, "meaning": "Reserved", "gdl90": 0, "decision": true},
+    {"tc": 1, "ca": 3, "meaning": "Reserved", "gdl90": 0, "decision": true},
+    {"tc": 1, "ca": 4, "meaning": "Reserved", "gdl90": 0, "decision": true},
+    {"tc": 1, "ca": 5, "meaning": "Reserved", "gdl90": 0, "decision": true},
+    {"tc": 1, "ca": 6, "meaning": "Reserved", "gdl90": 0, "decision": true},
+    {"tc": 1, "ca": 7, "meaning": "Reserved", "gdl90": 0, "decision": true}
+  ],
+  "secondary_sources": [
+    "faa-ac-20-165b Table 1 gives the same category names (no codes).",
+    "J. Sun, The 1090 Megahertz Riddle (mode-s.org), identification chapter, lists TC 2 CA 3 as 'Ground obstruction' and CA 4-7 as reserved, disagreeing with CS-ACNS on CA 4 and 5; CS-ACNS is the regulatory text and is used here."
+  ]
+}
