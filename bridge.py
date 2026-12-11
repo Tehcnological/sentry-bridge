@@ -93,11 +93,12 @@ STREAM_GAP_S = 10.0            # silence longer than this means the Sentry (or b
 ENABLE_RETRY_S = 20.0          # auto-enable: wait between attempts
 ENABLE_MAX_TRIES = 3
 
-# GDL90 emitter categories from ADS-B (typecode, CA)
+# GDL90 emitter categories (GDL 90 ICD Table 11) from ADS-B (typecode, CA): sets A, B, C are type codes 4, 3, 2
+# (EASA CS-ACNS Table 13). Reserved codes and set D have no category.
 _EMITTER = {
     (4, 1): 1, (4, 2): 2, (4, 3): 3, (4, 4): 4, (4, 5): 5, (4, 6): 6, (4, 7): 7,
     (3, 1): 9, (3, 2): 10, (3, 3): 11, (3, 4): 12, (3, 6): 14, (3, 7): 15,
-    (2, 1): 17, (2, 3): 18, (2, 4): 19, (2, 5): 19, (2, 6): 19, (2, 7): 19,
+    (2, 1): 17, (2, 2): 18, (2, 3): 19, (2, 4): 20, (2, 5): 21,
 }
 # NIC implied by position typecode when the integrity supplements are 0 (DO-260B 2.2.3.2.3.1.3).
 # Only TC 11 and 16 change with supplements (nic_for); surface TC 7-8 keep this conservative value.

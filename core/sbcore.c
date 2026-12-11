@@ -252,7 +252,8 @@ static uint32_t bits(const uint8_t *m, int start, int n) {
 
 #include "sbdecode.c" /* 1090ES and UAT field decoding, written from docs/Decoder-Spec.md */
 
-/* GDL90 emitter categories from ADS-B (typecode, CA), as bridge.py _EMITTER */
+/* GDL90 emitter categories (GDL 90 ICD Table 11) from ADS-B (typecode, CA): sets A, B, C are type codes 4, 3, 2
+   (EASA CS-ACNS Table 13); reserved codes and set D have no category. As bridge.py _EMITTER */
 static int emitter_for(int tc, int ca) {
     if (tc == 4 && ca >= 1 && ca <= 7) return ca;
     if (tc == 3) {
@@ -260,7 +261,7 @@ static int emitter_for(int tc, int ca) {
         return m3[ca & 7];
     }
     if (tc == 2) {
-        static const int m2[8] = {0, 17, 0, 18, 19, 19, 19, 19};
+        static const int m2[8] = {0, 17, 18, 19, 20, 21, 0, 0};
         return m2[ca & 7];
     }
     return 0;
