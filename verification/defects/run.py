@@ -1,6 +1,6 @@
 """Defect-injection acceptance suite: every defect in catalog.json must be detected.
 
-    python verification/defects/run.py [--only D01,D02] [--jobs 4] [--report FILE]
+    python verification/defects/run.py [--only D01,D02] [--jobs 4] [--report FILE] [--catalog FILE]
 
 For each defect: copy the trusted tree to a temporary directory, apply the defect, build, and run the gates:
   production   tools/run_tests.py (the existing suite; skips are judged by the integrity gate)
@@ -8,8 +8,11 @@ For each defect: copy the trusted tree to a temporary directory, apply the defec
   verification verification/run.py (independent checks)
   integrity    verification/integrity/inventory.py check against a snapshot of the trusted tree
 A defect is detected when any gate fails. An unmodified copy ("baseline") runs first under the same
-conditions and must pass every gate, so a flaky gate cannot count as a detection. Linux or macOS only.
-Exit status 1 unless the baseline passes and every defect is detected.
+conditions and must pass every gate, so a flaky gate cannot count as a detection. A defect with an 'expect'
+list must also be caught for its intended reason: some failure ("gate:detail") contains one of its entries.
+A build failure never counts. Linux or macOS only.
+Exit status 1 unless the baseline passes and every defect is detected as intended. --catalog runs another
+catalog (for example a holdout set) whose entries may lack 'expect'; those are reported as detected or not.
 """
 import argparse
 import concurrent.futures
@@ -101,14 +104,14 @@ def evaluate(defect, base_snapshot, workdir, gates):
         if "production" in gates:
             rc = run([py, "tools/run_tests.py", "--report", str(logdir / "production.json"), "--allow-skips"],
                      tree, env, 1200, logdir / "production.log")
-            result["gates"]["production"] = {"failed": rc != 0, "detail": failing(logdir / "production.json")[:6]}
+            result["gates"]["production"] = {"failed": rc != 0, "detail": failing(logdir / "production.json")}
         if "fuzz" in gates:
             rc = run([str(out / "fuzz-core"), "100000"], tree, env, 900, logdir / "fuzz.log")
-            result["gates"]["fuzz"] = {"failed": rc != 0, "detail": f"exit {rc}"}
+            result["gates"]["fuzz"] = {"failed": rc != 0, "detail": [f"exit {rc}"] if rc else []}
         if "verification" in gates:
             rc = run([py, "verification/run.py", "--report", str(logdir / "verification.json")], tree, env, 900,
                      logdir / "verification.log")
-            result["gates"]["verification"] = {"failed": rc != 0, "detail": failing(logdir / "verification.json")[:6]}
+            result["gates"]["verification"] = {"failed": rc != 0, "detail": failing(logdir / "verification.json")}
         if "integrity" in gates:
             rc = run([py, "verification/integrity/inventory.py", "check", "--base", str(base_snapshot), "--report",
                       str(logdir / "integrity.json")], tree, env, 600, logdir / "integrity.log")
@@ -116,8 +119,13 @@ def evaluate(defect, base_snapshot, workdir, gates):
                 items = [f"{v['kind']}: {v['item']}" for v in json.loads((logdir / "integrity.json").read_text())]
             except (OSError, ValueError):
                 items = ["no report"]
-            result["gates"]["integrity"] = {"failed": rc != 0, "detail": items[:6]}
+            result["gates"]["integrity"] = {"failed": rc != 0, "detail": items}
     result["detected"] = any(g["failed"] for g in result["gates"].values())
+    failures = [f"{gate}:{item}" for gate, g in result["gates"].items() if g["failed"] and gate != "build"
+                for item in (g["detail"] or [""])]
+    if "expect" in defect:
+        result["as_intended"] = [f for f in failures if any(e in f for e in defect["expect"])][:6]
+        result["detected_as_intended"] = bool(result["as_intended"])
     result["detected_by_existing_gates"] = any(result["gates"].get(g, {}).get("failed") for g in ("build", "production", "fuzz"))
     result["seconds"] = round(time.monotonic() - started, 1)
     shutil.rmtree(tree, ignore_errors=True)
@@ -131,9 +139,10 @@ def main(argv=None):
     parser.add_argument("--gates", default=",".join(GATES))
     parser.add_argument("--report", type=Path, default=ROOT / "dist" / "defect-report.json")
     parser.add_argument("--workdir", type=Path)
+    parser.add_argument("--catalog", type=Path, default=CATALOG)
     args = parser.parse_args(argv)
     gates = set(args.gates.split(","))
-    defects = json.loads(CATALOG.read_text())["defects"]
+    defects = json.loads(args.catalog.read_text())["defects"]
     if args.only:
         wanted = set(args.only.split(","))
         defects = [d for d in defects if d["id"] in wanted]
@@ -148,19 +157,24 @@ def main(argv=None):
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
         results = list(pool.map(lambda d: evaluate(d, base_snapshot, workdir, gates), defects))
     undetected = [r["id"] for r in results if not r.get("detected")]
+    wrong_reason = [r["id"] for r in results if r.get("detected") and r.get("detected_as_intended") is False]
     report = {"baseline_clean": not baseline.get("detected") and "error" not in baseline, "baseline": baseline,
               "defects": results, "total": len(results), "detected": len(results) - len(undetected),
               "detected_by_existing_gates": sum(1 for r in results if r.get("detected_by_existing_gates")),
-              "undetected": undetected, "gates": sorted(gates)}
+              "undetected": undetected, "detected_for_another_reason": wrong_reason, "gates": sorted(gates),
+              "catalog": str(args.catalog)}
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(report, indent=1) + "\n")
     for r in results:
         hit = [g for g, v in r["gates"].items() if v["failed"]]
-        print(f"{r['id']}: {'DETECTED' if r.get('detected') else 'MISSED'} by {', '.join(hit) or 'nothing'}"
+        why = "" if "detected_as_intended" not in r else (" as intended" if r["detected_as_intended"] else
+                                                          " BUT NOT FOR ITS INTENDED REASON")
+        print(f"{r['id']}: {'DETECTED' if r.get('detected') else 'MISSED'} by {', '.join(hit) or 'nothing'}{why}"
               f"{' (' + r['error'] + ')' if 'error' in r else ''}")
     print(f"baseline clean: {report['baseline_clean']}; detected {report['detected']}/{report['total']}; "
-          f"existing gates alone {report['detected_by_existing_gates']}/{report['total']}")
-    return 0 if report["baseline_clean"] and not undetected else 1
+          f"existing gates alone {report['detected_by_existing_gates']}/{report['total']}; "
+          f"for another reason: {wrong_reason or 'none'}")
+    return 0 if report["baseline_clean"] and not undetected and not wrong_reason else 1
 
 
 if __name__ == "__main__":

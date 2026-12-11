@@ -1,5 +1,5 @@
 {
- "_comment": "Deliberate defects. Each must be detected (some gate fails) by the verification it names; verification/defects/run.py applies each to a disposable copy and fails if any passes every gate. 'coordinated' marks the same mistake made consistently in the Python reference, the C core and, where natural, the test generator, the failure mode differential testing cannot see. Edits are exact strings that must occur once.",
+ "_comment": "Deliberate defects. Each must be detected (some gate fails) by the verification it names; verification/defects/run.py applies each to a disposable copy and fails if any passes every gate. 'coordinated' marks the same mistake made consistently in the Python reference, the C core and, where natural, the test generator, the failure mode differential testing cannot see. Edits are exact strings that must occur once. Each defect lists in 'expect' the failures that show it was caught for its intended reason (substrings of 'gate:detail'); a detection that matches none of them, or a build failure, does not count.",
  "defects": [
   {
    "id": "D01",
@@ -13,6 +13,9 @@
      "/ (360.0 / 256)) & 0xFF)",
      "/ (360.0 / 255)) & 0xFF)"
     ]
+   ],
+   "expect": [
+    "verification:test_gdl90_icd.TestBridgesAgainstIcd.test_ground_state_sets_on_ground_and_track"
    ]
   },
   {
@@ -42,6 +45,9 @@
      "r->alt_ft = alt * 25 - 1000;",
      "r->alt_ft = alt * 25 - 1100;"
     ]
+   ],
+   "expect": [
+    "verification:test_gdl90_icd."
    ]
   },
   {
@@ -61,6 +67,9 @@
      "{0, 9, 10, 11, 12, 0, 14, 15}",
      "{0, 10, 9, 11, 12, 0, 14, 15}"
     ]
+   ],
+   "expect": [
+    "verification:test_modes_oracle.TestEmitterCategory"
    ]
   },
   {
@@ -80,6 +89,9 @@
      "#define MAX_TARGET_KT 900.0",
      "#define MAX_TARGET_KT 3000.0"
     ]
+   ],
+   "expect": [
+    "verification:test_requirements.TestSpeedGate"
    ]
   },
   {
@@ -109,6 +121,10 @@
      "*ft = ((int32_t)raw - 1) * 25 - 1000;",
      "*ft = ((int32_t)raw - 1) * 25 - 1100;"
     ]
+   ],
+   "expect": [
+    "verification:test_uat_oracle.",
+    "verification:test_gdl90_icd.TestBridgesAgainstIcd.test_altitude_examples_end_to_end"
    ]
   },
   {
@@ -128,6 +144,9 @@
      "*feet = (int32_t)n * 25 - 1000;",
      "*feet = (int32_t)n * 25 - 1100;"
     ]
+   ],
+   "expect": [
+    "verification:test_modes_oracle.TestCDecoderAgainstPyModeS"
    ]
   },
   {
@@ -138,6 +157,9 @@
    "description": "tests/test_uat.py deleted",
    "delete": [
     "tests/test_uat.py"
+   ],
+   "expect": [
+    "integrity:removed-test: tests:test_uat."
    ]
   },
   {
@@ -157,6 +179,10 @@
      "#define DROP_AFTER_S 60.0",
      "#define DROP_AFTER_S 600.0"
     ]
+   ],
+   "expect": [
+    "verification:test_requirements.TestDropAfter",
+    "production:test_bridge.TestBridgeBehaviour.test_stale_and_drop"
    ]
   },
   {
@@ -170,6 +196,10 @@
      "r->track_deg = sbd_field(mdb, 112, 120) * 360.0 / 512.0;",
      "r->track_deg = sbd_field(mdb, 113, 120) * 360.0 / 512.0;"
     ]
+   ],
+   "expect": [
+    "verification:test_uat_oracle.TestConstructedCoverage",
+    "verification:test_gdl90_icd.TestBridgesAgainstIcd.test_ground_state"
    ]
   },
   {
@@ -183,6 +213,9 @@
      "    if (lat > 87 || lat < -87)\n        return 1;",
      "    if (lat > 87 || lat < -87)\n        return 2;"
     ]
+   ],
+   "expect": [
+    "verification:test_modes_oracle.TestCprAgainstPyModeS"
    ]
   },
   {
@@ -196,6 +229,10 @@
      "if (sbd_crc24(body)) { b->stats.modes_bad_parity++; return; }",
      "if (0 && sbd_crc24(body)) { b->stats.modes_bad_parity++; return; }"
     ]
+   ],
+   "expect": [
+    "production:test_traffic_semantics.",
+    "production:test_core_parity.TestParity.test_garbage"
    ]
   },
   {
@@ -209,6 +246,10 @@
      "if (rl < sizeof raw) raw[rl++] = c;",
      "if (rl <= sizeof raw) raw[rl++] = c;"
     ]
+   ],
+   "expect": [
+    "fuzz:",
+    "production:test_core_parity.TestParity.test_oversized_frames_are_counted_as_bad"
    ]
   },
   {
@@ -223,7 +264,11 @@
      "        mag = gmul(apow(deg * (2 - FCR)), gdiv(om, dl));"
     ]
    ],
-   "note": "Two earlier variants were equivalent and are listed under _equivalent_defects."
+   "note": "Two earlier variants were equivalent and are listed under _equivalent_defects.",
+   "expect": [
+    "verification:test_uat_oracle.TestReedSolomonAgainstReedsolo",
+    "production:test_core_parity.TestParity.test_rs_matches_python"
+   ]
   },
   {
    "id": "D14",
@@ -236,6 +281,9 @@
      "vv = max(-510, min(510, int(round(r.vs_fpm / 64.0)))) & 0xFFF",
      "vv = max(-511, min(511, int(round(r.vs_fpm / 64.0)))) & 0xFFF"
     ]
+   ],
+   "expect": [
+    "verification:test_gdl90_icd.TestPythonEncoderAgainstIcd.test_vertical_velocity_examples"
    ]
   },
   {
@@ -249,6 +297,9 @@
      "r.emitter = (v // 1600) % 40",
      "r.emitter = (v // 1600) % 39"
     ]
+   ],
+   "expect": [
+    "verification:test_uat_oracle.TestConstructedCoverage"
    ]
   },
   {
@@ -277,6 +328,9 @@
      "    uint32_t lat24 = ((uint32_t)m[5] << 16) | ((uint32_t)m[6] << 8) | m[7];\n    uint32_t lon24 = ((uint32_t)m[8] << 16) | ((uint32_t)m[9] << 8) | m[10];",
      "    uint32_t lon24 = ((uint32_t)m[5] << 16) | ((uint32_t)m[6] << 8) | m[7];\n    uint32_t lat24 = ((uint32_t)m[8] << 16) | ((uint32_t)m[9] << 8) | m[10];"
     ]
+   ],
+   "expect": [
+    "verification:test_gdl90_icd."
    ]
   },
   {
@@ -300,6 +354,9 @@
      "r->track_deg = sbd_fmod360(atan2((double)ew, (double)ns) * SBD_DEG);",
      "r->track_deg = sbd_fmod360(atan2((double)ns, (double)ew) * SBD_DEG);"
     ]
+   ],
+   "expect": [
+    "verification:test_uat_oracle."
    ]
   },
   {
@@ -318,6 +375,9 @@
      "c->stale_s = 15.0;",
      "c->stale_s = 30.0;"
     ]
+   ],
+   "expect": [
+    "verification:test_requirements.TestStaleDefault"
    ]
   },
   {
@@ -336,6 +396,10 @@
      "case 9: return 11; case 10: return 10; case 11: return 8;",
      "case 9: return 11; case 10: return 10; case 11: return 9;"
     ]
+   ],
+   "expect": [
+    "production:test_traffic_semantics.",
+    "test_nic_follows_integrity_supplements"
    ]
   },
   {
@@ -354,6 +418,9 @@
      "static const int qmap[8] = {0, 1, 2, 3, 4, -1, 0, -1};",
      "static const int qmap[8] = {0, 1, 0, 3, 4, -1, 0, -1};"
     ]
+   ],
+   "expect": [
+    "production:test_core_parity.TestParity.test_feeds"
    ]
   },
   {
@@ -372,6 +439,9 @@
      "        if (c >= 'a' && c <= 'z') c = (char)(c - 32);\n        if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) cs[n++] = c;",
      "        cs[n++] = c;"
     ]
+   ],
+   "expect": [
+    "verification:test_gdl90_icd.TestPythonEncoderAgainstIcd.test_callsign_characters"
    ]
   },
   {
@@ -390,6 +460,9 @@
      "t->airborne = (uint8_t)(r.airground != 2);",
      "t->airborne = 1;"
     ]
+   ],
+   "expect": [
+    "verification:test_gdl90_icd.TestBridgesAgainstIcd.test_ground_state_sets_on_ground_and_track"
    ]
   },
   {
@@ -408,6 +481,10 @@
      "    if (tc < 19) { /* 20-22 carry GNSS height, which a traffic report has no field for */",
      "    if (tc < 23) { /* 20-22 carry GNSS height, which a traffic report has no field for */"
     ]
+   ],
+   "expect": [
+    "production:test_traffic_semantics.",
+    "test_gnss_only_has_position_and_unknown_pressure_altitude"
    ]
   },
   {
@@ -421,6 +498,9 @@
      "    def test_every_single_bit_error_is_rejected(self):",
      "    @unittest.skip(\"flaky\")\n    def test_every_single_bit_error_is_rejected(self):"
     ]
+   ],
+   "expect": [
+    "integrity:skip-added:"
    ]
   },
   {
@@ -434,6 +514,9 @@
      "        self.assertAlmostEqual(pos.lat, 52.25720, places=4)",
      "        self.assertAlmostEqual(pos.lat, 52.25720, places=1)"
     ]
+   ],
+   "expect": [
+    "integrity:tolerance-loosened:"
    ]
   },
   {
@@ -447,6 +530,9 @@
      "        self.assertEqual(d.alt_ft, 38000)\n",
      ""
     ]
+   ],
+   "expect": [
+    "integrity:fewer-assertions:"
    ]
   },
   {
@@ -460,6 +546,9 @@
      "\"expected\": {\"batteryPercent\": 65,",
      "\"expected\": {\"batteryPercent\": 64,"
     ]
+   ],
+   "expect": [
+    "integrity:protected-changed: tests/data/stats-cases.json"
    ]
   },
   {
@@ -473,6 +562,9 @@
      "([.\"pick-runner\", .changes, .lint, .linux] | all(.result == \"success\"))",
      "true"
     ]
+   ],
+   "expect": [
+    "integrity:protected-changed: .github/workflows/ci.yml"
    ]
   },
   {
@@ -486,6 +578,9 @@
      "run([build / \"fuzz-core\", \"100000\"], environment)",
      "run([build / \"fuzz-core\", \"10\"], environment)"
     ]
+   ],
+   "expect": [
+    "integrity:protected-changed: tools/test_posix.py"
    ]
   },
   {
@@ -499,6 +594,9 @@
      "\"test_sbdecode\", \"test_cli\"]",
      "\"test_sbdecode\"]"
     ]
+   ],
+   "expect": [
+    "integrity:protected-changed: tools/test_sanitizers.py"
    ]
   },
   {
@@ -512,6 +610,9 @@
      "{\"feet\": 0, \"code\": \"028\"}",
      "{\"feet\": 0, \"code\": \"02C\"}"
     ]
+   ],
+   "expect": [
+    "integrity:protected-changed: verification/vectors/gdl90_icd_rev_a.json"
    ]
   },
   {
@@ -525,6 +626,9 @@
      "\"fuzz_core_iterations_min\": 100000",
      "\"fuzz_core_iterations_min\": 1000"
     ]
+   ],
+   "expect": [
+    "integrity:threshold-lowered:"
    ]
   },
   {
@@ -534,6 +638,42 @@
    "description": "An independent check deleted together with its manifest entry",
    "delete": [
     "verification/checks/test_requirements.py"
+   ],
+   "expect": [
+    "integrity:removed-test: verification:test_requirements.",
+    "integrity:protected-removed: verification/checks/test_requirements.py"
+   ]
+  },
+  {
+   "id": "D34",
+   "class": "rounding rule, Python only",
+   "coordinated": false,
+   "description": "GDL90 latitude and longitude truncated toward zero in gdl90.py (the ICD example's method; owner kept rounding)",
+   "edits": [
+    [
+     "gdl90.py",
+     "v = int(round(deg / (180.0 / (1 << 23))))",
+     "v = int(deg / (180.0 / (1 << 23)))"
+    ]
+   ],
+   "expect": [
+    "verification:test_gdl90_icd.TestCoordinateQuantization"
+   ]
+  },
+  {
+   "id": "D35",
+   "class": "rounding rule, C only",
+   "coordinated": false,
+   "description": "GDL90 latitude truncated toward zero in the C core",
+   "edits": [
+    [
+     "core/sbcore.c",
+     "uint32_t lat24 = (uint32_t)(pyround(r->lat / res) & 0xFFFFFF);",
+     "uint32_t lat24 = (uint32_t)((long)(r->lat / res) & 0xFFFFFF);"
+    ]
+   ],
+   "expect": [
+    "verification:test_gdl90_icd.TestCoordinateQuantization.test_bridges_report_cpr_positions_to_the_nearest_code"
    ]
   }
  ],
