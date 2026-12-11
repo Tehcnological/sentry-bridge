@@ -5,6 +5,7 @@ reader in verification/independent/gdl90_reader.py, never with gdl90.py. The C e
 point, so it is driven end to end: a UAT payload (meaning confirmed by dump978) goes in, and the Traffic
 Report that sb_tick emits is compared with the ICD.
 """
+import math
 import random
 import unittest
 from fractions import Fraction
@@ -232,8 +233,8 @@ class TestBridgesAgainstIcd(unittest.TestCase):
             self.assertEqual((o["nic"], o["nac_p"]), (code, code))
             for name, reps in run_bridges(p).items():
                 self.assertEqual(len(reps), 1, (name, code))
-                self.assertLessEqual(reps[0].nic, 11, (name, code))
-                self.assertLessEqual(reps[0].nacp, 11, (name, code))
+                # sent as 0, "unknown" (owner-approved fix e47b2fe); any other value would claim a containment bound
+                self.assertEqual((reps[0].nic, reps[0].nacp), (0, 0), (name, code))
                 self.assertTrue(reps[0].position_valid, (name, code))
 
     def test_reserved_emergency_code_never_reaches_the_efb(self):
@@ -437,3 +438,56 @@ class TestPythonHeartbeatAndDecoder(unittest.TestCase):
                 self.assertEqual(len(reps), 1, (name, lat, lon))
                 self.assertLessEqual(angular_error_codes(reps[0].lat_code, truth[0], False), Fraction(1, 2) + Fraction(1, 10**6))
                 self.assertLessEqual(angular_error_codes(reps[0].lon_code, truth[1], True), Fraction(1, 2) + Fraction(1, 10**6))
+
+
+class TestPythonEncoderFieldLimits(unittest.TestCase):
+    """gdl90.encode_report and decode_report at the edges of their fields (ICD 3.5.1)."""
+
+    def encode(self, **kw):
+        return TestPythonEncoderAgainstIcd.encode(self, **kw)
+
+    def test_highest_defined_integrity_and_emergency_codes_pass_unchanged(self):
+        for nic, nacp in ((11, 11), (11, 0), (0, 11), (1, 1)):
+            r = icd.report(self.encode(nic=nic, nacp=nacp))
+            self.assertEqual((r.nic, r.nacp), (nic, nacp))
+        for code in range(16):
+            self.assertEqual(icd.report(self.encode(emergency=code)).emergency, code if code <= 6 else 0, code)
+        for code in range(12, 16):
+            self.assertEqual((icd.report(self.encode(nic=code, nacp=code)).nic,
+                              icd.report(self.encode(nic=code, nacp=code)).nacp), (0, 0), code)
+
+    def test_alert_and_address_type_nibbles(self):
+        import gdl90
+        for alert, at in ((1, 0), (0, 2), (1, 3), (1, 5)):
+            m = self.encode(alert=alert, addr_type=at)
+            r = icd.report(m)
+            self.assertEqual((r.alert_status, r.address_type, r.address), (alert, at, 0xAB4549))
+            d = gdl90.decode_report(m)
+            self.assertEqual((d.alert, d.addr_type, d.address), (alert, at, 0xAB4549))
+
+    def test_altitude_takes_the_nearest_25_ft_code(self):
+        """3.5.1.4: 25 ft resolution, offset 1,000 ft; between codes the nearest (the rounding decision of
+        SPECIFICATION-DECISIONS.md section 1 applied to altitude)."""
+        for feet in (5012, 5013, 4987, 4988, -1000, -988, 101337, 0, 24):
+            code = icd.report(self.encode(alt_ft=feet)).alt_code
+            self.assertLessEqual(abs(code * 25 - 1000 - feet), 12.5, feet)
+
+    def test_callsign_is_eight_characters_and_the_message_28_bytes(self):
+        for cs in ("ABCDEFGHIJ", "N825V", "", "ab-cd efgh 12"):
+            m = self.encode(callsign=cs)
+            self.assertEqual(len(m), 28, cs)
+            r = icd.report(m)
+            want = "".join(c for c in cs.upper() if c.isalnum())[:8]
+            self.assertEqual(r.callsign_raw, want.ljust(8).encode(), cs)
+
+    def test_decoder_rejects_a_short_report(self):
+        import gdl90
+        with self.assertRaises(ValueError):
+            gdl90.decode_report(hexbytes(V["traffic_report_example"]["message"])[:27])
+
+    def test_entropy_is_shannon_entropy_in_bits(self):
+        """gdl90.entropy (capture.py's encrypted-payload diagnostic): H = -sum p log2 p over byte values."""
+        import gdl90
+        for data, want in ((b"", 0.0), (b"aaaa", 0.0), (b"ab", 1.0), (b"aabb", 1.0), (bytes(range(256)), 8.0),
+                           (b"aaab", -(0.75 * math.log2(0.75) + 0.25 * math.log2(0.25)))):
+            self.assertAlmostEqual(gdl90.entropy(data), want, places=12, msg=data[:8])

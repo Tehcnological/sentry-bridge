@@ -135,7 +135,7 @@ def _evaluate(job, n):
     path.write_bytes("".join(mutated).encode())
     build = tree / "build" / "m"
     env = _env(build)
-    entry = {"line": i + 1, "op": label, "text": lines[i].strip()}
+    entry = {"line": i + 1, "col": a + 1, "op": label, "text": lines[i].strip()}
     if previous and previous.get("existing", previous["status"]) != "survived":
         return dict(entry, status=previous["status"], existing=previous.get("existing", previous["status"]))
     try:
@@ -177,10 +177,16 @@ def main(argv=None):
         return 1
     previous = {}
     if args.resume:
-        previous = {(r["line"], r["op"]): r for r in json.loads(args.resume.read_text())["results"]}
+        previous = {(r["line"], r.get("col"), r["op"]): r for r in json.loads(args.resume.read_text())["results"]}
     for n in range(args.jobs):
         SLOTS.put(n)
-    jobs = [(workdir, rel, lines, m, previous.get((m[0] + 1, m[4]))) for m in picked]
+    # reports without columns (older runs) resume by line and operator only when that pair is unambiguous
+    by_line = {}
+    for (ln, col, op), r in previous.items():
+        by_line.setdefault((ln, op), []).append(r)
+    jobs = [(workdir, rel, lines, m, previous.get((m[0] + 1, m[1] + 1, m[4]))
+             or (by_line.get((m[0] + 1, m[4]), [None, None])[0] if len(by_line.get((m[0] + 1, m[4]), [])) == 1 else None))
+            for m in picked]
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
         results = list(pool.map(evaluate, jobs))
     for r in results:
@@ -201,7 +207,7 @@ def main(argv=None):
     print(json.dumps(summary))
     for r in results:
         if r["status"] == "survived":
-            print(f"  survived {rel}:{r['line']} {r['op']}: {r['text']}")
+            print(f"  survived {rel}:{r['line']}:{r.get('col', '?')} {r['op']}: {r['text']}")
     return 0
 
 
