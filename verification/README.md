@@ -36,7 +36,6 @@ project's own decoder.
 | `defects/` | Deliberate defects that must all be detected for their intended reason (`run.py`), including coordinated and tampering cases; `--catalog` runs a holdout set kept outside the repository |
 | `mutation/` | Mutation runner scoring against the existing suite and with the independent checks; reviewed equivalent mutants |
 | `policy.json` | Protected paths and thresholds that may only rise |
-| `ARCHITECTURE.md` | How this becomes trustworthy against a hostile candidate, and the settings proposed for approval |
 
 ## Tiers
 

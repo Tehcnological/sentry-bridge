@@ -1,5 +1,5 @@
 {
-  "_comment": "Trusted verification policy. In the target architecture (verification/ARCHITECTURE.md) the copy that judges a pull request is read from the base commit, never from the candidate, and changes to it need the owner's approval. Thresholds may only rise.",
+  "_comment": "Trusted verification policy. In the target architecture the copy that judges a pull request is read from the base commit, never from the candidate, and changes to it need the owner's approval. Thresholds may only rise.",
   "protected_paths": [
     ".github/**",
     "CODEOWNERS",

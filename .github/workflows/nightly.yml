@@ -1,7 +1,7 @@
 name: Nightly
 
 # Longer and randomized verification on master (verification/README.md, tier "nightly"). Failures open no
-# issue by themselves yet; see verification/ARCHITECTURE.md for the reporting plan.
+# issue by themselves yet.
 on:
   schedule:
     - cron: '23 7 * * *'

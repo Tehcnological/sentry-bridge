@@ -8,7 +8,7 @@ tolerance and the skip markers of each test, the SHA-256 of every protected file
 and the policy thresholds. `check` compares the working tree with a snapshot taken from the trusted base and
 lists violations: removed tests, fewer assertions, looser tolerances, new skips, lowered thresholds, and
 protected files changed without an approval. In CI the base snapshot comes from the base commit, so a
-candidate cannot rewrite the yardstick it is measured with (verification/ARCHITECTURE.md).
+candidate cannot rewrite the yardstick it is measured with.
 """
 import argparse
 import ast

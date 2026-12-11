@@ -170,7 +170,7 @@ jobs:
 
   # Independent checks (verification/README.md): expected values from specifications and independent oracles,
   # plus the test-integrity comparison against the base commit. Advisory against a hostile candidate until the
-  # out-of-repository guard of verification/ARCHITECTURE.md is in place; it catches accidental weakening now.
+  # out-of-repository guard is in place; it catches accidental weakening now.
   verification:
     name: Verification
     needs: changes

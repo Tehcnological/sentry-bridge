@@ -65,7 +65,6 @@
   "tools/run_tests.py": "b6eeb2c128f5cdc8a8a4e4deded4e648fa031bffbca4d828ed0a925d1f6e811d",
   "tools/test_posix.py": "addc9cf0dd65f3c772975bf35cd98b36eb4c1cdc5fb99c77243cbcf8b19a8637",
   "tools/test_sanitizers.py": "e239e2ec3ae95d1306d4886831f35cbeb6fd8910d7b440318d3d44a88ca3fde0",
-  "verification/ARCHITECTURE.md": "b77051a16538c615acb7e3712d21901ef1824ba1f1b0e7be19fd864298f990b8",
   "verification/README.md": "2ef1db81c02506bcf8e0d8fb45d383ceaea9b5558c1cdab5be9d3d8033a0b15b",
   "verification/SPECIFICATION-DECISIONS.md": "93b9df9ab7e3b88f02779fdf4cd8094712f2814a0da69ee0216df68c7441af79",
   "verification/adjudications.json": "babacd8f85a9a86b03d05441a1b5442a4b7df6d985860d6ddf6680a88679bb76",
