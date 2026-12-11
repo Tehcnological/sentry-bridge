@@ -22,8 +22,9 @@ defaults:
     shell: bash
 
 env:
-  # The Sideload UI tests run in two shards. Shard 1 runs these slow ones (about half the time);
-  # shard 2 runs all the others, so a new test always runs.
+  # The Sideload UI tests run in two shards. Shard 1 runs these slow ones; shard 2 runs all the others, so
+  # a new test always runs. Measured 2026-11/12: shard 2 takes 1.4 to 1.9 times shard 1 (up to 41 min of
+  # test time). Rebalance from the ios-ui-durations artifacts: python tools/ios_ui_shards.py <files>.
   UI_SHARD_1: >-
     testCompatibilityNoticeBeforeStart testAlwaysLocationNoteHasOneVisibleContext testKeepRunningChooser
     testThisDeviceSwitchAndEFBList
@@ -470,9 +471,21 @@ jobs:
           done
           # A test that passed only on retry is reported, so a slow-simulator flake stays visible.
           jq -r 'select(.result == "Passed") | .testFailures[]? | "::warning::Passed on retry: \(.testIdentifierString): \(.failureText)"' build/ui-summary.json || true
+          # Per-test durations for tools/ios_ui_shards.py (the shard split is balanced from these, not guessed).
+          # Diagnostic only: a format change warns instead of failing the tests.
+          { xcrun xcresulttool get test-results tests --path "$result" > build/ui-tests.json &&
+            jq '[.. | objects | select(.nodeType? == "Test Case") | {name, seconds: (.durationInSeconds // null), result}]' build/ui-tests.json | tee build/ui-durations.json; } ||
+            echo "::warning::No per-test durations"
           jq -e --argjson n "$SKIPPED" '.skippedTests == $n' build/ui-summary.json > /dev/null || { echo "::error::Expected exactly $SKIPPED skipped UI tests"; exit 1; }
           # Shard 1 must run every listed test: a renamed test would otherwise drop out of both shards.
           [ "${{ matrix.shard }}" != 1 ] || jq -e --argjson n "$(wc -w <<< "$UI_SHARD_1")" '.totalTestCount == $n' build/ui-summary.json > /dev/null || { echo "::error::Shard 1 did not run every test in UI_SHARD_1"; exit 1; }
+      - name: Keep the test durations
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ios-ui-durations-${{ matrix.shard }}
+          path: build/ui-durations.json
+          retention-days: 90
       - name: Keep the UI test results of a failed run
         if: ${{ !success() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
