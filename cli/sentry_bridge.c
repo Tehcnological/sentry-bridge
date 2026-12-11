@@ -920,7 +920,7 @@ int main(int argc, char **argv) {
         for (line = SB_LICENSE_LINES; *line; ++line) fputs(*line, stdout);
         return 0;
     }
-    options o;
+    static options o; /* static: detached web and contact workers may still read it while main returns */
     int rc, dc = 0;
     mutex_init(&g_log_lock);
 #ifdef _WIN32
