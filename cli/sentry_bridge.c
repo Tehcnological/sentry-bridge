@@ -546,9 +546,19 @@ static int start_thread(LPTHREAD_START_ROUTINE fn) {
     return 1;
 }
 #else
+/* Workers start with SIGINT and SIGTERM blocked, so on_signal always runs on the main thread, the only one
+   that reads g_stop (a handler on another thread is a data race; ThreadSanitizer reports it). */
 static int start_thread(void *(*fn)(void *)) {
     pthread_t t;
-    if (pthread_create(&t, NULL, fn, NULL) != 0) return 0;
+    sigset_t block, old;
+    int ok;
+    sigemptyset(&block);
+    sigaddset(&block, SIGINT);
+    sigaddset(&block, SIGTERM);
+    pthread_sigmask(SIG_BLOCK, &block, &old);
+    ok = pthread_create(&t, NULL, fn, NULL) == 0;
+    pthread_sigmask(SIG_SETMASK, &old, NULL);
+    if (!ok) return 0;
     pthread_detach(t);
     return 1;
 }
