@@ -5,9 +5,14 @@ reader in verification/independent/gdl90_reader.py, never with gdl90.py. The C e
 point, so it is driven end to end: a UAT payload (meaning confirmed by dump978) goes in, and the Traffic
 Report that sb_tick emits is compared with the ICD.
 """
+import random
 import unittest
+from fractions import Fraction
+
+import pyModeS as pms
 
 import harness
+from independent import adsb_builder as adsb
 from independent import gdl90_reader as icd
 from independent.uat_builder import Payload, pack, signed11
 
@@ -253,3 +258,182 @@ class TestBridgesAgainstIcd(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ------------------------------------------------------------------ coordinate quantization
+# Section 3.5.1.3 defines latitude and longitude as 24-bit two's complement semicircles (LSB 180/2^23 degrees,
+# "approximately 2.14577e-5 degrees") with no rounding rule; the worked example (3.5.2) truncates toward zero.
+# Owner decision 2026-12-11: keep round-to-nearest provisionally (adjudication GDL90-LATLON-ROUNDING). These
+# checks hold every encoder to the nearest code, computed here with exact rational arithmetic: an error of at
+# most half a code, ties to either neighbour, longitude compared modulo 360 degrees.
+LSB_EXACT = Fraction(180, 1 << 23)
+
+
+def nearest_codes(deg):
+    """Every 24-bit code at the minimum angular distance from deg (two at an exact tie)."""
+    units = Fraction(deg) / LSB_EXACT
+    lo = units.numerator // units.denominator
+    cands = {lo: units - lo, lo + 1: lo + 1 - units}
+    best = min(cands.values())
+    return {k & 0xFFFFFF for k, d in cands.items() if d == best}
+
+
+def angular_error_codes(code, deg, modulo):
+    signed = code - (1 << 24) if code & 0x800000 else code
+    err = Fraction(deg) / LSB_EXACT - signed
+    if modulo:
+        err = (err + (1 << 23)) % (1 << 24) - (1 << 23)
+    return abs(err)
+
+
+BOUNDARY_DEGREES = [
+    0.0, float(LSB_EXACT / 4), -float(LSB_EXACT / 4), float(LSB_EXACT * 3 / 4), -float(LSB_EXACT * 3 / 4),
+    float(LSB_EXACT / 2), -float(LSB_EXACT / 2), float(LSB_EXACT * 3 / 2), -float(LSB_EXACT * 3 / 2),
+    45.0, -45.0, 90.0, -90.0, 90.0 - float(LSB_EXACT / 4), -90.0 + float(LSB_EXACT / 4),
+    44.90708, -44.90708, 33.4342, -111.9876, 1e-9, -1e-9,
+]
+BOUNDARY_LONGITUDES = BOUNDARY_DEGREES + [
+    -180.0, 180.0 - float(LSB_EXACT), 180.0 - float(LSB_EXACT / 4), 180.0 - float(LSB_EXACT * 3 / 4),
+    -180.0 + float(LSB_EXACT / 4), -122.99488, 122.99488, 179.9999999, -179.9999999,
+]
+
+
+class TestCoordinateQuantization(unittest.TestCase):
+    def encode(self, lat, lon):
+        import gdl90
+        msg, = icd.messages(gdl90.encode_report(gdl90.Report(
+            address=0xABCDEF, lat=lat, lon=lon, alt_ft=5000, airborne=True, nic=8, nacp=8, gs_kt=100, vs_fpm=0,
+            track_deg=0.0, track_type=1, emitter=1, callsign="TEST")))
+        return icd.report(msg)
+
+    def test_self_check_of_the_expected_codes(self):
+        """The rational arithmetic above, on values whose code the ICD states (3.5.1.3 examples)."""
+        self.assertEqual(nearest_codes(45.0), {0x200000})
+        self.assertEqual(nearest_codes(-45.0), {0xE00000})
+        self.assertEqual(nearest_codes(-180.0), {0x800000})
+        self.assertEqual(nearest_codes(180 - float(LSB_EXACT)), {0x7FFFFF})
+        self.assertEqual(nearest_codes(-float(LSB_EXACT)), {0xFFFFFF})
+        self.assertEqual(nearest_codes(float(LSB_EXACT / 2)), {0, 1})
+        self.assertEqual(nearest_codes(44.90708), {0x1FEF16})   # the example's 0x1FEF15 is truncation
+
+    def test_python_encoder_takes_the_nearest_code(self):
+        bad = []
+        for deg in BOUNDARY_DEGREES:
+            r = self.encode(deg, 0.0)
+            if r.lat_code not in nearest_codes(deg):
+                bad.append(("lat", deg, hex(r.lat_code), sorted(map(hex, nearest_codes(deg)))))
+        for deg in BOUNDARY_LONGITUDES:
+            r = self.encode(0.0, deg)
+            if angular_error_codes(r.lon_code, deg, modulo=True) > Fraction(1, 2):
+                bad.append(("lon", deg, hex(r.lon_code), sorted(map(hex, nearest_codes(deg)))))
+        self.assertEqual(bad, [])
+
+    def test_bridges_report_cpr_positions_to_the_nearest_code(self):
+        """Arbitrary positions through the 1090ES path of both bridges: pyModeS decodes the built CPR pair
+        (independent of both implementations), and the reported code must be within half a code of it."""
+        rng = random.Random(20261211)
+        cases = [(rng.uniform(-80, 80), rng.uniform(-180, 180)) for _ in range(150)]
+        cases += [(0.0001, 179.9999), (-0.0001, -179.9999), (85.0, 0.00001), (-85.0, -0.00001)]
+        for name in ("python", "c"):
+            bad = []
+            for i, (lat, lon) in enumerate(cases):
+                icao = 0xC00000 + i
+                even, odd = (adsb.df17(icao, adsb.airborne_position_me(lat, lon, 4500, o)) for o in (0, 1))
+                truth = pms.adsb.position(even.hex(), odd.hex(), 0, 1)
+                b = harness.both_bridges()[name]
+                b.feed(harness.sentry_modes_datagram(even), harness.SENTRY, 10.0)
+                b.feed(harness.sentry_modes_datagram(odd), harness.SENTRY, 10.1)
+                reps = [r for r in harness.reports(b.tick(11.0)) if r.address == icao]
+                if truth is None or len(reps) != 1:
+                    bad.append((i, lat, lon, truth, len(reps)))
+                    continue
+                r = reps[0]
+                e_lat = angular_error_codes(r.lat_code, truth[0], modulo=False)
+                e_lon = angular_error_codes(r.lon_code, truth[1], modulo=True)
+                if max(e_lat, e_lon) > Fraction(1, 2) + Fraction(1, 10**6):
+                    bad.append((i, truth, float(e_lat), float(e_lon)))
+            self.assertEqual(bad, [], name)
+
+
+class TestPythonHeartbeatAndDecoder(unittest.TestCase):
+    """gdl90.encode_heartbeat and the decoders bridge.py uses for the Sentry's own GDL90 output, against the
+    ICD (sections 3.1 and 3.5) and the ICD-based reader."""
+
+    def test_heartbeat_fields(self):
+        import gdl90
+        for gps in (True, False):
+            for uat in (True, False):
+                for ts in (0, 1, 0xFFFF, 0x10000, 0x10005, 86399):
+                    hb = icd.heartbeat(icd.messages(gdl90.encode_heartbeat(gps, ts, uat))[0])
+                    self.assertEqual((hb.gps_pos_valid, hb.uat_initialized, hb.timestamp_s), (gps, uat, ts))
+                    self.assertTrue(hb.utc_ok)
+                    self.assertFalse(hb.maint_required or hb.ident or hb.gps_batt_low or hb.addr_type_talkback)
+                    # the encoder is given no message counts, so it must not report any (3.1.4)
+                    self.assertEqual((hb.uplink_count, hb.basic_long_count), (0, 0))
+        # seconds since UTC midnight (3.1.3)
+        hb = icd.heartbeat(icd.messages(gdl90.encode_heartbeat(True, 86400 * 3 + 0x10007))[0])
+        self.assertEqual(hb.timestamp_s, 0x10007)
+
+    def test_heartbeat_decoder(self):
+        import gdl90
+        msg = icd.messages(hexbytes(V["framing"]["heartbeat_example"]["stream"]))[0]
+        for m in (msg, bytes([0, 0x81, 0xC1, 0x34, 0x12, 0, 0]), bytes([0, 0x48, 0x80, 0xFF, 0xFF, 0, 0])):
+            want, got = icd.heartbeat(m), gdl90.decode_heartbeat(m)
+            self.assertEqual((got["gps_pos_valid"], got["maint_req"], got["gps_batt_low"], got["uat_initialized"],
+                              got["utc_ok"], got["timestamp_s"]),
+                             (want.gps_pos_valid, want.maint_required, want.gps_batt_low, want.uat_initialized,
+                              want.utc_ok, want.timestamp_s), m.hex())
+
+    def test_report_decoder_on_table12(self):
+        import gdl90
+        s = V["traffic_report_example"]["stated"]
+        r = gdl90.decode_report(hexbytes(V["traffic_report_example"]["message"]))
+        self.assertEqual((r.address, r.alt_ft, r.airborne, r.nic, r.nacp, r.gs_kt, r.vs_fpm, r.emitter, r.callsign,
+                          r.emergency, r.track_type, r.alert, r.addr_type),
+                         (int(s["address_hex"], 16), s["altitude_ft"], s["airborne"], s["nic"], s["nacp"],
+                          s["horizontal_velocity_kt"], s["vertical_velocity_fpm"], 1, s["callsign"], s["emergency"], 1, 0, 0))
+        self.assertLess(abs(r.lat - s["latitude"]), 2 * LSB)
+        self.assertLess(abs(r.lon - s["longitude"]), 2 * LSB)
+        self.assertAlmostEqual(r.track_deg, s["track_deg"], delta=360 / 256)
+
+    def test_report_decoder_last_bytes(self):
+        """An eight-character call sign (bytes 20-27) and the emergency code (byte 28 high nibble)."""
+        import gdl90
+        m = bytearray(hexbytes(V["traffic_report_example"]["message"]))
+        m[19:27] = b"ABCD1234"
+        m[27] = 0x30
+        r, ref = gdl90.decode_report(bytes(m)), icd.report(bytes(m))
+        self.assertEqual((r.callsign, r.emergency), ("ABCD1234", 3))
+        self.assertEqual((ref.callsign_raw, ref.emergency), (b"ABCD1234", 3))
+
+    def test_one_missing_coordinate_is_no_position(self):
+        """3.5.1.3: a target with no valid position has latitude, longitude and NIC all zero."""
+        enc = TestPythonEncoderAgainstIcd.encode
+        for lat, lon in ((None, 10.0), (10.0, None)):
+            r = icd.report(enc(self, lat=lat, lon=lon))
+            self.assertEqual((r.lat_code, r.lon_code, r.nic), (0, 0, 0), (lat, lon))
+
+    def test_no_track_is_track_type_zero_end_to_end(self):
+        """Table 9: misc tt = 0 when track/heading is not valid. A 1090ES target with a position and no
+        velocity message has no track."""
+        even, odd = (adsb.df17(0xC0FFEE, adsb.airborne_position_me(33.5, -112.0, 4500, o)) for o in (0, 1))
+        for name, b in harness.both_bridges().items():
+            b.feed(harness.sentry_modes_datagram(even), harness.SENTRY, 10.0)
+            b.feed(harness.sentry_modes_datagram(odd), harness.SENTRY, 10.1)
+            r, = [r for r in harness.reports(b.tick(11.0)) if r.address == 0xC0FFEE]
+            self.assertEqual((r.misc & 3, r.track_code), (0, 0), name)
+
+    def test_positions_near_the_poles_and_antimeridian_end_to_end(self):
+        """Latitudes up to +/-90 and longitudes up to +/-180 are valid (3.5.1.3); pyModeS gives the truth."""
+        for name in ("python", "c"):
+            for i, (lat, lon) in enumerate(((89.3, 20.0), (-89.3, -20.0), (10.0, 179.6), (-10.0, -179.6))):
+                b = harness.both_bridges()[name]
+                icao = 0xC1C100 + i
+                even, odd = (adsb.df17(icao, adsb.airborne_position_me(lat, lon, 4500, o)) for o in (0, 1))
+                truth = pms.adsb.position(even.hex(), odd.hex(), 0, 1)
+                b.feed(harness.sentry_modes_datagram(even), harness.SENTRY, 10.0)
+                b.feed(harness.sentry_modes_datagram(odd), harness.SENTRY, 10.1)
+                reps = [r for r in harness.reports(b.tick(11.0)) if r.address == icao]
+                self.assertEqual(len(reps), 1, (name, lat, lon))
+                self.assertLessEqual(angular_error_codes(reps[0].lat_code, truth[0], False), Fraction(1, 2) + Fraction(1, 10**6))
+                self.assertLessEqual(angular_error_codes(reps[0].lon_code, truth[1], True), Fraction(1, 2) + Fraction(1, 10**6))

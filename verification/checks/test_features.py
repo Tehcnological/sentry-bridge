@@ -1,0 +1,382 @@
+"""Requirement checks for the features around the protocol core: traffic callouts, the flight log and its
+GPX/KML export, the range plot, the SBS and JSON feeds.
+
+No specification defines these; the requirements are the user documentation (docs/GUI-Controls.md) and the
+API contracts in core/sbcore.h, cited per test. Expected values are computed here, independently of both
+implementations: distances and bearings with the haversine formula below, times with Python's datetime,
+unit conversions from their definitions. Both bridges (Python reference and C core) are driven end to end
+through Sentry datagrams built from the ICD.
+"""
+import datetime
+import math
+import re
+import unittest
+import xml.etree.ElementTree as ET
+
+import harness
+from independent import adsb_builder as adsb
+from independent import gdl90_reader as icd
+from independent.uat_builder import Payload, pack, signed11
+
+OWN = (33.5, -112.0)
+EARTH_NM = 3440.065   # mean Earth radius in NM; distances below are checked to 0.05 NM
+
+
+def dist_nm(a, b):
+    p1, p2, dl = math.radians(a[0]), math.radians(b[0]), math.radians(b[1] - a[1])
+    h = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * EARTH_NM * math.asin(math.sqrt(h))
+
+
+def bearing_deg(a, b):
+    p1, p2, dl = math.radians(a[0]), math.radians(b[0]), math.radians(b[1] - a[1])
+    return math.degrees(math.atan2(math.sin(dl) * math.cos(p2),
+                                   math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl))) % 360
+
+
+def offset(origin, bearing, nm):
+    """The point nm from origin on the given true bearing (spherical, as dist_nm)."""
+    d, b = nm / EARTH_NM, math.radians(bearing)
+    p1, l1 = math.radians(origin[0]), math.radians(origin[1])
+    p2 = math.asin(math.sin(p1) * math.cos(d) + math.cos(p1) * math.sin(d) * math.cos(b))
+    l2 = l1 + math.atan2(math.sin(b) * math.sin(d) * math.cos(p1), math.cos(d) - math.sin(p1) * math.sin(p2))
+    return math.degrees(p2), (math.degrees(l2) + 540) % 360 - 180
+
+
+def ownship(lat=OWN[0], lon=OWN[1], alt_ft=5000, track=0.0, nic=8, nacp=9, track_valid=True):
+    """A Sentry ownship report (ICD 3.4, the Traffic Report layout with ID 10), framed per ICD 2.2."""
+    def s24(deg):
+        return round(deg / (180 / (1 << 23))) & 0xFFFFFF
+    m = bytearray(28)
+    m[0] = 10
+    m[2:5] = (0xABCDEF).to_bytes(3, "big")
+    m[5:8], m[8:11] = s24(lat).to_bytes(3, "big"), s24(lon).to_bytes(3, "big")
+    alt = (alt_ft + 1000) // 25
+    misc = 0x8 | (1 if track_valid else 0)          # airborne; tt = 1 true track, 0 not valid
+    m[11], m[12] = alt >> 4, (alt & 0xF) << 4 | misc
+    m[13] = nic << 4 | nacp
+    m[17] = round(track * 256 / 360) & 0xFF
+    m[19:27] = b"OWN     "
+    return icd.stuff(bytes(m))
+
+
+def modes_pair(icao, lat, lon, feet, df=17, ca=5):
+    return [harness.sentry_modes_datagram(adsb.df17(icao, adsb.airborne_position_me(lat, lon, feet, odd), ca=ca, df=df))
+            for odd in (0, 1)]
+
+
+def uat_datagram(address, lat, lon, qualifier=0, alt_raw=241, **kw):
+    fields = dict(mdb_type=1, qualifier=qualifier, address=address, lat_raw=round(lat * (1 << 24) / 360) & 0x7FFFFF,
+                  lon_raw=round(lon * (1 << 24) / 360) & 0xFFFFFF, alt_raw=alt_raw, nic=8, airground=0,
+                  vel_a=signed11(100), vel_b=signed11(0), vv_raw=0, emitter=1, callsign="UAT1", nacp=9)
+    fields.update(kw)
+    return harness.sentry_uat_datagram(pack(Payload(**fields)))
+
+
+def bridges(**kw):
+    return harness.both_bridges(**kw).items()
+
+
+def feed_all(b, datagrams, t0):
+    for i, d in enumerate(datagrams):
+        b.feed(d, harness.SENTRY, t0 + 0.01 * i)
+
+
+# ------------------------------------------------------------------ traffic callouts
+class TestCallouts(unittest.TestCase):
+    """docs/GUI-Controls.md "Traffic callouts" and core/sbcore.h sb_callouts: within 2 NM and 1000 ft, once per
+    approach, "Traffic, 2 o'clock, 1.5 miles, 500 feet above"; needs ownship's fix, altitude and track; ground
+    traffic and aircraft without an altitude are not called out."""
+
+    def run_case(self, b, target_feet=5500, bearing=90.0, nm=1.5, own=None, extra=(), now=10.0):
+        tgt = offset(OWN, bearing, nm)
+        feed_all(b, [own if own is not None else ownship()] + modes_pair(0xA11111, *tgt, target_feet) + list(extra), now)
+        b.tick(now + 0.5)
+        return b.callouts(now + 0.5), tgt
+
+    def test_text_clock_distance_and_height(self):
+        cases = [(90.0, 1.5, 5500), (0.0, 1.0, 4500), (215.0, 1.8, 5000), (300.0, 0.6, 5900), (180.0, 1.2, 4300)]
+        for name, _ in bridges():
+            for bearing, nm, feet in cases:
+                b = dict(bridges())[name]
+                text, tgt = self.run_case(b, feet, bearing, nm)
+                clock = round(bearing_deg(OWN, tgt) / 30) % 12 or 12
+                d = dist_nm(OWN, tgt)
+                h = round((feet - 5000) / 100) * 100
+                height = "same altitude" if h == 0 else f"{abs(h)} feet {'above' if h > 0 else 'below'}"
+                m = re.fullmatch(r"Traffic, (\d+) o'clock, (\d+\.\d) miles, (.+)\n", text)
+                self.assertIsNotNone(m, (name, bearing, text))
+                self.assertEqual(int(m.group(1)), clock, (name, bearing))
+                self.assertAlmostEqual(float(m.group(2)), d, delta=0.051, msg=(name, bearing))
+                self.assertEqual(m.group(3), height, (name, bearing))
+
+    def test_clock_is_relative_to_ownship_track(self):
+        for name, b in bridges():
+            text, tgt = self.run_case(b, bearing=90.0, own=ownship(track=90.0))
+            self.assertTrue(text.startswith("Traffic, 12 o'clock"), (name, text))
+
+    def test_once_per_approach_then_again_after_clearing(self):
+        for name, b in bridges():
+            text, _ = self.run_case(b)
+            self.assertTrue(text, name)
+            self.assertEqual(b.callouts(10.6), "", name)              # once
+            far = offset(OWN, 90.0, 3.5)                               # past the 3 NM clearing distance
+            feed_all(b, [ownship()] + modes_pair(0xA11111, *far, 5500), 12.0)
+            b.tick(12.5)
+            self.assertEqual(b.callouts(12.5), "", name)
+            near = offset(OWN, 90.0, 1.5)
+            feed_all(b, [ownship()] + modes_pair(0xA11111, *near, 5500), 14.0)
+            b.tick(14.5)
+            self.assertTrue(b.callouts(14.5).startswith("Traffic, 3 o'clock"), name)
+
+    def test_not_called(self):
+        for name in ("python", "c"):
+            def fresh():
+                return harness.both_bridges()[name]
+            # outside 2 NM or 1000 ft
+            self.assertEqual(self.run_case(fresh(), nm=2.3)[0], "", name)
+            self.assertEqual(self.run_case(fresh(), target_feet=6200)[0], "", name)
+            # no ownship track (ICD misc tt = 0)
+            self.assertEqual(self.run_case(fresh(), own=ownship(track_valid=False))[0], "", name)
+            # target without an altitude (altitude field 0: no altitude)
+            b = fresh()
+            tgt = offset(OWN, 90.0, 1.5)
+            noalt = []
+            for odd in (0, 1):
+                me = bytearray(adsb.airborne_position_me(*tgt, 5500, odd))
+                me[1], me[2] = 0, me[2] & 0x0F   # 12-bit altitude field (ME bits 9-20) zero: not available
+                noalt.append(harness.sentry_modes_datagram(adsb.df17(0xA22222, bytes(me))))
+            feed_all(b, [ownship()] + noalt, 10.0)
+            reps = [r for r in harness.reports(b.tick(10.5)) if r.address == 0xA22222]
+            self.assertEqual(len(reps), 1, name)            # reported, without altitude
+            self.assertEqual(reps[0].alt_code, 0xFFF, name)
+            self.assertEqual(b.callouts(10.5), "", name)
+            # ownship fix older than 10 s
+            b = fresh()
+            feed_all(b, [ownship()], 0.0)
+            tgt = offset(OWN, 90.0, 1.5)
+            feed_all(b, modes_pair(0xA11111, *tgt, 5500), 11.0)
+            b.tick(11.5)
+            self.assertEqual(b.callouts(11.5), "", name)
+
+
+# ------------------------------------------------------------------ flight log
+def gpx_points(text):
+    ns = {"g": "http://www.topografix.com/GPX/1/1"}
+    root = ET.fromstring(text)
+    return [[[(float(p.get("lat")), float(p.get("lon")), p.findtext("g:ele", None, ns), p.findtext("g:time", None, ns))
+              for p in seg.findall("g:trkpt", ns)] for seg in trk.findall("g:trkseg", ns)]
+            for trk in root.findall("g:trk", ns)]
+
+
+def export(name, log, kml=False):
+    import bridge
+    import sbcore_ffi
+    if name == "python":
+        return bridge.flight_export(log, kml)
+    return sbcore_ffi.flight_export(harness.lib(), log, kml)
+
+
+class TestFlightLog(unittest.TestCase):
+    """core/sbcore.h sb_flight_points and sb_flight_export: line format, UTC bounds, GPX 1.1 times and
+    elevations, segments split at gaps longer than 60 s, malformed lines skipped."""
+
+    def test_points_format(self):
+        tgt = offset(OWN, 45.0, 4.0)
+        utc = 1765432100.7
+        for name, b in bridges():
+            feed_all(b, [ownship(alt_ft=5000)] + modes_pair(0xA33333, *tgt, 7000), 10.0)
+            b.tick(10.5)
+            lines = b.flight_points(10.5, utc).splitlines()
+            self.assertEqual(len(lines), 2, (name, lines))
+            o, t = lines[0].split(","), lines[1].split(",")
+            self.assertEqual((o[0], o[1], o[4]), ("O", "1765432100", "5000"), name)
+            self.assertAlmostEqual(float(o[2]), OWN[0], delta=3e-5)
+            self.assertAlmostEqual(float(o[3]), OWN[1], delta=3e-5)
+            self.assertEqual((t[0], t[1], t[2], t[6]), ("T", "1765432100", "A33333", "7000"), name)
+            self.assertLess(dist_nm((float(t[4]), float(t[5])), tgt), 0.01, name)
+            self.assertEqual(b.flight_points(10.5, 946684799.0), "", name)     # clock never set
+            self.assertEqual(b.flight_points(10.5, 32503680000.0), "", name)
+
+    def test_traffic_beyond_10_nm_is_not_logged(self):
+        for name, b in bridges():
+            feed_all(b, [ownship()] + modes_pair(0xA44444, *offset(OWN, 10.0, 10.5), 7000), 10.0)
+            b.tick(10.5)
+            self.assertEqual(len(b.flight_points(10.5, 1765432100).splitlines()), 1, name)
+
+    TIMES = [946684800, 951782400, 951868799, 1709164800 + 3599, 1709164800 + 3600, 1709164800 + 7198,
+             1709164800 + 86399, 4107542400, 4107542400 + 86399 + 1, 13574563200, 32503679999]
+
+    def test_gpx_times_and_elevation(self):
+        log = "".join(f"O,{t},{33.5 + i * 1e-4:.6f},-112.000000,{1000 + i}\n" for i, t in enumerate(self.TIMES))
+        for name in ("python", "c"):
+            tracks, first, text = export(name, log.encode())
+            self.assertEqual((tracks, first), (1, self.TIMES[0]), name)
+            pts = [p for seg in gpx_points(text)[0] for p in seg]
+            self.assertEqual(len(pts), len(self.TIMES), name)
+            for (lat, lon, ele, when), t, i in zip(pts, self.TIMES, range(len(self.TIMES))):
+                want = datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                self.assertEqual(when, want, (name, t))
+                self.assertAlmostEqual(float(ele), (1000 + i) * 0.3048, delta=0.051)
+
+    def test_segments_split_only_after_a_longer_gap(self):
+        t0 = 1765432100
+        log = "".join(f"O,{t},33.5,-112.0,1000\n" for t in (t0, t0 + 60, t0 + 121, t0 + 122))
+        for name in ("python", "c"):
+            segs = gpx_points(export(name, log.encode())[2])[0]
+            self.assertEqual([len(s) for s in segs], [2, 2], name)
+
+    def test_malformed_lines_are_skipped(self):
+        good = "O,1765432100,33.5,-112.0,1000\nT,1765432100,A55555,N123AB,33.51,-112.01,3000\n"
+        bad = ["T,1765432101,A55555,n123ab,33.51,-112.01,3000", "T,1765432101,A55555,N12-AB,33.51,-112.01,3000",
+               "T,1765432101,G55555,N123AB,33.51,-112.01,3000", "T,1765432101,A5555,N123AB,33.51,-112.01,3000",
+               "T,17654321O1,A55555,N123AB,33.51,-112.01,3000", "T,1765432101x,A55555,N123AB,33.51,-112.01,3000",
+               "T,17654321:1,A55555,N123AB,33.51,-112.01,3000", "T,1234567890123,A55555,N123AB,33.51,-112.01,3000",
+               "T,1765432101,A55555,N123AB,91.0,-112.01,3000", "T,1765432101,A55555,N123AB,33.51,-181.0,3000",
+               "T,1765432101,A55555,N123AB,33.5.1,-112.01,3000", "T,1765432101,A55555,N123AB,33.51,-112.01,30a0",
+               "T,1765432101,A55555,N123AB,33.51,-112.01", "X,1765432101,33.5,-112.0,1000",
+               "T,1765432101,A55555,N123ABCDE,33.51,-112.01,3000"]
+        for name in ("python", "c"):
+            want = export(name, good.encode())
+            for line in bad:
+                self.assertEqual(export(name, (good + line + "\n").encode()), want, (name, line))
+            # an accepted second point changes the export, so the comparison above can see a bad line
+            self.assertNotEqual(export(name, (good + "T,1765432101,A55555,N123AB,33.51,-112.01,3000\n").encode()), want)
+
+
+# ------------------------------------------------------------------ range plot
+class TestRangePlot(unittest.TestCase):
+    """docs/GUI-Controls.md "Range" and sb_range_nm: the farthest aircraft heard directly in each 10-degree
+    bearing sector from the Sentry's fix, band 0 1090ES and 1 UAT; TIS-B and ADS-R are left out."""
+
+    def test_1090_direct_only(self):
+        for name, b in bridges():
+            feed_all(b, [ownship()], 10.0)
+            cases = {(17, 5): True, (18, 0): True, (18, 1): True, (18, 2): False, (18, 6): False}
+            for i, ((df, cf), counted) in enumerate(sorted(cases.items())):
+                tgt = offset(OWN, 5 + 36 * i, 20 + i)
+                feed_all(b, [ownship()] + modes_pair(0xB00000 + i, *tgt, 9000, df=df, ca=cf), 10.1 + i * 0.1)
+            r = b.range_nm[0]
+            for i, ((df, cf), counted) in enumerate(sorted(cases.items())):
+                sector = int((5 + 36 * i) // 10)
+                if counted:
+                    self.assertAlmostEqual(r[sector], 20 + i, delta=0.05, msg=(name, df, cf))
+                else:
+                    self.assertEqual(r[sector], 0, (name, df, cf))
+            self.assertEqual(sum(1 for x in b.range_nm[1] if x), 0, name)
+
+    def test_uat_direct_only(self):
+        for name, b in bridges():
+            feed_all(b, [ownship()], 10.0)
+            counted = {0: True, 1: True, 2: False, 3: False, 4: True, 6: False}
+            for i, (q, want) in enumerate(sorted(counted.items())):
+                tgt = offset(OWN, 15 + 50 * i, 30 + i)
+                feed_all(b, [ownship(), uat_datagram(0xC00000 + i, *tgt, qualifier=q)], 10.1 + i * 0.1)
+            r = b.range_nm[1]
+            for i, (q, want) in enumerate(sorted(counted.items())):
+                sector = int((15 + 50 * i) // 10)
+                if want:
+                    self.assertAlmostEqual(r[sector], 30 + i, delta=0.05, msg=(name, q))
+                else:
+                    self.assertEqual(r[sector], 0, (name, q))
+            self.assertEqual(sum(1 for x in b.range_nm[0] if x), 0, name)
+
+    def test_keeps_the_farthest(self):
+        for name, b in bridges():
+            for k, nm in enumerate((40.0, 55.0, 30.0)):
+                feed_all(b, [ownship()] + modes_pair(0xB10000 + k, *offset(OWN, 123.0, nm), 9000), 10.0 + k)
+            self.assertAlmostEqual(b.range_nm[0][12], 55.0, delta=0.05, msg=name)
+
+
+# ------------------------------------------------------------------ feeds
+WHEN = "2026/12/11,10:00:00.000"   # SBS fields 7-8 (date, time generated) and 9-10 (logged)
+
+
+def feeds(name, b, now):
+    """(sbs, json) for every reported target of either bridge."""
+    import bridge
+    if name == "python":
+        return [(bridge.sbs_lines(t, now, b.stale_s, WHEN), bridge.target_json(t, now, b.stale_s)) for t in b.targets.values()]
+    out, slot = [], 0
+    while b.lib.sb_target_at(b.buf, slot):   # NULL past the last slot
+        sbs, js = b.feeds(slot, now, WHEN)
+        if sbs or js:
+            out.append((sbs, js))
+        slot += 1
+    return out
+
+
+class TestFeeds(unittest.TestCase):
+    """SBS-1 BaseStation lines (port 30003) and dump1090-style JSON for a UAT target whose meaning dump978
+    confirms: ground speed and track in MSG,4 and in "gs"/"track"."""
+
+    def test_uat_speed_and_track(self):
+        payload = pack(Payload(mdb_type=1, qualifier=0, address=0xC12345, lat_raw=round(OWN[0] * (1 << 24) / 360),
+                               lon_raw=round(OWN[1] * (1 << 24) / 360) & 0xFFFFFF, alt_raw=241, nic=8, airground=0,
+                               vel_a=signed11(100), vel_b=signed11(100), vv_raw=0, emitter=1, callsign="UAT1", nacp=9))
+        o, = harness.dump978([payload])
+        gs = math.hypot(o["ns_vel"], o["ew_vel"])
+        trk = math.degrees(math.atan2(o["ew_vel"], o["ns_vel"])) % 360
+        for name, b in bridges():
+            b.feed(harness.sentry_uat_datagram(payload), harness.SENTRY, 10.0)
+            b.tick(10.5)
+            (sbs, js), = [f for f in feeds(name, b, 10.5) if "C12345" in f[0]]
+            msg4 = [line.split(",") for line in sbs.split("\r\n") if line.startswith("MSG,4,")]
+            self.assertEqual(len(msg4), 1, (name, sbs))
+            self.assertEqual(int(msg4[0][12]), round(gs), name)              # field 13: GroundSpeed
+            self.assertEqual(int(msg4[0][13]), round(trk) % 360, name)       # field 14: Track
+            self.assertIn(f'"gs":{gs:.1f}', js, name)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+# ------------------------------------------------------------------ core API contracts (core/sbcore.h)
+class TestCoreApi(unittest.TestCase):
+    def test_frame_never_overflows_and_matches_the_icd(self):
+        """sb_frame: the ICD framing (2.2.1) of msg, or 0 when cap is too small; never writes past cap."""
+        import ctypes
+        lib = harness.lib()
+        lib.sb_frame.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.c_size_t]
+        lib.sb_frame.restype = ctypes.c_size_t
+        for msg in (bytes([0, 0x81, 0x41, 0xDB, 0xD0, 0x08, 0x02]), b"\x7e\x7d" * 5, bytes(range(30))):
+            want = icd.stuff(msg)
+            for cap in range(0, len(want) + 3):
+                buf = ctypes.create_string_buffer(b"\xAA" * (cap + 8), cap + 8)
+                n = lib.sb_frame(msg, len(msg), buf, cap)
+                if cap < len(want):
+                    self.assertEqual(n, 0, (msg.hex(), cap))
+                else:
+                    self.assertEqual(buf.raw[:n], want, (msg.hex(), cap))
+                self.assertEqual(buf.raw[cap:cap + 8], b"\xAA" * 8, (msg.hex(), cap))
+
+    def test_parse_ipv4(self):
+        import ctypes
+        lib = harness.lib()
+        lib.sb_parse_ipv4.argtypes = [ctypes.c_char_p, ctypes.POINTER(ctypes.c_uint32)]
+        out = ctypes.c_uint32()
+        for text, want in (("192.168.4.1", (192 << 24) | (168 << 16) | (4 << 8) | 1), ("0.0.0.0", 0),
+                           ("255.255.255.255", 0xFFFFFFFF), ("10.0.99.9", (10 << 24) | (99 << 8) | 9)):
+            self.assertEqual(lib.sb_parse_ipv4(text.encode(), ctypes.byref(out)), 1, text)
+            self.assertEqual(out.value, want, text)
+        for bad in ("256.1.1.1", "1.2.3", "1.2.3.4.5", "1.2.3.1234", "a.b.c.d", "", "1..2.3"):
+            self.assertEqual(lib.sb_parse_ipv4(bad.encode(), ctypes.byref(out)), 0, bad)
+
+    def test_airborne_type_codes_9_to_18_are_airborne(self):
+        """DO-260B airborne position type codes 9 to 18 (baro altitude): reported airborne (ICD Table 9)."""
+        for name in ("python", "c"):
+            for tc in (9, 11, 18):
+                b = harness.both_bridges()[name]
+                icao = 0xD00000 + tc
+                for i, odd in enumerate((0, 1)):
+                    me = adsb.airborne_position_me(33.5, -112.0, 4500, odd, tc=tc)
+                    b.feed(harness.sentry_modes_datagram(adsb.df17(icao, me)), harness.SENTRY, 10.0 + i * 0.1)
+                r, = [r for r in harness.reports(b.tick(11.0)) if r.address == icao]
+                self.assertTrue(r.airborne, (name, tc))
+
+    def test_summary_counts_the_targets(self):
+        for name, b in bridges():
+            feed_all(b, modes_pair(0xD11111, 33.5, -112.0, 4500), 10.0)
+            b.tick(10.5)
+            self.assertIn("targets=1 positioned=1", b.summary(), name)
