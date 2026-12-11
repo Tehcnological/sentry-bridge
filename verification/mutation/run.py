@@ -75,10 +75,11 @@ def sites(path):
 
 
 def run_suite(tree, env, modules, with_verification):
-    r = subprocess.run([sys.executable, "-m", "unittest", *modules], cwd=tree / "tests", env=env,
-                       capture_output=True, text=True, timeout=600)
-    if r.returncode:
-        return "killed:existing"
+    if modules:
+        r = subprocess.run([sys.executable, "-m", "unittest", *modules], cwd=tree / "tests", env=env,
+                           capture_output=True, text=True, timeout=600)
+        if r.returncode:
+            return "killed:existing"
     if with_verification:
         r = subprocess.run([sys.executable, "verification/run.py", "--report", str(tree / "dist" / "v.json")],
                            cwd=tree, env=env, capture_output=True, text=True, timeout=600)
@@ -98,8 +99,21 @@ def worker_tree(workdir, n):
     return tree
 
 
+def _env(build):
+    return dict(os.environ, PYTHONDONTWRITEBYTECODE="1", SBCORE_LIB=str(build / "libsbcore.so"),
+                SBCORE256_LIB=str(build / "libsbcore256.so"), SENTRY_BRIDGE_BIN=str(build / "sentry-bridge"),
+                SBDECODE_BIN=str(build / "sbdecode"), SENTRY_JNI_LIB=str(build / "libsbjni.so"))
+
+
+def baseline(workdir):
+    """The unmutated tree must pass both suites, or every mutant would count as killed."""
+    tree = worker_tree(workdir, "base")
+    env = _env(tree / "build" / "m")
+    return run_suite(tree, env, EXISTING, False) == "survived" and run_suite(tree, env, [], True) == "survived"
+
+
 def evaluate(job):
-    workdir, n, rel, lines, mutant = job
+    workdir, n, rel, lines, mutant, previous = job
     tree = worker_tree(workdir, n)
     i, a, b, rep, label = mutant
     path = tree / rel
@@ -108,10 +122,10 @@ def evaluate(job):
     mutated[i] = lines[i][:a] + rep + lines[i][b:]
     path.write_bytes("".join(mutated).encode())
     build = tree / "build" / "m"
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", SBCORE_LIB=str(build / "libsbcore.so"),
-               SBCORE256_LIB=str(build / "libsbcore256.so"), SENTRY_BRIDGE_BIN=str(build / "sentry-bridge"),
-               SBDECODE_BIN=str(build / "sbdecode"), SENTRY_JNI_LIB=str(build / "libsbjni.so"))
+    env = _env(build)
     entry = {"line": i + 1, "op": label, "text": lines[i].strip()}
+    if previous and previous.get("existing", previous["status"]) != "survived":
+        return dict(entry, status=previous["status"], existing=previous.get("existing", previous["status"]))
     try:
         if rel.endswith((".c", ".h")) and subprocess.run(
                 ["cmake", "--build", str(build), "--parallel", "2", "--target", "sbcore_shared", "sbcore256_shared",
@@ -119,7 +133,7 @@ def evaluate(job):
             entry["status"] = "stillborn"
         else:
             try:
-                existing = run_suite(tree, env, EXISTING, False)
+                existing = previous["existing"] if previous else run_suite(tree, env, EXISTING, False)
                 entry["existing"] = existing
                 entry["status"] = existing if existing != "survived" else run_suite(tree, env, [], True)
             except subprocess.TimeoutExpired:
@@ -138,6 +152,7 @@ def main(argv=None):
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--report", type=Path)
     parser.add_argument("--workdir", type=Path)
+    parser.add_argument("--resume", type=Path, help="earlier report: reuse its results for the existing suite")
     args = parser.parse_args(argv)
     rel = Path(args.file).as_posix()
     lines, cands = sites(ROOT / rel)
@@ -145,7 +160,13 @@ def main(argv=None):
     equivalent = {(e["file"], e["text"], e["op"]): e["reason"]
                   for e in json.loads((HERE / "equivalent.json").read_text())["equivalent"]}
     workdir = args.workdir or Path(tempfile.mkdtemp(prefix="sb-mut-"))
-    jobs = [(workdir, k % args.jobs, rel, lines, m) for k, m in enumerate(picked)]
+    if not baseline(workdir):
+        print("The unmutated tree fails a suite; no score is valid", file=sys.stderr)
+        return 1
+    previous = {}
+    if args.resume:
+        previous = {(r["line"], r["op"]): r for r in json.loads(args.resume.read_text())["results"]}
+    jobs = [(workdir, k % args.jobs, rel, lines, m, previous.get((m[0] + 1, m[4]))) for k, m in enumerate(picked)]
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
         results = list(pool.map(evaluate, jobs))
     for r in results:
