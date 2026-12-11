@@ -207,7 +207,8 @@ static size_t encode_traffic(const traffic *r, uint8_t *out, size_t cap) {
     tt = r->has_trk ? r->track_type : 0;
     b[11] = (uint8_t)(alt >> 4);
     b[12] = (uint8_t)(((alt & 0xF) << 4) | (r->airborne ? 0x8 : 0) | (tt & 0x3));
-    b[13] = (uint8_t)(((r->nic & 0xF) << 4) | (r->nacp & 0xF));
+    /* ICD Table 10: 12-15 are unused, so a reserved value from the source (UAT carries 4-bit fields) goes out as 0, unknown */
+    b[13] = (uint8_t)(((r->nic <= 11 ? r->nic : 0) << 4) | (r->nacp <= 11 ? r->nacp : 0));
     if (!r->has_gs) hv = 0xFFF;
     else {
         hv = pyround(r->gs_kt);
@@ -233,7 +234,7 @@ static size_t encode_traffic(const traffic *r, uint8_t *out, size_t cap) {
     }
     while (n < 8) cs[n++] = ' ';
     memcpy(b + 19, cs, 8);
-    b[27] = (uint8_t)((r->emergency & 0xF) << 4);
+    b[27] = (uint8_t)((r->emergency >= 0 && r->emergency <= 6 ? r->emergency : 0) << 4); /* ICD 3.5.1.12: 7-15 reserved */
     return sb_frame(b, sizeof b, out, cap);
 }
 
