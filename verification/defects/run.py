@@ -79,7 +79,8 @@ def failing(report_path):
         r = json.loads(Path(report_path).read_text())
     except (OSError, ValueError):
         return []
-    return (r.get("failed") or []) + (r.get("importErrors") or []) + (r.get("missingFromRun") or [])
+    return ((r.get("failed") or []) + (r.get("importErrors") or []) + (r.get("missingFromRun") or [])
+            + [f"not in manifest: {t}" for t in r.get("notInManifest") or []] + [f"skipped: {t}" for t in r.get("skipped") or []])
 
 
 def evaluate(defect, base_snapshot, workdir, gates):
@@ -154,6 +155,12 @@ def main(argv=None):
     subprocess.run([sys.executable, "verification/integrity/inventory.py", "snapshot", "--out", str(base_snapshot)],
                    cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL)
     baseline = evaluate({"id": "baseline", "description": "no defect"}, base_snapshot, workdir, gates)
+    if baseline.get("detected") or "error" in baseline:
+        # no detection can count against a gate that already fails; stop before spending the defect runs
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        args.report.write_text(json.dumps({"baseline_clean": False, "baseline": baseline}, indent=1) + "\n")
+        print("baseline is not clean: " + json.dumps({g: v["detail"] for g, v in baseline["gates"].items() if v["failed"]}))
+        return 1
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
         results = list(pool.map(lambda d: evaluate(d, base_snapshot, workdir, gates), defects))
     undetected = [r["id"] for r in results if not r.get("detected")]
