@@ -55,14 +55,30 @@ def sites(path):
     ops = C_OPS if is_c else PY_OPS
     out = []
     in_doc = False
+    in_comment = False   # inside a C block comment that spans lines
     for i, line in enumerate(lines):
         s = line.strip()
         if not is_c and s.count('"""') == 1:
             in_doc = not in_doc
             continue
-        if in_doc or not s or s.startswith(("#", "/*", "*", "//", '"""')) or (is_c and s.startswith("#")):
-            continue
-        code = line.split("//")[0].split("/*")[0] if is_c else line.split("#")[0]
+        if is_c:
+            code = line
+            if in_comment:
+                if "*/" not in code:
+                    continue
+                code = " " * (code.index("*/") + 2) + code[code.index("*/") + 2:]
+                in_comment = False
+            # blank out comments that close on this line, then cut at one that does not
+            code = re.sub(r"/\*.*?\*/", lambda m: " " * len(m.group(0)), code)
+            if "/*" in code:
+                code, in_comment = code[:code.index("/*")], True
+            code = code.split("//")[0]
+            if not code.strip() or code.strip().startswith("#"):
+                continue
+        else:
+            if in_doc or not s or s.startswith(("#", '"""')):
+                continue
+            code = line.split("#")[0]
         code = re.sub(r'"(\\.|[^"\\])*"' + (r"|'(\\.|[^'\\])*'" if not is_c else ""), lambda m: " " * len(m.group(0)), code)
         for name, rx, rep in ops:
             for m in re.finditer(rx, code):

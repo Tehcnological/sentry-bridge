@@ -42,9 +42,9 @@ project's own decoder.
 
 | Tier | What runs | Measured cost (local, 16 cores; GitHub runners have 4) |
 |---|---|---|
-| Pull request | existing CI; `Verification` job (independent checks, integrity against the base commit); `libFuzzer` 60 s per target | checks 1 s plus build; integrity about 10 s; libFuzzer 4 min |
+| Pull request | existing CI; `Verification` job (75 independent checks, integrity against the base commit); `libFuzzer` 60 s per target | checks under 2 s plus build (about 3 min of runner time); libFuzzer about 6 min |
 | Nightly | libFuzzer 600 s per target with a growing corpus; corruption harness with a new logged seed; ThreadSanitizer on the CLI tests | about 45 min of runner time |
-| Weekly | defect acceptance suite; mutation samples of 200 per file | defects about 31 min on 5 workers locally; mutation about 30 to 60 min per file |
+| Weekly | defect acceptance suite (35 defects, intended reasons enforced); mutation samples of 200 per file | defects 32 min on 5 workers locally (estimate 1.5 to 2.5 h on a 4-core runner); mutation 10 to 20 min per file locally on 6 workers (estimate up to 80 min per file on GitHub) |
 | Release | everything above on the release commit, plus the hardware checklist | |
 
 ## Running locally (Linux or WSL)
