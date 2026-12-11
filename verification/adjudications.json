@@ -44,16 +44,16 @@
       "production": "Rounds to the nearest code (Python round, C pyround): 44.90708 -> 0x1FEF16, -122.99488 -> 0xA88977.",
       "oracle_says": "The worked example gives 0x1FEF15 and 0xA88978, which is truncation toward zero.",
       "status": "specification",
-      "reasoning": "Section 3.5.1.3 defines the field and its resolution only; no normative text requires truncation. The worked example truncates toward zero in both fields (SPECIFICATION-DECISIONS.md section 1). Owner decision 2026-12-11: keep round to nearest provisionally (half-code worst-case error). TestCoordinateQuantization holds both encoders to the nearest code; the example is matched byte for byte only where the input is an exact code."
+      "reasoning": "Section 3.5.1.3 defines the field and its resolution only; no normative text requires truncation. The worked example truncates toward zero in both fields (SPECIFICATION-DECISIONS.md section 1). Owner decision 2026-12-11: round to nearest (half-code worst-case error), approved and closed in pass 3. TestCoordinateQuantization holds both encoders to the nearest code; the example is matched byte for byte only where the input is an exact code."
     },
     {
       "id": "GDL90-OWNSHIP-NIC0",
       "oracle": "GDL90 ICD Rev A, sections 3.4 and 3.5.1.3",
       "behaviour": "An Ownship Report (from the receiver) with NIC 0 but a non-zero latitude or longitude.",
-      "production": "Treated as no position (core/sbcore.c decode_ownship: has_pos = nic != 0; gdl90.decode_report likewise), so it is not used as the CPR reference.",
+      "production": "Since pass 3, an available position of unknown integrity: used by the flight log, not as the CPR reference, not for callouts (core/sbcore.c own_for and the 0x0A handler; bridge.py Bridge.own_for and _ownship). gdl90.decode_report still hides NIC 0 coordinates; the bridge reads the ownship position itself.",
       "oracle_says": "Only latitude, longitude and NIC all zero mean an invalid fix; NIC 0 alone means unknown integrity.",
-      "status": "open",
-      "reasoning": "Per sections 3.4 and 3.5.1.3 and Table 10, NIC 0 with a non-zero position is an available position of unknown integrity. Production uses one flag for availability, integrity and suitability. Analysis and proposed per-consumer behaviour: SPECIFICATION-DECISIONS.md section 2. Owner decision pending; current conservative behaviour kept."
+      "status": "specification",
+      "reasoning": "Resolved by sections 3.4 and 3.5.1.3 and Table 10: NIC 0 with a non-zero position is an available position of unknown integrity. Owner decision 2026-12-11 (pass 3): separate availability from integrity. Per-use policy: SPECIFICATION-DECISIONS.md section 2; checked by tests/test_ownship_policy.py and checks/test_features.py TestOwnshipPolicy."
     }
   ]
 }

@@ -5,7 +5,7 @@ the code does, measured evidence, and the decision. "Provisional" means the owne
 pending further evidence; checks pin it as a requirement, not as proven correct. Sources and their hashes are
 in `sources.json`; disagreements with oracles are in `adjudications.json`.
 
-## 1. GDL90 latitude and longitude quantization (provisional: round to nearest)
+## 1. GDL90 latitude and longitude quantization (decided: round to nearest)
 
 **Normative text.** GDL 90 ICD Rev A section 3.5.1.3: latitude and longitude are "24-bit 'semicircle' 2-s
 compliment units", encoded over +/-180 degrees, "a resolution of approximately 2.14577 x 10-5 degrees
@@ -20,7 +20,8 @@ decimals are the source values, not a print of the codes: the codes decode to 44
 not round to the stated decimals. So the example consistently truncates toward zero, but it is an
 illustration, not a requirement.
 
-**Decision (owner, 2026-12-11).** No normative text requires truncation, so production keeps round to nearest:
+**Decision (owner, 2026-12-11; approved and closed in pass 3).** No normative text requires truncation, so
+production keeps round to nearest:
 worst-case error half a code (about 1.2 m) instead of one code (2.4 m, biased toward the equator and the prime
 meridian). Revisit if a normative source (for example a later ICD revision or the DO-282 GDL90 annex) requires
 truncation.
@@ -35,44 +36,52 @@ exact rational arithmetic, never with production code.
 - Self-check of the arithmetic against the ICD's own examples.
 Truncation in either implementation fails these checks (defects D34, D35).
 
-## 2. Ownship position: availability, integrity, suitability
+## 2. Ownship position: availability, integrity, suitability (implemented in pass 3, awaiting review)
 
 **What the ICD says.**
-- Availability: section 3.4: "If the ownship GPS position fix is invalid, the Latitude, Longitude, and NIC
-  fields in the Ownship Report all have the ZERO value." Section 3.5.1.3: "A target with no valid position has
+- Availability: section 3.4: "The Ownship Report is output by the GDL 90 regardless of whether a valid GPS
+  position fix is available. If the ownship GPS position fix is invalid, the Latitude, Longitude, and NIC fields
+  in the Ownship Report all have the ZERO value." Section 3.5.1.3: "A target with no valid position has
   Latitude, Longitude, and NIC all set to zero." Heartbeat status byte 1 bit 7 (3.1.1): "GPS Position Valid ...
   a valid position fix that is being included in its transmitted ADS-B messages".
-- Integrity: Table 10: NIC 0 is "Unknown", 1 to 11 are containment bounds from under 20 NM to under 7.5 m, 12
-  to 15 "Unused". NACp likewise for accuracy.
-- Suitability: nothing normative. One MFD recommendation: depict targets with NIC or NACp of 4 or lower as
-  degraded.
+- Integrity and accuracy (3.5.1.6, Table 10): NIC encodes the containment radius (HPL), NACp the estimated
+  position uncertainty (HFOM); 0 is "Unknown", 1 to 11 are bounds from under 20 NM (NIC) or 10 NM (NACp) down to
+  7.5 m or 3 m, 12 to 15 "Unused".
+- Suitability: one MFD recommendation (after Table 10): "Targets with either a NIC or NACp value that is 4 or
+  lower (HPL >= 1.0 NM, or HFOM >= 0.5 NM) should be depicted using an icon that denotes a degraded target."
 So per the ICD, a report with NIC 0 and a non-zero position is an available position of unknown integrity,
-not an invalid one.
+not an invalid one, and the latest report (sent every second) is the current state of the fix.
 
-**What the code does** (`core/sbcore.c` decode_ownship and the 0x0A handler; `bridge.py` `_ownship` with
-`gdl90.decode_report`). One flag mixes the three questions: a position is used only if NIC is not 0, latitude
-is within +/-90, and it is not within 1e-6 degrees of 0, 0. NACp and the heartbeat bit are not consulted. Once
-accepted, the position is used for 10 s by every consumer alike:
+**Before pass 3.** One test mixed the three questions: a position was used only if NIC was not 0 (so NIC 12 to
+15 counted as valid), and once accepted it was used by every consumer for 10 s, even after a report saying
+the fix was invalid. NACp was ignored. The ownship-ghost hint used the last position with no age limit.
 
-| Consumer | What it needs |
-|---|---|
-| CPR reference for local and global decoding (`ref_pos`) | Error well under the 170 NM local radius (`MAX_LOCAL_REF_NM`); NIC 1 (under 20 NM) is enough |
-| Ownship ghost filter (0.2 NM and 300 ft) | Error well under 0.2 NM: NACp 7 or better (under 0.1 NM) |
-| Traffic callouts (distance, clock position) | Error small relative to callout range: NACp 5 or better |
-| Flight log ownship track, range plot | Any available position; accuracy affects the record only |
+**Policy (pass 3, `core/sbcore.c` `own_for` and the 0x0A handler, `bridge.py` `Bridge.own_for` and
+`_ownship`).**
+1. Availability: a 0x0A whose latitude is within +/-90 and whose position is not 0, 0 makes the position
+   available; any other 0x0A ends availability at once. The ICD's invalid encoding (all three ZERO) falls in
+   the second group. Beyond the ICD, 0, 0 with a non-zero NIC is also treated as no fix: a device that zeroes
+   the position but not NIC must not become a CPR reference (an aircraft at exactly 0, 0 loses the ownship
+   features; it can still use the fixed reference).
+2. Integrity and accuracy: NIC and NACp kept with the position; 12 to 15 (unused) count as 0, unknown.
+3. Suitability per use (a position older than 10 s is used by none):
 
-**Proposed behaviour** (not implemented: owner decision required before production changes).
-1. Availability: per the ICD, unavailable when latitude, longitude and NIC are all zero, or latitude is
-   outside +/-90. Keep NIC, NACp and the heartbeat bit with the position.
-2. Integrity: NIC 12 to 15 and NACp 12 to 15 treated as unknown (as the traffic encoder already does since
-   e47b2fe).
-3. Suitability per consumer, as in the table: CPR reference accepts NIC 0 (unknown) only while no better
-   reference exists and the decoded target passes the existing range and speed checks; the ghost filter
-   requires NACp 7 or better; callouts NACp 5 or better.
-Current behaviour (NIC 0 means no ownship) is the conservative superset for the CPR reference and is kept
-until then. Adjudication `GDL90-OWNSHIP-NIC0` stays open with this analysis.
+| Use | Needs | Why |
+|---|---|---|
+| CPR reference for single-message decoding, global-fix range check, eviction ranking, range plot | NIC 1 to 11 | A reference wrong by more than about 120 NM decodes traffic in the wrong CPR zone, a displaced (misleading) position; NIC 1 bounds containment under 20 NM. With unknown integrity the fixed reference (`--ref`) is used if given |
+| Flight log (ownship track and traffic within 10 NM) | Available | A record of what the GPS reported; integrity affects the record, not safety |
+| Traffic callouts (distance and clock position, within 2 NM) | NIC 5 and NACp 5 or better | The ICD's own threshold for a degraded position; an error of 0.5 NM or more is a quarter of the callout radius and can move the clock position by an hour |
+| Ownship-ghost hint (a log line when a target sits within 0.2 NM and 300 ft of ownship for 10 s) | NACp 7 or better | The 0.2 NM test is meaningless with an uncertainty of 0.1 NM or more |
 
-## 3. Position-jump gate (provisional: 900 kt plus 0.1 NM, within 30 s)
+The heartbeat's GPS Position Valid bit is not used: it describes the device's ADS-B transmissions, and the
+ownship report carries its own validity. Hardware question (unverified): what NIC and NACp the Sentry puts in
+its 0x0A. If it sends NACp 0, callouts stay silent (the documented behaviour); to be checked on hardware.
+
+**Checks.** `tests/test_ownship_policy.py` (both bridges, every row above, NIC/NACp 12 to 15, the invalid
+report ending a fix, the ghost hint's age limit) and `checks/test_features.py` `TestOwnshipPolicy`
+(independently built reports and geometry). Each fails on the pre-pass-3 code.
+
+## 3. Position-jump gate (implemented in pass 3: heartbeat-bounded time, awaiting review)
 
 **Rationale.** No specification defines it. It rejects a decoded position farther from the target's last
 accepted one than 900 kt allows in the elapsed time plus 0.1 NM, when that position is under 30 s old. It
@@ -80,45 +89,65 @@ guards against CPR zone errors and corrupt messages that pass parity, both of wh
 hundreds of NM. 900 kt is above any civil ground speed (record jet-stream-assisted airliner ground speeds are
 about 700 kt); 0.1 NM covers CPR quantization (about 5 m airborne) and arrival jitter.
 
-**Measured** (sanitized recording, 471 s, 8,266 Mode S messages, 3,013 successive accepted positions): no
-rejection; highest implied speed 486 kt over at least 1 s, 629 kt over 0.2 s (arrival jitter inflates short
-intervals).
+**The defect (owner, 2026-12-11: not ratified).** Elapsed time was arrival time. The Sentry's Mode S and UAT
+messages carry a time-of-reception field, but in the recording it is never valid (0 of 8,266), so a burst of
+buffered datagrams looks like instant movement: 450 kt with a position each second, delivered in 10 s bursts,
+was reported in 0 of 60 ticks (53 positions rejected); 600 kt in 5 s bursts, 0 of 60.
 
-**Edge cases found** (simulated through both bridges, identical results):
-- Time base is arrival time. Sentry's Mode S messages carry a time-of-reception field, but in the recording
-  it is never valid (0 of 8,266), so a burst of buffered datagrams looks like instant movement. At 450 kt with
-  a position every 1 s or 2 s, delivered in 10 s bursts, the target was reported in 0 of 60 ticks; with the gate
-  disabled, 50 of 60. Delivery in 2 s bursts at 600 kt: 58 of 60; 5 s bursts: 55 of 60. Wi-Fi power saving or a
-  stalled link can produce such bursts; how often a real Sentry does is not measured.
-- Fast targets: with positions every 0.5 s, the 0.1 NM slack lets even 1,200 kt pass (the gate only bites
-  when (speed - 900 kt) x interval exceeds 360 NM-seconds). With a position every 2 s, 1,200 and 1,500 kt
-  targets were reported in 4 of 58 ticks; every 4 s, 1,200 kt: 8 of 56. Supersonic military traffic that
-  broadcasts ADS-B would flicker or disappear.
-- After a rejection the target is marked lost (not reported) until a position passes the gate again or the
-  30 s window expires and a fresh global pair is decoded.
+**What the ICD gives.** Section 3.1: "The Heartbeat message is sent once per second in response to the UTC
+timing reference signal. The Time Stamp field provides the absolute time reference in integer seconds for the
+Traffic reports that follow it during the remainder of this second." Section 2.3 (bandwidth management, the output order): one
+heartbeat per second, then the ownship report, then traffic. The sanitized recording agrees: 442 heartbeats,
+one per second (median interval 1.02 s), in the same datagrams as the traffic.
 
-**EFB implications.** A rejected target is not shown as wrong; it vanishes (no Traffic Report), so the failure
-mode is a missing target, never a jump. GDL90 has no "target removed" message; the EFB ages the target out by
-its own timer.
+**Fix.** The heartbeat count is the sender's clock. Two positions with k heartbeats received between them were
+sent less than k + 1 seconds apart, whenever they arrived (a UDP stream from one sender over one link arrives in
+order; lost heartbeats only make k smaller, so the bound only gets stricter). The gate uses dt = the larger of
+the arrival-time difference and (k + 1) s when k >= 1; with no heartbeat in between (none sent, or both
+positions in the same second) it is the arrival time, as before. So the gate is never stricter than before,
+and looser only when heartbeats prove more time passed. The time-of-reception field stays unused: never valid
+in any data seen, so nothing could verify its use.
 
-**Options for ratification.** (a) Ratify as is and document the burst limitation; (b) scale the slack with
-the number of positions received in the burst (or use a minimum interval of 0.5 s per message), which
-removes the burst failure without loosening the jump check; (c) raise the gate for targets whose own velocity
-report exceeds 900 kt. Kept as is pending the decision; `requirements.json` REQ-SPEED-GATE is provisional.
+**Measured** (both bridges identical; `tests/test_traffic_semantics.py`, `checks/test_requirements.py`):
 
-## 4. Expiry (provisional: drop after 60 s of silence)
+| Case | Before | After |
+|---|---|---|
+| 450 kt, 1 position/s, 10 s bursts, heartbeats | 0 of 60 ticks | 50 of 60 (the gate disabled: 50; the first 10 s precede the first burst) |
+| 450 kt, 2 s period, 10 s bursts | 0 of 60 | 50 of 60 |
+| 600 kt, 5 s bursts | 0 of 60 | 55 of 60 |
+| 600 kt, 0.5 s period, 2 s bursts | 58 of 60 | 58 of 60 |
+| Same bursts, no heartbeats | 0 of 60 | 0 of 60 (unchanged: no evidence of time) |
+| 3 NM and 5 NM jump inside a 10 s burst | (track lost) | rejected (limit 2.85 NM over 10 heartbeats); track continues |
+| Gate boundary with k = 0, 1, 3, 4, 9 heartbeats | | accepted at 0.9 of 900 kt x dt + 0.1, rejected at 1.1 (UAT); +/-0.02 NM (1090) |
+| 1,200 kt, a position every 2 s, steady | 4 of 59 | 57 of 59 |
 
-**Rationale.** A target stops being reported 15 s after its last position (`--stale`, documented). It stays
-in the table until 60 s without any message, so a target that fades and returns within a minute keeps its
-call sign, emitter category and local CPR reference. The 60 s also bounds local CPR decoding against the
-target's own last position (`now - pos_t < 60`): at 900 kt that is 15 NM, far inside the 170 NM local radius.
+**What changed for implausible jumps.** In a steady stream the smallest rejected jump grows from
+900 kt x dt + 0.1 NM to 900 kt x (dt + 1 s) + 0.1 NM once a heartbeat lies between the positions: about 0.35 NM
+instead of 0.23 NM at a 0.5 s spacing. CPR zone errors (an airborne zone is 6 degrees of latitude, about 360 NM)
+and the multi-NM jumps the gate exists for are still rejected; a corrupt position between the two limits is now
+accepted where it was rejected before. Traffic faster than 900 kt (1,200 kt every 2 s) now stays shown when
+heartbeats are present, because the gate can no longer prove from timing alone that it is implausible.
+
+**Remaining limitation.** Bursts without heartbeats (a source other than a Sentry, or a link that drops
+heartbeats but keeps traffic) behave as before. Requirement `REQ-SPEED-GATE` (status proposed).
+
+## 4. Target expiry and output staleness (decided, application policy)
+
+**Decision (owner, 2026-12-11, pass 3).** Ratified as application policies, not protocol requirements:
+- **Output staleness, 15 s** (`--stale`, documented): a target is reported while its last position is at most
+  15 s old; altitude, speed, track and vertical rate each also stop 15 s after their own last update.
+- **Internal expiry, 60 s**: a target stays in the table until 60 s pass without any message from it, so a
+  target that fades and returns within a minute keeps its call sign, emitter category and local CPR reference.
+
+**Boundaries** (verified, `checks/test_requirements.py`, both bridges): reported at 14.99 s and at exactly
+15 s, not at 15.01 s; identity kept at 59.99 s and exactly 60 s of silence, forgotten at 60.01 s; across one
+silent minute the output is present for seconds 1 to 15 and absent from 16 to 61, so the EFB sees nothing of
+the 60 s expiry. The 60 s also bounds local CPR decoding against the target's own last position
+(`now - pos_t < 60`): at 900 kt that is 15 NM, far inside the 170 NM local radius.
 
 **Edge cases.** A target silent for more than 60 s returns without its call sign until the next
 identification message (about every 5 s) and needs a fresh even/odd pair within 10 s; a full table evicts
-stale and lost targets first, so 60 s does not hold slots against new traffic. No output depends on 60 s
-directly: the EFB sees the same thing at 16 s and at 59 s of silence (no report).
-
-**EFB implications.** None beyond identity continuity; GDL90 output stops at the 15 s stale limit.
+stale and lost targets first, so 60 s does not hold slots against new traffic.
 
 ## 5. UAT questions that need DO-282B (unresolved)
 

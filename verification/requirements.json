@@ -4,23 +4,26 @@
     {
       "id": "REQ-STALE-DEFAULT",
       "value_s": 15,
-      "status": "documented",
-      "source": "docs/Command-Line.md: --stale S, default 15: drop an aircraft S seconds after its last position; altitude, speed, track and vertical rate each also drop S seconds after their own last update."
+      "status": "decided",
+      "source": "docs/Command-Line.md: --stale S, default 15: drop an aircraft S seconds after its last position; altitude, speed, track and vertical rate each also drop S seconds after their own last update.",
+      "rationale": "SPECIFICATION-DECISIONS.md section 4; ratified by the owner on 2026-12-11 (pass 3) as application policy. Reported while the last position is at most value_s old, not after."
     },
     {
       "id": "REQ-DROP-AFTER",
       "value_s": 60,
-      "status": "provisional",
+      "status": "decided",
       "source": "bridge.py DROP_AFTER_S and core/sbcore.c DROP_AFTER_S; a silent target is forgotten (identity and all) after this long.",
-      "rationale": "SPECIFICATION-DECISIONS.md section 4; kept by the owner on 2026-12-11 pending ratification"
+      "rationale": "SPECIFICATION-DECISIONS.md section 4; ratified by the owner on 2026-12-11 (pass 3) as application policy. Kept while the last message of any kind is at most value_s old, forgotten after."
     },
     {
       "id": "REQ-SPEED-GATE",
       "value_kt": 900,
       "slack_nm": 0.1,
-      "status": "provisional",
-      "source": "bridge.py MAX_TARGET_KT and JUMP_SLACK_NM, core/sbcore.c: a new position farther from the last accepted one than value_kt allows in the elapsed time (plus slack) is rejected, within 30 s of that position.",
-      "rationale": "SPECIFICATION-DECISIONS.md section 3; kept by the owner on 2026-12-11 pending ratification"
+      "status": "proposed",
+      "source": "bridge.py MAX_TARGET_KT, JUMP_SLACK_NM, HEARTBEAT_S and core/sbcore.c accept_pos: within window_s (arrival time) of the last accepted position, a new position farther from it than value_kt x dt + slack_nm is rejected, where dt is the larger of the arrival-time difference and (k + 1) x heartbeat_s when k >= 1 Sentry heartbeats were received in between.",
+      "rationale": "SPECIFICATION-DECISIONS.md section 3. The owner declined to ratify the arrival-time-only gate on 2026-12-11 (targets vanished under burst delivery); this heartbeat-bounded gate awaits owner review.",
+      "window_s": 30,
+      "heartbeat_s": 1.0
     }
   ]
 }

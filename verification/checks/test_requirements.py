@@ -33,42 +33,99 @@ def feed(b, data, t):
     b.feed(harness.sentry_uat_datagram(data), harness.SENTRY, t)
 
 
+def heartbeat():
+    """GDL90 heartbeat (ICD 3.1): sent once per second, ahead of that second's traffic. Status bytes say GPS valid."""
+    return harness.gdl90_reader.stuff(bytes([0x00, 0x81, 0x01, 0, 0, 0, 0]))
+
+
 class TestStaleDefault(unittest.TestCase):
     def test_reported_until_stale_then_not(self):
         s = REQ["REQ-STALE-DEFAULT"]["value_s"]
-        for name, b in harness.both_bridges().items():
-            feed(b, payload(), 100.0)
-            self.assertEqual(len(harness.reports(b.tick(100.0 + s - 1))), 1, name)
-            self.assertEqual(harness.reports(b.tick(100.0 + s + 1)), [], name)
+        for age, shown in ((s - 0.01, True), (s, True), (s + 0.01, False)):
+            for name, b in harness.both_bridges().items():
+                feed(b, payload(), 100.0)
+                self.assertEqual(len(harness.reports(b.tick(100.0 + age))), int(shown), (name, age))
 
 
 class TestDropAfter(unittest.TestCase):
     def test_identity_is_kept_until_the_drop_time_then_forgotten(self):
         drop = REQ["REQ-DROP-AFTER"]["value_s"]
-        for gap, kept in ((drop - 2, True), (drop + 2, False)):
+        for gap, kept in ((drop - 0.01, True), (drop, True), (drop + 0.01, False)):
             for name, b in harness.both_bridges().items():
                 feed(b, payload(), 100.0)
                 b.tick(100.5)
-                b.tick(100.0 + gap - 0.5)                    # the bridges expire targets when they tick
+                b.tick(100.0 + gap)                          # the bridges expire targets when they tick
                 feed(b, payload(mdb_type=0), 100.0 + gap)   # Basic payload: position, no call sign
-                r, = harness.reports(b.tick(100.5 + gap))
+                r, = harness.reports(b.tick(100.0 + gap))
                 self.assertEqual(r.callsign == "REQ1", kept, (name, gap))
+
+    def test_output_stops_at_the_stale_limit_long_before_the_drop(self):
+        s, drop = REQ["REQ-STALE-DEFAULT"]["value_s"], REQ["REQ-DROP-AFTER"]["value_s"]
+        for name, b in harness.both_bridges().items():
+            feed(b, payload(), 100.0)
+            for t in range(1, int(drop) + 2):
+                self.assertEqual(len(harness.reports(b.tick(100.0 + t))), int(t <= s), (name, t))
 
 
 class TestSpeedGate(unittest.TestCase):
+    """A position is rejected when farther from the last accepted one than value_kt allows over dt, plus
+    slack_nm; dt is the arrival-time difference, or (k + 1) heartbeat periods when k >= 1 heartbeats arrived in
+    between and that is longer (ICD 3.1: traffic after a heartbeat belongs to that heartbeat's second)."""
+
+    REQ = REQ["REQ-SPEED-GATE"]
+
+    def limit(self, dt):
+        return self.REQ["value_kt"] * dt / 3600.0 + self.REQ["slack_nm"]
+
+    def moved(self, b, now, limit):
+        r, = harness.reports(b.tick(now))
+        return haversine_nm((r.lat, r.lon), (LAT0, LON0)) > limit * 0.5
+
     def test_jump_beyond_the_gate_is_rejected_and_within_it_accepted(self):
-        req = REQ["REQ-SPEED-GATE"]
         dt = 10.0
-        limit = req["value_kt"] * dt / 3600.0 + req["slack_nm"]
+        limit = self.limit(dt)
         for factor, accepted in ((0.85, True), (1.15, False)):
             target = (LAT0 + limit * factor / 60.0, LON0)
             for name, b in harness.both_bridges().items():
                 feed(b, payload(), 100.0)
                 b.tick(100.5)
                 feed(b, payload(lat=target[0]), 100.0 + dt)
-                r, = harness.reports(b.tick(100.5 + dt))
-                moved = haversine_nm((r.lat, r.lon), (LAT0, LON0)) > limit * 0.5
-                self.assertEqual(moved, accepted, (name, factor))
+                self.assertEqual(self.moved(b, 100.5 + dt, limit), accepted, (name, factor))
+
+    def test_heartbeats_between_positions_bound_the_time_when_arrivals_bunch_up(self):
+        """Two positions 1 ms apart by arrival: no heartbeat between them, the arrival gap decides; k
+        heartbeats, (k + 1) periods do. 0.9 and 1.1 of each limit."""
+        hb = self.REQ["heartbeat_s"]
+        for k in (0, 1, 3, 9):
+            dt = (k + 1) * hb if k else 0.001
+            limit = self.limit(dt)
+            for factor, accepted in ((0.9, True), (1.1, False)):
+                target = (LAT0 + limit * factor / 60.0, LON0)
+                for name, b in harness.both_bridges().items():
+                    feed(b, payload(), 100.0)
+                    for i in range(k):
+                        b.feed(heartbeat(), harness.SENTRY, 100.0 + 0.0001 * (i + 1))
+                    feed(b, payload(lat=target[0]), 100.001)
+                    self.assertEqual(self.moved(b, 100.5, limit), accepted, (name, k, factor))
+
+    def test_burst_delivery_keeps_a_450_kt_target_on_every_tick(self):
+        """A position and a heartbeat each second, as sent, delivered in 10 s bursts: once the first burst has
+        arrived the target is reported on every tick, at the burst's last position."""
+        kt = 450.0
+        for name, b in harness.both_bridges().items():
+            shown = 0
+            for burst in range(6):
+                arrive = 110.0 + 10 * burst
+                for i, sec in enumerate(range(10 * burst, 10 * burst + 10)):
+                    b.feed(heartbeat(), harness.SENTRY, arrive + 0.0002 * i)
+                    feed(b, payload(lat=LAT0 + kt * sec / 3600.0 / 60.0), arrive + 0.0002 * i + 0.0001)
+                for tick in range(10):
+                    rs = harness.reports(b.tick(arrive + 0.5 + tick))
+                    shown += len(rs)
+                    if rs and tick == 0:
+                        nm = haversine_nm((rs[0].lat, rs[0].lon), (LAT0, LON0))
+                        self.assertAlmostEqual(nm, kt * (10 * burst + 9) / 3600.0, delta=0.01)
+            self.assertEqual(shown, 60, name)
 
 
 if __name__ == "__main__":
