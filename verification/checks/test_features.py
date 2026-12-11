@@ -151,6 +151,37 @@ class TestCallouts(unittest.TestCase):
             self.assertEqual(len(reps), 1, name)            # reported, without altitude
             self.assertEqual(reps[0].alt_code, 0xFFF, name)
             self.assertEqual(b.callouts(10.5), "", name)
+            # ground traffic, even with an altitude (UAT A/G state 2: on ground)
+            b = fresh()
+            tgt = offset(OWN, 90.0, 1.5)
+            feed_all(b, [ownship(), uat_datagram(0xA33334, *tgt, alt_raw=241, airground=2)], 10.0)
+            reps = [r for r in harness.reports(b.tick(10.5)) if r.address == 0xA33334]
+            self.assertEqual((len(reps), reps[0].airborne if reps else None), (1, False), name)
+            self.assertEqual(b.callouts(10.5), "", name)
+            # an altitude that has gone stale: pressure altitude last heard at 3.5 NM; then 20 s of positions with
+            # GNSS height only (type code 20, no pressure altitude) while it closes to 1.5 NM (360 kt)
+            b = fresh()
+            feed_all(b, [ownship()] + modes_pair(0xA33335, *offset(OWN, 90.0, 3.5), 5500), 10.0)
+            b.tick(10.5)
+            self.assertEqual(b.callouts(10.5), "", name)
+            tgt = offset(OWN, 90.0, 1.5)
+            for k in range(0, 21, 2):
+                noalt = []
+                for odd in (0, 1):
+                    me = adsb.airborne_position_me(*offset(OWN, 90.0, 3.5 - 2.0 * k / 20), 5500, odd, tc=20)
+                    noalt.append(harness.sentry_modes_datagram(adsb.df17(0xA33335, me)))
+                feed_all(b, [ownship()] + noalt, 11.0 + k)
+                reps = [r for r in harness.reports(b.tick(11.5 + k)) if r.address == 0xA33335]
+                self.assertEqual(len(reps), 1, (name, k))      # still reported, so only the altitude rule applies
+                self.assertEqual(b.callouts(11.5 + k), "", (name, k))
+            # the same between ticks: sb_callouts judges freshness itself (core/sbcore.h: "a fresh altitude")
+            b = fresh()
+            feed_all(b, [ownship()] + modes_pair(0xA33336, *offset(OWN, 90.0, 3.5), 5500), 10.0)
+            b.tick(10.5)
+            gnss = [harness.sentry_modes_datagram(adsb.df17(0xA33336, adsb.airborne_position_me(
+                *offset(OWN, 90.0, 1.9), 5500, odd, tc=20))) for odd in (0, 1)]
+            feed_all(b, [ownship()] + gnss, 24.0)
+            self.assertEqual(b.callouts(26.0), "", name)    # pressure altitude 16 s old, no tick since
             # ownship fix older than 10 s
             b = fresh()
             feed_all(b, [ownship()], 0.0)

@@ -142,6 +142,48 @@ class TestCprAgainstPyModeS(unittest.TestCase):
         self.assertEqual(bad, [])
 
 
+class TestSurfaceTrafficEndToEnd(unittest.TestCase):
+    """Surface position messages (TC 5-8) through both bridges: reported on the ground (ICD Table 9 misc bit
+    3 clear), position, ground speed and true track as pyModeS reads the same messages; the SBS feed's MSG,2
+    carries the ground speed and the JSON feed the track."""
+
+    def test_surface_targets(self):
+        import bridge
+        when = "2026/12/11,10:00:00.000"
+        lat, lon, ref = 33.4300, -112.0100, (33.4, -112.0)
+        for name in ("python", "c"):
+            for k, (kt, trk) in enumerate(((10.0, 45.5), (40.0, 300.0), (0.5, 90.0))):
+                b = harness.both_bridges(ref=ref)[name]
+                icao = 0x6543A0 + k
+                msgs = [adsb.df17(icao, adsb.surface_position_me(lat, lon, odd, kt, trk)) for odd in (0, 1)]
+                for i, m in enumerate(msgs):
+                    b.feed(harness.sentry_modes_datagram(m), harness.SENTRY, 10.0 + i * 0.1)
+                want_pos = pms.adsb.surface_position_with_ref(msgs[1].hex(), *ref)
+                want_spd, want_trk, _, _ = pms.adsb.surface_velocity(msgs[1].hex())
+                reps = [r for r in harness.reports(b.tick(10.5)) if r.address == icao]
+                self.assertEqual(len(reps), 1, (name, kt))
+                r = reps[0]
+                self.assertFalse(r.airborne, (name, kt))
+                self.assertLess(abs(r.lat - want_pos[0]), 3e-5, (name, kt))
+                self.assertLess(abs(r.lon - want_pos[1]), 3e-5, (name, kt))
+                self.assertEqual(r.hvel_code, round(want_spd), (name, kt))
+                self.assertEqual(r.misc & 3, 1, (name, kt))                        # true track
+                self.assertLessEqual(abs((r.track_code * 360 / 256 - want_trk + 180) % 360 - 180), 360 / 512 + 1e-9)
+                if name == "python":
+                    sbs = "".join(bridge.sbs_lines(t, 10.5, b.stale_s, when) for t in b.targets.values())
+                    js = "".join(bridge.target_json(t, 10.5, b.stale_s) for t in b.targets.values())
+                else:
+                    slot, sbs, js = 0, "", ""
+                    while b.lib.sb_target_at(b.buf, slot):
+                        a, j = b.feeds(slot, 10.5, when)
+                        sbs, js, slot = sbs + a, js + j, slot + 1
+                self.assertIn(f'"track":{want_trk:.1f}', js, (name, kt))               # degrees in 0-360
+                msg2 = [line.split(",") for line in sbs.split("\r\n") if line.startswith("MSG,2,")]
+                self.assertEqual(len(msg2), 1, (name, sbs))
+                self.assertEqual(int(msg2[0][12]), round(want_spd), (name, kt))      # field 13: GroundSpeed
+                self.assertEqual(msg2[0][21], "-1", (name, kt))                       # field 22: IsOnGround
+
+
 class TestCDecoderAgainstPyModeS(unittest.TestCase):
     def check(self, msg):
         h = msg.hex()
@@ -165,6 +207,17 @@ class TestCDecoderAgainstPyModeS(unittest.TestCase):
                 bad.append("altitude")
             if r.cpr_odd != pms.adsb.oe_flag(h):
                 bad.append("cpr_odd")
+        if 5 <= tc <= 8:
+            spd, trk, _, _ = pms.adsb.surface_velocity(h)
+            if not r.surface or r.has_alt or r.cpr_odd != pms.adsb.oe_flag(h):
+                bad.append("surface flags")
+            if (spd is None) == bool(r.vel.has_spd) or (spd is not None and abs(r.vel.spd - spd) > 0.01):
+                bad.append("surface speed")
+            if (trk is None) == bool(r.vel.has_trk) or (trk is not None and abs((r.vel.trk - trk + 180) % 360 - 180) > 0.01):
+                bad.append("surface track")
+        if 9 <= tc <= 18 or 20 <= tc <= 22:
+            if r.surface:
+                bad.append("airborne marked surface")
         if tc == 19:
             spd, trk, vr, kind = pms.adsb.velocity(h)
             if spd is not None and (not r.vel.has_spd or abs(r.vel.spd - spd) > 0.5):
@@ -190,6 +243,12 @@ class TestCDecoderAgainstPyModeS(unittest.TestCase):
                  for cs in ("A", "N825V", "UAL123", "12345678")]
         built += [m for lat in (-60.0, -1.0, 0.0, 33.5, 52.3, 86.9) for lon in (-179.5, -112.0, 0.0, 3.9, 179.5)
                   for feet in (-1000, 0, 4500, 38000) for m in positions(0x123456, lat, lon, feet)]
+        built += [adsb.df17(0x654321, adsb.surface_position_me(33.43, -112.01, odd, kt, trk, tc=tc))
+                  for tc in (5, 6, 7, 8) for odd in (0, 1)
+                  for kt, trk in ((None, None), (0.0, 0.0), (0.05, 10.0), (0.5, 90.0), (1.5, 180.0), (10.0, 45.5),
+                                  (40.0, 300.0), (85.0, 1.0), (140.0, 359.0), (200.0, 200.0), (12.0, None))]
+        built += [adsb.df17(0x123457, adsb.airborne_position_me(33.5, -112.0, 4500, odd, tc=tc))
+                  for tc in (9, 10, 17, 18, 20, 21, 22) for odd in (0, 1)]
         bad = [(m, b) for m in public + [x.hex().upper() for x in built] for b in [self.check(bytes.fromhex(m))] if b]
         self.assertEqual(bad, [])
 

@@ -1,4 +1,4 @@
-"""Builder for 1090ES test inputs (DF17 airborne position and identification), from the formulas in
+"""Builder for 1090ES test inputs (DF17 airborne and surface position, identification), from the formulas in
 J. Sun, The 1090 Megahertz Riddle (verification/sources.json, "1090-riddle"). Every message this module makes
 is decoded with pyModeS in verification/checks/test_modes_oracle.py before the result is trusted; the
 expected values in tests come from pyModeS or the cited tables, never from this module.
@@ -42,6 +42,42 @@ def altitude_code(feet):
 def airborne_position_me(lat, lon, feet, odd, tc=11):
     yz, xz = cpr_airborne(lat, lon, odd)
     value = tc << 51 | altitude_code(feet) << 36 | odd << 34 | yz << 17 | xz
+    return value.to_bytes(7, "big")
+
+
+def cpr_surface(lat, lon, odd):
+    """17-bit YZ and XZ for a surface position: the airborne formulas with 90-degree zones."""
+    dlat = 90.0 / (4 * NZ - odd)
+    yz = math.floor((1 << 17) * (lat % dlat) / dlat + 0.5)
+    rlat = dlat * (yz / (1 << 17) + math.floor(lat / dlat))
+    dlon = 90.0 / max(_nl(rlat) - odd, 1)
+    xz = math.floor((1 << 17) * (lon % dlon) / dlon + 0.5)
+    return yz & 0x1FFFF, xz & 0x1FFFF
+
+
+# Surface movement (ground speed) quantization: (first code, lowest speed in kt, step in kt) per range
+MOVEMENT = [(2, 0.125, 0.125), (9, 1.0, 0.25), (13, 2.0, 0.5), (39, 15.0, 1.0), (94, 70.0, 2.0), (109, 100.0, 5.0)]
+
+
+def movement_code(kt):
+    """7-bit movement field: 1 stopped, 2-123 by the ranges above, 124 for 175 kt or more."""
+    if kt < 0.125:
+        return 1
+    if kt >= 175:
+        return 124
+    code = 1
+    for first, low, step in MOVEMENT:
+        if kt >= low:
+            code = first + int((kt - low) // step)
+    return code
+
+
+def surface_position_me(lat, lon, odd, kt=None, track=None, tc=7):
+    """Surface position, type code 5-8. kt None: no movement information; track None: track not valid."""
+    yz, xz = cpr_surface(lat, lon, odd)
+    mov = 0 if kt is None else movement_code(kt)
+    status, trk = (0, 0) if track is None else (1, int(track % 360 * 128 / 360) & 0x7F)
+    value = tc << 51 | mov << 44 | status << 43 | trk << 36 | odd << 34 | yz << 17 | xz
     return value.to_bytes(7, "big")
 
 
