@@ -72,6 +72,7 @@ typedef struct {
     double first_seen; /* when this table entry was created */
     double ref_nm;     /* distance from the reference, cached for eviction scans; valid while ref_gen */
     uint32_t ref_gen;  /* equals the bridge's ref_gen (0: never) and the position is unchanged */
+    uint32_t pos_hb;   /* the bridge's heartbeat count when the position was accepted */
     /* alt_ft is pressure altitude only; geometric height never goes in a 0x14, so it is not kept. */
     int32_t alt_ft, vs_fpm;
     double gs_kt, track_deg;
@@ -91,13 +92,15 @@ typedef struct {
     sb_stats stats;
     sb_target targets[SB_MAX_TARGETS];
     /* ownship from the Sentry's 0x0A */
-    int has_own;
+    int has_own; /* a position is available (GDL90 ICD 3.4: an invalid fix has latitude, longitude and NIC 0) */
     double own_lat, own_lon, own_t;
+    int own_nic, own_nacp; /* integrity and accuracy of that position: 0 unknown (12-15, unused, also 0) */
     int has_own_alt;
     int32_t own_alt;
     int has_own_trk; /* track or heading valid in the last 0x0A */
     double own_trk;
     int gps_valid;
+    uint32_t heartbeats; /* heartbeats received: the sender's clock for the position-jump gate */
     /* stream mode tracking */
     sb_mode mode;
     int has_last_rx;

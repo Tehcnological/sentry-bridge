@@ -121,6 +121,60 @@ class TrafficSemantics:
         self.assertEqual(b.stats.pos_rejected, 0)
         self.assertEqual(len(self.reports(b, 0.5)), 1)
 
+    HEARTBEAT = gdl90.frame(bytes([0x00, 0x81, 0x01, 0, 0, 0, 0]))
+
+    def north(self, nm, odd):
+        return self.at((sim.ORIGIN[0] + nm / 60.0, sim.ORIGIN[1]), odd)
+
+    def burst(self, b, kt, n, burst=10, jump=None):
+        """Burst n: a position each second and the Sentry's 1 Hz heartbeat, in the order sent during
+        [n*burst, (n+1)*burst), all arriving within milliseconds at (n+1)*burst. jump=(s, nm) displaces the
+        position sent at second s by nm NM north. Returns the arrival time."""
+        arrive = (n + 1) * burst
+        for i, s in enumerate(range(n * burst, (n + 1) * burst)):
+            b.feed(self.HEARTBEAT, SENTRY, arrive + 2 * i * 1e-4)
+            nm = kt * s / 3600.0 + (jump[1] if jump and jump[0] == s else 0)
+            b.feed(self.north(nm, s % 2), SENTRY, arrive + (2 * i + 1) * 1e-4)
+        return arrive
+
+    def assertOnTrack(self, b, now, kt, sent):
+        r, = self.reports(b, now)
+        self.assertLess(abs(bridge.dist_nm(r.lat, r.lon, *sim.ORIGIN) - kt * sent / 3600.0), 0.01)
+
+    def test_burst_delivery_keeps_a_fast_track(self):
+        """450 kt, delivered in 10 s bursts: arrival time alone puts 0.125 NM between positions 0.1 ms
+        apart (pass 2: reported in 0 of 60 ticks); the heartbeats between them bound the real time."""
+        b = self.make_bridge(ref=sim.ORIGIN)
+        for n in range(6):
+            arrive = self.burst(b, 450, n)
+            self.assertOnTrack(b, arrive + 0.5, 450, 10 * n + 9)   # the burst's last position
+        self.assertEqual(b.stats.pos_rejected, 0)
+
+    def test_jump_inside_a_burst_is_rejected_and_the_track_continues(self):
+        # 10 heartbeats bound the time within a burst to under 11 s: at most 900 kt x 11 s + 0.1 = 2.85 NM.
+        for jump_nm in (5.0, 3.0):
+            with self.subTest(jump_nm=jump_nm):
+                b = self.make_bridge(ref=sim.ORIGIN)
+                for n in range(3):
+                    arrive = self.burst(b, 450, n, jump=(15, jump_nm))
+                    self.assertOnTrack(b, arrive + 0.5, 450, 10 * n + 9)
+                self.assertEqual(b.stats.pos_rejected, 1)
+
+    def test_jump_gate_bound_counts_heartbeats_between_positions(self):
+        """Positions 10 ms apart by arrival, with k heartbeats received in between: the limit is
+        900 kt x max(arrival gap, k + 1 s) + 0.1 NM, and k = 0 keeps the arrival gap."""
+        for k in (0, 1, 4):
+            limit = 900 * (k + 1 if k else 0.01) / 3600.0 + 0.1
+            for nm, accepted in ((limit - 0.02, True), (limit + 0.02, False)):
+                with self.subTest(k=k, nm=round(nm, 3)):
+                    b = self.make_bridge(ref=sim.ORIGIN)
+                    b.feed(self.north(0, 1), SENTRY, 0.0)
+                    b.feed(self.north(0, 0), SENTRY, 0.0)
+                    for i in range(k):
+                        b.feed(self.HEARTBEAT, SENTRY, 0.001 * (i + 1))
+                    b.feed(self.north(nm, 1), SENTRY, 0.01)
+                    self.assertEqual(b.stats.pos_rejected == 0, accepted)
+
     def test_gnss_only_has_position_and_unknown_pressure_altitude(self):
         for tc in (20, 21, 22):
             with self.subTest(tc=tc):
