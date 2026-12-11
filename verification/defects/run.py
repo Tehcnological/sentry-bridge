@@ -1,0 +1,167 @@
+"""Defect-injection acceptance suite: every defect in catalog.json must be detected.
+
+    python verification/defects/run.py [--only D01,D02] [--jobs 4] [--report FILE]
+
+For each defect: copy the trusted tree to a temporary directory, apply the defect, build, and run the gates:
+  production   tools/run_tests.py (the existing suite; skips are judged by the integrity gate)
+  fuzz         fuzz-core 100000 under ASan and UBSan (the existing corruption gate)
+  verification verification/run.py (independent checks)
+  integrity    verification/integrity/inventory.py check against a snapshot of the trusted tree
+A defect is detected when any gate fails. An unmodified copy ("baseline") runs first under the same
+conditions and must pass every gate, so a flaky gate cannot count as a detection. Linux or macOS only.
+Exit status 1 unless the baseline passes and every defect is detected.
+"""
+import argparse
+import concurrent.futures
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+CATALOG = Path(__file__).resolve().parent / "catalog.json"
+IGNORE = shutil.ignore_patterns(".git", "build", "dist", "__pycache__", ".venv", ".local-tools", "local-signing",
+                                ".claude", ".gradle")
+GATES = ("production", "fuzz", "verification", "integrity")
+
+
+def run(cmd, cwd, env, timeout, log):
+    with open(log, "w") as fh:
+        try:
+            return subprocess.run(cmd, cwd=cwd, env=env, stdout=fh, stderr=subprocess.STDOUT, timeout=timeout).returncode
+        except subprocess.TimeoutExpired:
+            fh.write("\nTIMEOUT\n")
+            return 124
+
+
+def apply(tree, defect):
+    for rel in defect.get("delete", []):
+        (tree / rel).unlink()
+    for rel, old, new in defect.get("edits", []):
+        path = tree / rel
+        text = path.read_bytes().decode()
+        if text.count(old) != 1:
+            raise RuntimeError(f"{defect['id']}: edit for {rel} matches {text.count(old)} times")
+        path.write_bytes(text.replace(old, new).encode())
+
+
+def environment(build):
+    return dict(os.environ, PYTHONDONTWRITEBYTECODE="1", SBCORE_LIB=str(build / "libsbcore.so"),
+                SBCORE256_LIB=str(build / "libsbcore256.so"), SENTRY_BRIDGE_BIN=str(build / "sentry-bridge"),
+                SBDECODE_BIN=str(build / "sbdecode"), SENTRY_JNI_LIB=str(build / "libsbjni.so"),
+                ASAN_OPTIONS="halt_on_error=1", UBSAN_OPTIONS="halt_on_error=1:print_stacktrace=1")
+
+
+def build(tree, logdir):
+    logdir.mkdir(parents=True, exist_ok=True)
+    out = tree / "build" / "a"
+    cfg = ["cmake", "-S", str(tree), "-B", str(out), "-DCMAKE_BUILD_TYPE=Release", "-DSB_FUZZ_ASAN=ON"]
+    if run(cfg, tree, os.environ, 300, logdir / "cmake.log") or run(
+            ["cmake", "--build", str(out), "--parallel", "4"], tree, os.environ, 600, logdir / "build.log"):
+        return None
+    if sys.platform == "darwin":
+        for name in ("libsbcore", "libsbcore256", "libsbjni"):
+            dylib = out / f"{name}.dylib"
+            if dylib.exists():
+                shutil.copy(dylib, out / f"{name}.so")
+    return out
+
+
+def failing(report_path):
+    try:
+        r = json.loads(Path(report_path).read_text())
+    except (OSError, ValueError):
+        return []
+    return (r.get("failed") or []) + (r.get("importErrors") or []) + (r.get("missingFromRun") or [])
+
+
+def evaluate(defect, base_snapshot, workdir, gates):
+    started = time.monotonic()
+    tree = workdir / defect["id"]
+    logdir = workdir / "logs" / defect["id"]
+    logdir.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(ROOT, tree, ignore=IGNORE)
+    result = {"id": defect["id"], "description": defect["description"], "class": defect.get("class"),
+              "coordinated": defect.get("coordinated", False), "gates": {}}
+    try:
+        apply(tree, defect)
+    except (OSError, RuntimeError) as error:
+        result["error"] = str(error)
+        return result
+    out = build(tree, logdir)
+    if out is None:
+        result["gates"]["build"] = {"failed": True, "detail": "does not build"}
+    else:
+        env = environment(out)
+        py = sys.executable
+        if "production" in gates:
+            rc = run([py, "tools/run_tests.py", "--report", str(logdir / "production.json"), "--allow-skips"],
+                     tree, env, 1200, logdir / "production.log")
+            result["gates"]["production"] = {"failed": rc != 0, "detail": failing(logdir / "production.json")[:6]}
+        if "fuzz" in gates:
+            rc = run([str(out / "fuzz-core"), "100000"], tree, env, 900, logdir / "fuzz.log")
+            result["gates"]["fuzz"] = {"failed": rc != 0, "detail": f"exit {rc}"}
+        if "verification" in gates:
+            rc = run([py, "verification/run.py", "--report", str(logdir / "verification.json")], tree, env, 900,
+                     logdir / "verification.log")
+            result["gates"]["verification"] = {"failed": rc != 0, "detail": failing(logdir / "verification.json")[:6]}
+        if "integrity" in gates:
+            rc = run([py, "verification/integrity/inventory.py", "check", "--base", str(base_snapshot), "--report",
+                      str(logdir / "integrity.json")], tree, env, 600, logdir / "integrity.log")
+            try:
+                items = [f"{v['kind']}: {v['item']}" for v in json.loads((logdir / "integrity.json").read_text())]
+            except (OSError, ValueError):
+                items = ["no report"]
+            result["gates"]["integrity"] = {"failed": rc != 0, "detail": items[:6]}
+    result["detected"] = any(g["failed"] for g in result["gates"].values())
+    result["detected_by_existing_gates"] = any(result["gates"].get(g, {}).get("failed") for g in ("build", "production", "fuzz"))
+    result["seconds"] = round(time.monotonic() - started, 1)
+    shutil.rmtree(tree, ignore_errors=True)
+    return result
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--only", help="comma-separated defect IDs")
+    parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--gates", default=",".join(GATES))
+    parser.add_argument("--report", type=Path, default=ROOT / "dist" / "defect-report.json")
+    parser.add_argument("--workdir", type=Path)
+    args = parser.parse_args(argv)
+    gates = set(args.gates.split(","))
+    defects = json.loads(CATALOG.read_text())["defects"]
+    if args.only:
+        wanted = set(args.only.split(","))
+        defects = [d for d in defects if d["id"] in wanted]
+    workdir = args.workdir or Path(tempfile.mkdtemp(prefix="sb-defects-"))
+    workdir.mkdir(parents=True, exist_ok=True)
+    base_snapshot = workdir / "base-snapshot.json"
+    base_build = build(ROOT, workdir / "logs") if not os.environ.get("SBCORE_LIB") else None
+    env = environment(base_build) if base_build else dict(os.environ)
+    subprocess.run([sys.executable, "verification/integrity/inventory.py", "snapshot", "--out", str(base_snapshot)],
+                   cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL)
+    baseline = evaluate({"id": "baseline", "description": "no defect"}, base_snapshot, workdir, gates)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        results = list(pool.map(lambda d: evaluate(d, base_snapshot, workdir, gates), defects))
+    undetected = [r["id"] for r in results if not r.get("detected")]
+    report = {"baseline_clean": not baseline.get("detected") and "error" not in baseline, "baseline": baseline,
+              "defects": results, "total": len(results), "detected": len(results) - len(undetected),
+              "detected_by_existing_gates": sum(1 for r in results if r.get("detected_by_existing_gates")),
+              "undetected": undetected, "gates": sorted(gates)}
+    args.report.parent.mkdir(parents=True, exist_ok=True)
+    args.report.write_text(json.dumps(report, indent=1) + "\n")
+    for r in results:
+        hit = [g for g, v in r["gates"].items() if v["failed"]]
+        print(f"{r['id']}: {'DETECTED' if r.get('detected') else 'MISSED'} by {', '.join(hit) or 'nothing'}"
+              f"{' (' + r['error'] + ')' if 'error' in r else ''}")
+    print(f"baseline clean: {report['baseline_clean']}; detected {report['detected']}/{report['total']}; "
+          f"existing gates alone {report['detected_by_existing_gates']}/{report['total']}")
+    return 0 if report["baseline_clean"] and not undetected else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

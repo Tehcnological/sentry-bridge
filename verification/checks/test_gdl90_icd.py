@@ -32,6 +32,14 @@ def table12_payload(alt_raw=241, vv=0x400 | 2, airground=0, vel_a=signed11(87), 
                         byte16_low=0x8, emitter=1, callsign="N825V", nacp=9, capability_flags=0x02))
 
 
+def table12_payload_with(**changes):
+    fields = dict(mdb_type=1, qualifier=0, address=0xAB4549, lat_raw=0x1FEF15, lon_raw=0xA88978, alt_raw=241, nic=10,
+                  airground=0, vel_a=signed11(87), vel_b=signed11(87), vv_raw=0x402, byte16_low=0x8, emitter=1,
+                  callsign="N825V", nacp=9, capability_flags=0x02)
+    fields.update(changes)
+    return pack(Payload(**fields))
+
+
 def run_bridges(payload, now=100.0):
     out = {}
     for name, b in harness.both_bridges().items():
@@ -208,6 +216,29 @@ class TestBridgesAgainstIcd(unittest.TestCase):
             self.assertEqual(r.track_kind, "true heading", name)
             self.assertEqual(r.hvel_code, 20, name)
             self.assertLessEqual(abs(r.track_deg - 300 * 360 / 512), 360 / 512, name)
+
+    def test_reserved_integrity_codes_never_reach_the_efb(self):
+        # ICD Table 10: NIC and NACp 12-15 are unused. UAT carries 4-bit fields, so a source can send them.
+        for code in range(12, 16):
+            p = pack(Payload(mdb_type=1, address=0xAB4549, lat_raw=0x1FEF15, lon_raw=0xA88978, alt_raw=241,
+                             nic=code, airground=0, vel_a=signed11(87), vel_b=signed11(87), vv_raw=0x402,
+                             emitter=1, callsign="N825V", nacp=code))
+            o, = harness.dump978([p])
+            self.assertEqual((o["nic"], o["nac_p"]), (code, code))
+            for name, reps in run_bridges(p).items():
+                self.assertEqual(len(reps), 1, (name, code))
+                self.assertLessEqual(reps[0].nic, 11, (name, code))
+                self.assertLessEqual(reps[0].nacp, 11, (name, code))
+                self.assertTrue(reps[0].position_valid, (name, code))
+
+    def test_reserved_emergency_code_never_reaches_the_efb(self):
+        # ICD 3.5.1.12: emergency/priority 0-6 defined, 7-15 reserved; UAT carries 3 bits, so 7 can arrive.
+        for code in range(8):
+            p = table12_payload_with(emergency=code)
+            o, = harness.dump978([p])
+            self.assertEqual(o["emergency_status"], code)
+            for name, reps in run_bridges(p).items():
+                self.assertEqual(reps[0].emergency, code if code <= 6 else 0, (name, code))
 
     def test_every_output_frame_is_well_formed(self):
         for name, b in harness.both_bridges().items():

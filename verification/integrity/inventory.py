@@ -21,10 +21,11 @@ import textwrap
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-POLICY = ROOT / "verification" / "policy.json"
-SUITES = {"tests": (ROOT / "tests", ROOT / "tests"),
-          "verification": (ROOT / "verification" / "checks", ROOT / "verification" / "checks")}
+ROOT = Path(__file__).resolve().parents[2]   # the tree inspected; --root changes it (the tool may come from the base)
+
+
+def _suites():
+    return {"tests": ROOT / "tests", "verification": ROOT / "verification" / "checks"}
 ASSERT_NAMES = ("assert", "fail")
 SKIP_NAMES = {"skip", "skipIf", "skipUnless", "skipTest", "expectedFailure"}
 
@@ -83,7 +84,8 @@ def _class_skips(cls):
 
 def test_facts():
     out = {}
-    for suite_name, (start, top) in SUITES.items():
+    for suite_name, start in _suites().items():
+        top = start
         sys.path.insert(0, str(top))
         if suite_name == "verification":
             sys.path.insert(0, str(ROOT / "verification"))
@@ -122,7 +124,7 @@ def protected_files(policy):
 
 
 def snapshot():
-    policy = json.loads(POLICY.read_text())
+    policy = json.loads((ROOT / "verification" / "policy.json").read_text())
     tests = test_facts()
     return {"tests": tests, "protected": protected_files(policy), "thresholds": policy["thresholds"],
             "verification_checks": sorted(k.split(":", 1)[1] for k in tests if k.startswith("verification:"))}
@@ -173,7 +175,9 @@ def check(base, cand, approvals):
 
 
 def main(argv=None):
+    global ROOT
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--root", type=Path, help="tree to inspect (default: the tree this file is in)")
     sub = parser.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("snapshot")
     s.add_argument("--out", type=Path)
@@ -182,6 +186,9 @@ def main(argv=None):
     c.add_argument("--approvals", type=Path, help="JSON list of protected paths the owner approved in this change")
     c.add_argument("--report", type=Path)
     args = parser.parse_args(argv)
+    if args.root:
+        ROOT = args.root.resolve()
+        sys.path.insert(0, str(ROOT))
     if args.cmd == "snapshot":
         text = json.dumps(snapshot(), indent=1, sort_keys=True) + "\n"
         if args.out:

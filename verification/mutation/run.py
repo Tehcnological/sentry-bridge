@@ -1,0 +1,174 @@
+"""Mutation testing for the C core and the Python protocol modules, with before/after suites.
+
+    python verification/mutation/run.py FILE [--sample N --seed S | --all] [--jobs 4] [--report PATH]
+
+Mutants come from simple source operators (relational boundary and negation, arithmetic swap, integer
+constant +/-1, logical and/or swap). Each mutant is applied to a private copy of the tree, built when it is a
+C file, and run against two suites:
+  existing      the production modules that exercise the protocol code (tests/)
+  verification  existing + the independent checks (verification/run.py)
+so the report shows what the new verification adds. A mutant listed in equivalent.json (file, line text and
+operator, with a written reason) is excluded from the score and reported separately; nothing else is.
+"""
+import argparse
+import concurrent.futures
+import json
+import os
+import random
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+HERE = Path(__file__).resolve().parent
+EXISTING = ["test_core_parity", "test_traffic_semantics", "test_sbdecode", "test_uat", "test_bridge_uat",
+            "test_firmware_common", "test_bridge"]
+IGNORE = shutil.ignore_patterns(".git", "build", "dist", "__pycache__", ".venv", ".local-tools", "local-signing",
+                                ".claude", ".gradle")
+
+C_OPS = [
+    ("rel_boundary", r"(?<![<>=!-])<(?![<=])", "<="), ("rel_boundary", r"(?<![<>=!-])>(?![>=])", ">="),
+    ("rel_boundary", r"<=", "<"), ("rel_boundary", r">=", ">"),
+    ("rel_negate", r"==", "!="), ("rel_negate", r"!=", "=="),
+    ("arith", r"(?<=[\w)\]] )\+(?= [\w(])", "-"), ("arith", r"(?<=[\w)\]] )-(?= [\w(])", "+"),
+    ("arith", r"(?<=[\w)\]] )\*(?= [\w(])", "/"),
+    ("logic", r"&&", "||"), ("logic", r"\|\|", "&&"),
+]
+PY_OPS = [
+    ("rel_boundary", r"(?<![<>=!])<(?![<=])", "<="), ("rel_boundary", r"(?<![<>=!-])>(?![>=])", ">="),
+    ("rel_boundary", r"<=", "<"), ("rel_boundary", r">=", ">"),
+    ("rel_negate", r"==", "!="), ("rel_negate", r"!=", "=="),
+    ("arith", r"(?<=[\w)\]] )\+(?= [\w(])", "-"), ("arith", r"(?<=[\w)\]] )-(?= [\w(])", "+"),
+    ("arith", r"(?<=[\w)\]] )\*(?= [\w(])", "/"),
+    ("logic", r"\band\b", "or"), ("logic", r"\bor\b", "and"),
+]
+CONST = re.compile(r"(?<![\w.])(\d+)(?![\w.])")
+
+
+def sites(path):
+    lines = path.read_text().splitlines(keepends=True)
+    is_c = path.suffix in (".c", ".h")
+    ops = C_OPS if is_c else PY_OPS
+    out = []
+    in_doc = False
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if not is_c and s.count('"""') == 1:
+            in_doc = not in_doc
+            continue
+        if in_doc or not s or s.startswith(("#", "/*", "*", "//", '"""')) or (is_c and s.startswith("#")):
+            continue
+        code = line.split("//")[0].split("/*")[0] if is_c else line.split("#")[0]
+        code = re.sub(r'"(\\.|[^"\\])*"' + (r"|'(\\.|[^'\\])*'" if not is_c else ""), lambda m: " " * len(m.group(0)), code)
+        for name, rx, rep in ops:
+            for m in re.finditer(rx, code):
+                out.append((i, m.start(), m.end(), rep, f"{name} {m.group(0)}->{rep}"))
+        for m in CONST.finditer(code):
+            v = int(m.group(1))
+            for nv in (v + 1, v - 1):
+                if nv >= 0:
+                    out.append((i, m.start(), m.end(), str(nv), f"const {v}->{nv}"))
+    return lines, out
+
+
+def run_suite(tree, env, modules, with_verification):
+    r = subprocess.run([sys.executable, "-m", "unittest", *modules], cwd=tree / "tests", env=env,
+                       capture_output=True, text=True, timeout=600)
+    if r.returncode:
+        return "killed:existing"
+    if with_verification:
+        r = subprocess.run([sys.executable, "verification/run.py", "--report", str(tree / "dist" / "v.json")],
+                           cwd=tree, env=env, capture_output=True, text=True, timeout=600)
+        if r.returncode:
+            return "killed:verification"
+    return "survived"
+
+
+def worker_tree(workdir, n):
+    tree = workdir / f"w{n}"
+    if not tree.exists():
+        shutil.copytree(ROOT, tree, ignore=IGNORE)
+        subprocess.run(["cmake", "-S", str(tree), "-B", str(tree / "build" / "m"), "-DCMAKE_BUILD_TYPE=Release"],
+                       check=True, stdout=subprocess.DEVNULL)
+        subprocess.run(["cmake", "--build", str(tree / "build" / "m"), "--parallel", "2"], check=True,
+                       stdout=subprocess.DEVNULL)
+    return tree
+
+
+def evaluate(job):
+    workdir, n, rel, lines, mutant = job
+    tree = worker_tree(workdir, n)
+    i, a, b, rep, label = mutant
+    path = tree / rel
+    original = path.read_bytes()
+    mutated = lines[:]
+    mutated[i] = lines[i][:a] + rep + lines[i][b:]
+    path.write_bytes("".join(mutated).encode())
+    build = tree / "build" / "m"
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", SBCORE_LIB=str(build / "libsbcore.so"),
+               SBCORE256_LIB=str(build / "libsbcore256.so"), SENTRY_BRIDGE_BIN=str(build / "sentry-bridge"),
+               SBDECODE_BIN=str(build / "sbdecode"), SENTRY_JNI_LIB=str(build / "libsbjni.so"))
+    entry = {"line": i + 1, "op": label, "text": lines[i].strip()}
+    try:
+        if rel.endswith((".c", ".h")) and subprocess.run(
+                ["cmake", "--build", str(build), "--parallel", "2", "--target", "sbcore_shared", "sbcore256_shared",
+                 "sbdecode", "sentry-bridge"], cwd=tree, capture_output=True).returncode:
+            entry["status"] = "stillborn"
+        else:
+            try:
+                existing = run_suite(tree, env, EXISTING, False)
+                entry["existing"] = existing
+                entry["status"] = existing if existing != "survived" else run_suite(tree, env, [], True)
+            except subprocess.TimeoutExpired:
+                entry["status"] = entry["existing"] = "killed:timeout"
+    finally:
+        path.write_bytes(original)
+    return entry
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("file")
+    parser.add_argument("--sample", type=int, default=60)
+    parser.add_argument("--seed", type=int, default=20261211)
+    parser.add_argument("--all", action="store_true")
+    parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--report", type=Path)
+    parser.add_argument("--workdir", type=Path)
+    args = parser.parse_args(argv)
+    rel = Path(args.file).as_posix()
+    lines, cands = sites(ROOT / rel)
+    picked = cands if args.all else random.Random(args.seed).sample(cands, min(args.sample, len(cands)))
+    equivalent = {(e["file"], e["text"], e["op"]): e["reason"]
+                  for e in json.loads((HERE / "equivalent.json").read_text())["equivalent"]}
+    workdir = args.workdir or Path(tempfile.mkdtemp(prefix="sb-mut-"))
+    jobs = [(workdir, k % args.jobs, rel, lines, m) for k, m in enumerate(picked)]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        results = list(pool.map(evaluate, jobs))
+    for r in results:
+        reason = equivalent.get((rel, r["text"], r["op"]))
+        if reason and r["status"] == "survived":
+            r["status"], r["equivalent_reason"] = "equivalent", reason
+    scored = [r for r in results if r["status"] not in ("stillborn", "equivalent")]
+    killed_after = sum(r["status"].startswith("killed") for r in scored)
+    killed_before = sum(r.get("existing", "").startswith("killed") for r in scored)
+    summary = {"file": rel, "sites": len(cands), "sampled": len(picked), "seed": None if args.all else args.seed,
+               "scored": len(scored), "stillborn": sum(r["status"] == "stillborn" for r in results),
+               "equivalent": sum(r["status"] == "equivalent" for r in results),
+               "score_existing": round(killed_before / len(scored), 3) if scored else None,
+               "score_with_verification": round(killed_after / len(scored), 3) if scored else None}
+    report = args.report or ROOT / "dist" / f"mutation-{Path(rel).name}.json"
+    report.parent.mkdir(parents=True, exist_ok=True)
+    report.write_text(json.dumps({"summary": summary, "results": results}, indent=1) + "\n")
+    print(json.dumps(summary))
+    for r in results:
+        if r["status"] == "survived":
+            print(f"  survived {rel}:{r['line']} {r['op']}: {r['text']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
