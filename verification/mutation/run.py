@@ -13,6 +13,7 @@ operator, with a written reason) is excluded from the score and reported separat
 import argparse
 import concurrent.futures
 import json
+import queue
 import os
 import random
 import re
@@ -112,8 +113,19 @@ def baseline(workdir):
     return run_suite(tree, env, EXISTING, False) == "survived" and run_suite(tree, env, [], True) == "survived"
 
 
+SLOTS = queue.Queue()
+
+
 def evaluate(job):
-    workdir, n, rel, lines, mutant, previous = job
+    n = SLOTS.get()   # each worker tree is used by one mutant at a time
+    try:
+        return _evaluate(job, n)
+    finally:
+        SLOTS.put(n)
+
+
+def _evaluate(job, n):
+    workdir, rel, lines, mutant, previous = job
     tree = worker_tree(workdir, n)
     i, a, b, rep, label = mutant
     path = tree / rel
@@ -166,7 +178,9 @@ def main(argv=None):
     previous = {}
     if args.resume:
         previous = {(r["line"], r["op"]): r for r in json.loads(args.resume.read_text())["results"]}
-    jobs = [(workdir, k % args.jobs, rel, lines, m, previous.get((m[0] + 1, m[4]))) for k, m in enumerate(picked)]
+    for n in range(args.jobs):
+        SLOTS.put(n)
+    jobs = [(workdir, rel, lines, m, previous.get((m[0] + 1, m[4]))) for m in picked]
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
         results = list(pool.map(evaluate, jobs))
     for r in results:
