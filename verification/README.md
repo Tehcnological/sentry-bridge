@@ -9,7 +9,7 @@ tests themselves.
 | Class | Meaning | Where |
 |---|---|---|
 | **Independent** | Expected values come from a specification or an implementation by someone else, never from this project's code | `verification/checks/` against `vectors/`, dump978, pyModeS, reedsolo |
-| **Requirement** | Product behaviour no specification defines, checked against values the owner decided (`requirements.json`); proves the decision still holds, not that it is right | `checks/test_requirements.py` |
+| **Requirement** | Product behaviour no specification defines, checked against values the owner decided (`requirements.json`) or the user documentation and API contracts, with expected values computed independently; proves the decision still holds, not that it is right | `checks/test_requirements.py`, `checks/test_features.py` (callouts, flight log, range plot, feeds, core API) |
 | **Consistency** | Two implementations from the same author agree. Catches drift between them, not shared misunderstandings | `tests/test_core_parity.py`, `tests/test_jni.py`, `tests/test_web_route_sync.py`, Kotlin and Swift replays |
 | **Regression pin** | A number observed from the code at some point (for example `modes_msgs == 8266` on the recording); detects change only | parts of `tests/test_traffic_semantics.py`, `tests/test_core_parity.py` |
 | **Robustness** | No crash or sanitizer report on corrupt input; says nothing about values | `tools/fuzz_core.c`, `tools/libfuzzer/` (which now also checks ICD field ranges) |
@@ -29,10 +29,11 @@ project's own decoder.
 | `independent/` | Code written from the specifications only (ICD GDL90 reader, UAT and 1090ES input packers); may not import production code (`checks/test_independence.py`) |
 | `oracles/dump978/` | The dump978 UAT decoder, fetched at a pinned commit with per-file SHA-256, never committed |
 | `adjudications.json` | Every known disagreement with an oracle, with status (`oracle-defect`, `open`, `specification`). A new disagreement fails; an entry that explains nothing fails |
-| `requirements.json` | Product requirements with their source or marked as unratified pins |
+| `requirements.json` | Product requirements with their source, or marked provisional |
+| `SPECIFICATION-DECISIONS.md` | Where the specifications are silent or not in hand: what they say, what the code does, measurements, decisions (coordinate rounding, ownship integrity, speed gate, expiry, open UAT questions) |
 | `checks/` | The independent checks, run by `run.py` (fails on any skip and on a set of checks that differs from the manifest) |
 | `integrity/` | Inventory of tests (IDs, assertion counts, tolerances, skips) and protected files; `check` compares a candidate with the base |
-| `defects/` | Deliberate defects that must all be detected (`run.py`), including coordinated and tampering cases |
+| `defects/` | Deliberate defects that must all be detected for their intended reason (`run.py`), including coordinated and tampering cases; `--catalog` runs a holdout set kept outside the repository |
 | `mutation/` | Mutation runner scoring against the existing suite and with the independent checks; reviewed equivalent mutants |
 | `policy.json` | Protected paths and thresholds that may only rise |
 | `ARCHITECTURE.md` | How this becomes trustworthy against a hostile candidate, and the settings proposed for approval |

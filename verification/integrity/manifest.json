@@ -4,7 +4,7 @@
   ".github/ISSUE_TEMPLATE/config.yml": "cf25682027335c72291c691aba87f48535f39b121e7758722d2a5cbc9f6a13da",
   ".github/dependabot.yml": "432cafe1b5e3750029751f56934dac0db26ecb400ebb2168614479dac7ddbd65",
   ".github/pull_request_template.md": "42c0671e41609682026d44d46aa159ae330831b499ac0e3ca4d4b7270727dc54",
-  ".github/workflows/ci.yml": "1c36109c226c13a785d39d690e6d211d317a4b088db5ec95349e5d4a75c5735f",
+  ".github/workflows/ci.yml": "429eec59d33735469607f5d6d311b61aaea2d88cd5a0997e70d607c245150474",
   ".github/workflows/codeql.yml": "c54a5bb2750d29eb0a493c85ab5863538a4e5bb3fc9facba389f1e290c4bdc91",
   ".github/workflows/nightly.yml": "b1b565c7bab6992a977b07ecab16840fb63194f67e0fab06940dfdd09a7fc430",
   ".github/workflows/weekly.yml": "75613ee9ab23d1341c55e7e304403c7907f92b72af3671242a19cd8da8fd223e",
@@ -35,6 +35,7 @@
   "tests/test_efb_sweep.py": "cc1fda1e29cdad551e6c4654218dea08ab9cefc4e901a57a496647c8a4cc9c44",
   "tests/test_firmware_common.py": "b1983885ca51b8523c96f33b53b36fdec95ef350108e14059358d3da1114a8b2",
   "tests/test_gui_server.py": "29e13bb4d73dc74408387ea3984e822519bb159bce69fd2f1162a89c2ee4c3e5",
+  "tests/test_ios_ui_shards.py": "a0f8eb8763577eac7bb06807de913b49ff898af8e63d6ba458a36353e34ffac0",
   "tests/test_jni.py": "712e500111ff17987f69e68d97b780a234681be14a4d3b0ef8502153a2040e3d",
   "tests/test_jni_coverage.py": "f19ccde359d39691d429be01b6bc3935596f97302e8d4b15bc0ea2620a891f3e",
   "tests/test_legal_assets.py": "528302cef5b22240bc6dc33dc1be5a47c07fe7a324e9266049704267810efe8c",
@@ -64,27 +65,29 @@
   "tools/run_tests.py": "b6eeb2c128f5cdc8a8a4e4deded4e648fa031bffbca4d828ed0a925d1f6e811d",
   "tools/test_posix.py": "addc9cf0dd65f3c772975bf35cd98b36eb4c1cdc5fb99c77243cbcf8b19a8637",
   "tools/test_sanitizers.py": "e239e2ec3ae95d1306d4886831f35cbeb6fd8910d7b440318d3d44a88ca3fde0",
-  "verification/ARCHITECTURE.md": "73b004daa40339838fde018ad9fefdee0a71089d9720a51c986a039f7379f3fe",
-  "verification/README.md": "fc37191142737657a59c6f2b74a6cf1449e22a04e042453331b11d814e5adb06",
-  "verification/adjudications.json": "f37a24358ea7bc625e83d5cb5e20f7b597ec3508ef24dadefa020d8c734a10bf",
-  "verification/checks/test_gdl90_icd.py": "ffec8cbdc69763de914fc03515b9352cbab6b785f443fa539430e7ef205e2a92",
+  "verification/ARCHITECTURE.md": "b77051a16538c615acb7e3712d21901ef1824ba1f1b0e7be19fd864298f990b8",
+  "verification/README.md": "a9487af3e0b52dee0b4aca7623b4bcf1634361d1948c66f082ecb8c7a6085306",
+  "verification/SPECIFICATION-DECISIONS.md": "93b9df9ab7e3b88f02779fdf4cd8094712f2814a0da69ee0216df68c7441af79",
+  "verification/adjudications.json": "babacd8f85a9a86b03d05441a1b5442a4b7df6d985860d6ddf6680a88679bb76",
+  "verification/checks/test_features.py": "9d4bb978161d24cbc676bdb513a5e178b4537a2aba8c6fabc61fa0da6c3e2705",
+  "verification/checks/test_gdl90_icd.py": "8345056239f72da113d3871ef578d9562cf8c0fddecba74e1fa16106447f6ccf",
   "verification/checks/test_independence.py": "2d263acf509964f803c3d7ea21d5be57ce701cdb6b3b87c68098bdd3d13e5ee6",
   "verification/checks/test_modes_oracle.py": "3ddae7495731c6965f154fac5eff47cd3de88cf925b30cb6c9d57fecc11b8693",
   "verification/checks/test_requirements.py": "85a37c54f271d8c113563c9b71c42f0fcb8581a7faee6013bcf488acedde661d",
   "verification/checks/test_uat_oracle.py": "8e68a0365ac856255f8dfe59f1ea0956eb672f3bc5f58faff922e3acb55a290c",
-  "verification/defects/catalog.json": "2c476fa4df07ce4c6bfae3bb16d6964c8d7894c6be6c5610b82ce92f4d5a75e1",
-  "verification/defects/run.py": "3cd9c66dd2e24dda5320a91f18012ffb59d8a26c8d7f85e2c36d636777b82b8d",
+  "verification/defects/catalog.json": "3464532a09e3c57748e635ae4e0e8486ee49235aea70ee0ce65d001262803c38",
+  "verification/defects/run.py": "06505d2f34163a92f9b14ee489318c5cc9b64b1ef8f66c450fc98b057b42963f",
   "verification/harness.py": "1d4c17c4f1159c9e529616f5390913f02dcd22ed89e1ea0971eaad054e1d3822",
   "verification/independent/adsb_builder.py": "b9f0dfbe34c0bcf01ff08dcce83a083b368cb838ed193425bfc6038ecea19021",
   "verification/independent/gdl90_reader.py": "e058b8f84f6a7ee1ca726d2242701b8d484a75b657295768fed80a017e580e53",
   "verification/independent/uat_builder.py": "5fd5c9de59fd634a5b30cd432d931ed6990ea171d75cf5d99bb8c02a6ef0580d",
   "verification/integrity/inventory.py": "ec55b6b56fbae7efe0faad6dc991b7c90af01e2cb19384f2110e2018ea1ddd7a",
   "verification/mutation/equivalent.json": "bf79818ceafdd0e9cffbd9b7f4178f2b4fda1b02714b372a86dbf71d9fe94350",
-  "verification/mutation/run.py": "4871f3707fa2b49ac305f2f029f4e0c0441855af3f8e2cbcd29919e617a7ea04",
+  "verification/mutation/run.py": "765367256101475f0580816eafaca75227332d30c1fd13e8d626cf90229ad324",
   "verification/oracles/dump978/build.py": "0914d0c8497e4a1900cb92c1b56ede99f2548064c948c3f445c13914dcefbf86",
   "verification/oracles/dump978/uat_oracle.c": "35d0a312833a3515640250fa3991b146373f2e1afe174874d9525f9e43a8d971",
   "verification/policy.json": "fea8924e3e2c36cd2f048992420c980ac31761dd62bb526f8747f05b30c9ac75",
-  "verification/requirements.json": "3230ded84f3e758b90d70b3998721c976cea9cc2145d0adc9a08b28c78e5eae9",
+  "verification/requirements.json": "ee3ee33054c99b4e130fed4f4db0fd7b43f139ce521746c7cb1a0d36aa109016",
   "verification/run.py": "a09b523a4445ed032e2a53c20b461b19e7586da5e6454d61d4d66237fc7bebf6",
   "verification/sources.json": "b2595d918475e99548fa2ca82f1598a9b3a5ffb9994f5d999e763320f3822381",
   "verification/uat_cases.py": "e980c4de860fbac2f9bdf9901e2febaa45282d864e7eb27b26b5c3e8382cd483",
@@ -1205,6 +1208,18 @@
   },
   "tests:test_gui_server.TestGUIHTTP.test_start_gui_relaunch_reports_a_launch_failure_and_keeps_the_instance": {
    "asserts": 7,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "tests:test_ios_ui_shards.TestShards.test_matches_brute_force_and_keeps_every_test": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": 6,
+   "skips": 0
+  },
+  "tests:test_ios_ui_shards.TestShards.test_skipped_tests_never_go_to_shard_1_and_medians_are_used": {
+   "asserts": 3,
    "delta_max": null,
    "places_min": null,
    "skips": 0
@@ -2625,6 +2640,108 @@
    "places_min": null,
    "skips": 0
   },
+  "verification:test_features.TestCallouts.test_clock_is_relative_to_ownship_track": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_features.TestCallouts.test_not_called": {
+   "asserts": 7,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_features.TestCallouts.test_once_per_approach_then_again_after_clearing": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_features.TestCallouts.test_text_clock_distance_and_height": {
+   "asserts": 4,
+   "delta_max": 0.051,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_features.TestCoreApi.test_airborne_type_codes_9_to_18_are_airborne": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_features.TestCoreApi.test_frame_never_overflows_and_matches_the_icd": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_features.TestCoreApi.test_parse_ipv4": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_features.TestCoreApi.test_summary_counts_the_targets": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_features.TestFeeds.test_uat_speed_and_track": {
+   "asserts": 4,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_features.TestFlightLog.test_gpx_times_and_elevation": {
+   "asserts": 4,
+   "delta_max": 0.051,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_features.TestFlightLog.test_malformed_lines_are_skipped": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_features.TestFlightLog.test_points_format": {
+   "asserts": 8,
+   "delta_max": 3e-05,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_features.TestFlightLog.test_segments_split_only_after_a_longer_gap": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_features.TestFlightLog.test_traffic_beyond_10_nm_is_not_logged": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_features.TestRangePlot.test_1090_direct_only": {
+   "asserts": 3,
+   "delta_max": 0.05,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_features.TestRangePlot.test_keeps_the_farthest": {
+   "asserts": 1,
+   "delta_max": 0.05,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_features.TestRangePlot.test_uat_direct_only": {
+   "asserts": 3,
+   "delta_max": 0.05,
+   "places_min": null,
+   "skips": 0
+  },
   "verification:test_gdl90_icd.TestBridgesAgainstIcd.test_altitude_examples_end_to_end": {
    "asserts": 2,
    "delta_max": null,
@@ -2669,6 +2786,24 @@
   },
   "verification:test_gdl90_icd.TestBridgesAgainstIcd.test_vertical_velocity_end_to_end": {
    "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestCoordinateQuantization.test_bridges_report_cpr_positions_to_the_nearest_code": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestCoordinateQuantization.test_python_encoder_takes_the_nearest_code": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestCoordinateQuantization.test_self_check_of_the_expected_codes": {
+   "asserts": 7,
    "delta_max": null,
    "places_min": null,
    "skips": 0
@@ -2729,6 +2864,48 @@
   },
   "verification:test_gdl90_icd.TestPythonEncoderAgainstIcd.test_vertical_velocity_examples": {
    "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestPythonHeartbeatAndDecoder.test_heartbeat_decoder": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestPythonHeartbeatAndDecoder.test_heartbeat_fields": {
+   "asserts": 5,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestPythonHeartbeatAndDecoder.test_no_track_is_track_type_zero_end_to_end": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestPythonHeartbeatAndDecoder.test_one_missing_coordinate_is_no_position": {
+   "asserts": 1,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestPythonHeartbeatAndDecoder.test_positions_near_the_poles_and_antimeridian_end_to_end": {
+   "asserts": 3,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestPythonHeartbeatAndDecoder.test_report_decoder_last_bytes": {
+   "asserts": 2,
+   "delta_max": null,
+   "places_min": null,
+   "skips": 0
+  },
+  "verification:test_gdl90_icd.TestPythonHeartbeatAndDecoder.test_report_decoder_on_table12": {
+   "asserts": 4,
    "delta_max": null,
    "places_min": null,
    "skips": 0
@@ -2887,6 +3064,23 @@
   "verification_checks_min": 31
  },
  "verification_checks": [
+  "test_features.TestCallouts.test_clock_is_relative_to_ownship_track",
+  "test_features.TestCallouts.test_not_called",
+  "test_features.TestCallouts.test_once_per_approach_then_again_after_clearing",
+  "test_features.TestCallouts.test_text_clock_distance_and_height",
+  "test_features.TestCoreApi.test_airborne_type_codes_9_to_18_are_airborne",
+  "test_features.TestCoreApi.test_frame_never_overflows_and_matches_the_icd",
+  "test_features.TestCoreApi.test_parse_ipv4",
+  "test_features.TestCoreApi.test_summary_counts_the_targets",
+  "test_features.TestFeeds.test_uat_speed_and_track",
+  "test_features.TestFlightLog.test_gpx_times_and_elevation",
+  "test_features.TestFlightLog.test_malformed_lines_are_skipped",
+  "test_features.TestFlightLog.test_points_format",
+  "test_features.TestFlightLog.test_segments_split_only_after_a_longer_gap",
+  "test_features.TestFlightLog.test_traffic_beyond_10_nm_is_not_logged",
+  "test_features.TestRangePlot.test_1090_direct_only",
+  "test_features.TestRangePlot.test_keeps_the_farthest",
+  "test_features.TestRangePlot.test_uat_direct_only",
   "test_gdl90_icd.TestBridgesAgainstIcd.test_altitude_examples_end_to_end",
   "test_gdl90_icd.TestBridgesAgainstIcd.test_every_output_frame_is_well_formed",
   "test_gdl90_icd.TestBridgesAgainstIcd.test_ground_state_sets_on_ground_and_track",
@@ -2895,6 +3089,9 @@
   "test_gdl90_icd.TestBridgesAgainstIcd.test_reserved_integrity_codes_never_reach_the_efb",
   "test_gdl90_icd.TestBridgesAgainstIcd.test_table12_byte_for_byte",
   "test_gdl90_icd.TestBridgesAgainstIcd.test_vertical_velocity_end_to_end",
+  "test_gdl90_icd.TestCoordinateQuantization.test_bridges_report_cpr_positions_to_the_nearest_code",
+  "test_gdl90_icd.TestCoordinateQuantization.test_python_encoder_takes_the_nearest_code",
+  "test_gdl90_icd.TestCoordinateQuantization.test_self_check_of_the_expected_codes",
   "test_gdl90_icd.TestPythonEncoderAgainstIcd.test_altitude_examples",
   "test_gdl90_icd.TestPythonEncoderAgainstIcd.test_callsign_characters",
   "test_gdl90_icd.TestPythonEncoderAgainstIcd.test_heartbeat_and_framing",
@@ -2905,6 +3102,13 @@
   "test_gdl90_icd.TestPythonEncoderAgainstIcd.test_table12_byte_for_byte",
   "test_gdl90_icd.TestPythonEncoderAgainstIcd.test_track_north_and_south",
   "test_gdl90_icd.TestPythonEncoderAgainstIcd.test_vertical_velocity_examples",
+  "test_gdl90_icd.TestPythonHeartbeatAndDecoder.test_heartbeat_decoder",
+  "test_gdl90_icd.TestPythonHeartbeatAndDecoder.test_heartbeat_fields",
+  "test_gdl90_icd.TestPythonHeartbeatAndDecoder.test_no_track_is_track_type_zero_end_to_end",
+  "test_gdl90_icd.TestPythonHeartbeatAndDecoder.test_one_missing_coordinate_is_no_position",
+  "test_gdl90_icd.TestPythonHeartbeatAndDecoder.test_positions_near_the_poles_and_antimeridian_end_to_end",
+  "test_gdl90_icd.TestPythonHeartbeatAndDecoder.test_report_decoder_last_bytes",
+  "test_gdl90_icd.TestPythonHeartbeatAndDecoder.test_report_decoder_on_table12",
   "test_gdl90_icd.TestReaderAgainstIcdExamples.test_byte_stuffing_examples",
   "test_gdl90_icd.TestReaderAgainstIcdExamples.test_heartbeat_example",
   "test_gdl90_icd.TestReaderAgainstIcdExamples.test_message_count_example",
