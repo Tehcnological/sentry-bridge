@@ -449,8 +449,9 @@ jobs:
           wait; xcrun simctl bootstatus "$udid" -b
           xcodebuild test-without-building "${common[@]}" "${tests[@]}" -retry-tests-on-failure -test-iterations 3 \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 600 -maximum-test-execution-time-allowance 900
-        # Below the job limit, so a hang ends this step and the summary and result bundle below still run.
-        timeout-minutes: 38
+        # Below the job limit, so an overrun ends this step and the summary and result bundle below still run.
+        # A passing Sideload shard 2 took 40.5 min of its 45 (2026-12-11); the shards need rebalancing, not more time.
+        timeout-minutes: 42
       - name: UI test summary
         if: ${{ !cancelled() }}
         run: |
@@ -501,8 +502,9 @@ jobs:
           wait; xcrun simctl bootstatus "$udid" -b
           xcodebuild test-without-building "${common[@]}" "${tests[@]}" -retry-tests-on-failure -test-iterations 3 \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 600 -maximum-test-execution-time-allowance 900
-        # Below the job limit, so a hang ends this step and the summary and result bundle below still run.
-        timeout-minutes: 38
+        # Below the job limit, so an overrun ends this step and the summary and result bundle below still run.
+        # A passing Sideload shard 2 took 40.5 min of its 45 (2026-12-11); the shards need rebalancing, not more time.
+        timeout-minutes: 42
       - name: UI test summary
         if: ${{ !cancelled() }}
         run: |
