@@ -3,7 +3,8 @@
     python verification/mutation/run.py FILE [--sample N --seed S | --all] [--jobs 4] [--report PATH]
 
 Mutants come from simple source operators (relational boundary and negation, arithmetic swap, integer
-constant +/-1, logical and/or swap). Each mutant is applied to a private copy of the tree, built when it is a
+constant +/-1, logical and/or swap) in code only: never in comments, docstrings, strings, C character
+constants or C preprocessor lines. tests/test_mutation_runner.py holds the known answers. Each mutant is applied to a private copy of the tree, built when it is a
 C file, and run against two suites:
   existing      the production modules that exercise the protocol code (tests/)
   verification  existing + the independent checks (verification/run.py)
@@ -49,6 +50,36 @@ PY_OPS = [
 CONST = re.compile(r"(?<![\w.])(\d+)(?![\w.])")
 
 
+def c_code(line, in_comment):
+    """The line with comments, strings and character constants blanked (same length), and whether a block
+    comment is still open at its end. One left-to-right scan, so "//" in a string or a quote in a comment
+    is read correctly."""
+    out, i, n = list(line), 0, len(line.rstrip("\n"))
+    while i < n:
+        if in_comment:
+            j = line.find("*/", i, n)
+            j = n if j < 0 else j + 2
+            in_comment = j == n and not line.startswith("*/", n - 2)
+            out[i:j] = " " * (j - i)
+            i = j
+        elif line.startswith("//", i):
+            out[i:n] = " " * (n - i)
+            i = n
+        elif line.startswith("/*", i):
+            out[i:i + 2] = "  "
+            in_comment, i = True, i + 2
+        elif line[i] in "\"'":
+            j = i + 1
+            while j < n and line[j] != line[i]:
+                j += 2 if line[j] == "\\" else 1
+            j = min(j + 1, n)
+            out[i:j] = " " * (j - i)
+            i = j
+        else:
+            i += 1
+    return "".join(out), in_comment
+
+
 def sites(path):
     lines = path.read_text().splitlines(keepends=True)
     is_c = path.suffix in (".c", ".h")
@@ -62,24 +93,14 @@ def sites(path):
             in_doc = not in_doc
             continue
         if is_c:
-            code = line
-            if in_comment:
-                if "*/" not in code:
-                    continue
-                code = " " * (code.index("*/") + 2) + code[code.index("*/") + 2:]
-                in_comment = False
-            # blank out comments that close on this line, then cut at one that does not
-            code = re.sub(r"/\*.*?\*/", lambda m: " " * len(m.group(0)), code)
-            if "/*" in code:
-                code, in_comment = code[:code.index("/*")], True
-            code = code.split("//")[0]
+            code, in_comment = c_code(line, in_comment)
             if not code.strip() or code.strip().startswith("#"):
                 continue
         else:
             if in_doc or not s or s.startswith(("#", '"""')):
                 continue
             code = line.split("#")[0]
-        code = re.sub(r'"(\\.|[^"\\])*"' + (r"|'(\\.|[^'\\])*'" if not is_c else ""), lambda m: " " * len(m.group(0)), code)
+            code = re.sub(r'"(\\.|[^"\\])*"' + r"|'(\\.|[^'\\])*'", lambda m: " " * len(m.group(0)), code)
         for name, rx, rep in ops:
             for m in re.finditer(rx, code):
                 out.append((i, m.start(), m.end(), rep, f"{name} {m.group(0)}->{rep}"))
@@ -89,6 +110,39 @@ def sites(path):
                 if nv >= 0:
                     out.append((i, m.start(), m.end(), str(nv), f"const {v}->{nv}"))
     return lines, out
+
+
+def apply(lines, mutant):
+    """The source with one mutant applied: mutant = (line index, start, end, replacement, label)."""
+    i, a, b, rep, _ = mutant
+    mutated = lines[:]
+    mutated[i] = lines[i][:a] + rep + lines[i][b:]
+    return "".join(mutated)
+
+
+def key(mutant):
+    """A mutant's identity in reports: 1-based line and column, and the operator label."""
+    return mutant[0] + 1, mutant[1] + 1, mutant[4]
+
+
+def resume_match(picked, previous_results, candidates=None):
+    """For each picked mutant, its result in an earlier report, or None. Matched by (line, col, op). A result
+    without a column (older reports) is used only when the file has exactly one site with that line and
+    operator (candidates: every site, default the picked ones), since it cannot say which one it was."""
+    exact = {(r["line"], r.get("col"), r["op"]): r for r in previous_results}
+    no_col = {(r["line"], r["op"]): r for r in previous_results if r.get("col") is None}
+    sites_per = {}
+    for m in candidates if candidates is not None else picked:
+        line, _, op = key(m)
+        sites_per[(line, op)] = sites_per.get((line, op), 0) + 1
+    out = []
+    for m in picked:
+        line, col, op = key(m)
+        hit = exact.get((line, col, op))
+        if hit is None and sites_per.get((line, op)) == 1:
+            hit = no_col.get((line, op))
+        out.append(hit)
+    return out
 
 
 def run_suite(tree, env, modules, with_verification):
@@ -143,15 +197,13 @@ def evaluate(job):
 def _evaluate(job, n):
     workdir, rel, lines, mutant, previous = job
     tree = worker_tree(workdir, n)
-    i, a, b, rep, label = mutant
     path = tree / rel
     original = path.read_bytes()
-    mutated = lines[:]
-    mutated[i] = lines[i][:a] + rep + lines[i][b:]
-    path.write_bytes("".join(mutated).encode())
+    path.write_bytes(apply(lines, mutant).encode())
     build = tree / "build" / "m"
     env = _env(build)
-    entry = {"line": i + 1, "col": a + 1, "op": label, "text": lines[i].strip()}
+    line, col, label = key(mutant)
+    entry = {"line": line, "col": col, "op": label, "text": lines[mutant[0]].strip()}
     if previous and previous.get("existing", previous["status"]) != "survived":
         return dict(entry, status=previous["status"], existing=previous.get("existing", previous["status"]))
     try:
@@ -191,18 +243,10 @@ def main(argv=None):
     if not baseline(workdir):
         print("The unmutated tree fails a suite; no score is valid", file=sys.stderr)
         return 1
-    previous = {}
-    if args.resume:
-        previous = {(r["line"], r.get("col"), r["op"]): r for r in json.loads(args.resume.read_text())["results"]}
+    previous = json.loads(args.resume.read_text())["results"] if args.resume else []
     for n in range(args.jobs):
         SLOTS.put(n)
-    # reports without columns (older runs) resume by line and operator only when that pair is unambiguous
-    by_line = {}
-    for (ln, col, op), r in previous.items():
-        by_line.setdefault((ln, op), []).append(r)
-    jobs = [(workdir, rel, lines, m, previous.get((m[0] + 1, m[1] + 1, m[4]))
-             or (by_line.get((m[0] + 1, m[4]), [None, None])[0] if len(by_line.get((m[0] + 1, m[4]), [])) == 1 else None))
-            for m in picked]
+    jobs = [(workdir, rel, lines, m, hit) for m, hit in zip(picked, resume_match(picked, previous, cands))]
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
         results = list(pool.map(evaluate, jobs))
     for r in results:

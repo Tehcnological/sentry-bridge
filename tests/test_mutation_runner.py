@@ -1,0 +1,197 @@
+"""Known answers for verification/mutation/run.py: which mutants it generates, that each mutant changes exactly
+its own site, how --resume matches earlier results, and that it covers every mutable source line.
+
+Coverage is checked against oracles written independently of the runner's regular expressions: Python's own
+tokenize module, and a character-level C scanner below that knows comments, strings and character constants.
+"""
+import io
+import re
+import sys
+import tempfile
+import tokenize
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "verification" / "mutation"))
+
+import run as mutation   # noqa: E402
+
+C_FIXTURE = """\
+#define LIMIT 32
+/* a < b && 7 */ int f(int a, int b) {   // 9 > 1
+    const char *s = "x < 3 || y";
+    char c = '<';
+    /* spans
+       lines: a == 4 */
+    int r = a < b;
+    *out = a - 1;
+    return p->q >= 2 ? r : 0; /* 5 */
+}
+"""
+# (1-based line, operator label) the runner must produce for C_FIXTURE, and nothing else
+# (lines 1-6 have none: a preprocessor line, comments, a string and a character constant)
+C_EXPECTED = sorted([
+    (7, "rel_boundary <-><="),
+    (8, "arith -->+"), (8, "const 1->2"), (8, "const 1->0"),
+    (9, "rel_boundary >=->>"), (9, "const 2->3"), (9, "const 2->1"), (9, "const 0->1"),
+])
+
+PY_FIXTURE = '''\
+"""Module docstring with a < b and 3."""
+LIMIT = 10  # 5 > 4
+
+
+def f(a, b):
+    """Docstring
+    a == 1 and b
+    """
+    s = "x < 3 or y"
+    if a <= b and b != 0:
+        return a * 2
+    return -1
+'''
+PY_EXPECTED = sorted([
+    (2, "const 10->11"), (2, "const 10->9"),
+    (10, "rel_boundary <=-><"), (10, "logic and->or"), (10, "rel_negate !=->=="), (10, "const 0->1"),
+    (11, "arith *->/"), (11, "const 2->3"), (11, "const 2->1"),
+    (12, "const 1->2"), (12, "const 1->0"),
+])
+
+
+def write(text, suffix):
+    d = Path(tempfile.mkdtemp())
+    p = d / f"fixture{suffix}"
+    p.write_text(text)
+    return p
+
+
+def labels(path):
+    _, out = mutation.sites(path)
+    return sorted((m[0] + 1, m[4]) for m in out)
+
+
+def c_code_mask(text):
+    """Per character: True where it is code, False inside comments, strings and character constants."""
+    mask, i, n = [True] * len(text), 0, len(text)
+    while i < n:
+        two = text[i:i + 2]
+        if two == "//":
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+        elif two == "/*":
+            j = text.index("*/", i + 2) + 2
+        elif text[i] in "\"'":
+            q, j = text[i], i + 1
+            while text[j] != q:
+                j += 2 if text[j] == "\\" else 1
+            j += 1
+        else:
+            i += 1
+            continue
+        for k in range(i, j):
+            if text[k] != "\n":
+                mask[k] = False
+        i = j
+    return mask
+
+
+# relational, equality and logical operators, and decimal integer literals (not parts of 1.5, 0x1F or u8)
+C_MUTABLE = re.compile(r"<=|>=|==|!=|&&|\|\||(?<![-<>])[<>](?![<>=])|(?<![\w.])\d+(?![\w.])")
+
+
+class Generation(unittest.TestCase):
+    def test_c_fixture(self):
+        self.assertEqual(labels(write(C_FIXTURE, ".c")), C_EXPECTED)
+
+    def test_python_fixture(self):
+        self.assertEqual(labels(write(PY_FIXTURE, ".py")), PY_EXPECTED)
+
+    def test_each_mutant_changes_exactly_its_own_site(self):
+        for text, suffix in ((C_FIXTURE, ".c"), (PY_FIXTURE, ".py")):
+            path = write(text, suffix)
+            lines, out = mutation.sites(path)
+            for m in out:
+                mutated = mutation.apply(lines, m).splitlines(keepends=True)
+                i, a, b, rep, _ = m
+                self.assertEqual([k for k in range(len(lines)) if lines[k] != mutated[k]], [i], m)
+                self.assertEqual(mutated[i], lines[i][:a] + rep + lines[i][b:], m)
+                self.assertNotEqual(lines[i][a:b], rep, m)
+
+    def test_identities_are_unique_in_the_real_sources(self):
+        for rel in ("core/sbcore.c", "core/sbdecode.c", "gdl90.py", "uat.py", "bridge.py"):
+            _, out = mutation.sites(ROOT / rel)
+            keys = [mutation.key(m) for m in out]
+            self.assertEqual(len(keys), len(set(keys)), rel)
+
+
+class Resume(unittest.TestCase):
+    MUTANTS = [(9, 4, 5, "<=", "rel_boundary <-><="), (9, 12, 13, "<=", "rel_boundary <-><="),
+               (20, 7, 9, "1", "const 0->1")]
+
+    def test_matches_line_column_and_operator(self):
+        prev = [{"line": 10, "col": 13, "op": "rel_boundary <-><=", "status": "killed:existing"},
+                {"line": 10, "col": 5, "op": "rel_boundary <-><=", "status": "survived", "existing": "survived"}]
+        got = mutation.resume_match(self.MUTANTS, prev)
+        self.assertEqual([g and g["status"] for g in got], ["survived", "killed:existing", None])
+
+    def test_a_result_without_a_column_is_used_only_when_unambiguous(self):
+        prev = [{"line": 10, "op": "rel_boundary <-><=", "status": "killed:existing"},
+                {"line": 21, "op": "const 0->1", "status": "killed:existing"}]
+        got = mutation.resume_match(self.MUTANTS, prev)
+        self.assertEqual([g and g["status"] for g in got], [None, None, "killed:existing"])
+
+    def test_a_result_for_another_column_is_never_used(self):
+        prev = [{"line": 21, "col": 99, "op": "const 0->1", "status": "killed:existing"}]
+        self.assertEqual(mutation.resume_match(self.MUTANTS, prev), [None, None, None])
+
+
+class Coverage(unittest.TestCase):
+    """Every site lies in code, and every code line with a relational or logical operator or an integer
+    literal has at least one site (C preprocessor lines excepted: the runner does not mutate them)."""
+
+    def test_c_sources(self):
+        for rel in ("core/sbcore.c", "core/sbdecode.c"):
+            text = (ROOT / rel).read_text()
+            mask = c_code_mask(text)
+            starts = [0]
+            for line in text.splitlines(keepends=True):
+                starts.append(starts[-1] + len(line))
+            lines, out = mutation.sites(ROOT / rel)
+            for m in out:
+                i, a, b = m[0], m[1], m[2]
+                self.assertTrue(all(mask[starts[i] + k] for k in range(a, b)), (rel, mutation.key(m)))
+            have = {m[0] for m in out}
+            missing = []
+            for i, line in enumerate(lines):
+                code = "".join(c if mask[starts[i] + k] else " " for k, c in enumerate(line))
+                if not code.strip().startswith("#") and C_MUTABLE.search(code) and i not in have:
+                    missing.append((i + 1, line.strip()))
+            self.assertEqual(missing, [], rel)
+
+    def test_python_sources(self):
+        for rel in ("gdl90.py", "uat.py", "bridge.py"):
+            text = (ROOT / rel).read_text()
+            want = set()
+            docstring_lines = set()
+            prev_significant = None
+            for tok in tokenize.generate_tokens(io.StringIO(text).readline):
+                if tok.type == tokenize.STRING and prev_significant in (None, tokenize.INDENT, tokenize.NEWLINE,
+                                                                       tokenize.DEDENT):
+                    docstring_lines.update(range(tok.start[0], tok.end[0] + 1))
+                if tok.type == tokenize.NUMBER and re.fullmatch(r"\d+", tok.string):
+                    want.add(tok.start[0])
+                if tok.type == tokenize.OP and tok.string in ("<", ">", "<=", ">=", "==", "!="):
+                    want.add(tok.start[0])
+                if tok.type == tokenize.NAME and tok.string in ("and", "or"):
+                    want.add(tok.start[0])
+                if tok.type not in (tokenize.COMMENT, tokenize.NL):
+                    prev_significant = tok.type
+            lines, out = mutation.sites(ROOT / rel)
+            have = {m[0] + 1 for m in out}
+            self.assertEqual(sorted(want - have), [], rel)              # code lines never mutated
+            self.assertEqual(sorted(have & docstring_lines), [], rel)    # mutants inside docstrings
+
+
+if __name__ == "__main__":
+    unittest.main()
