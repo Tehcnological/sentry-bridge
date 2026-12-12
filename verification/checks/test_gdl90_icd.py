@@ -299,6 +299,40 @@ BOUNDARY_LONGITUDES = BOUNDARY_DEGREES + [
 ]
 
 
+class TestBridgeFieldLimitsEndToEnd(unittest.TestCase):
+    """Field limits of a Traffic Report from both bridges, for inputs that reach them: horizontal velocity holds
+    at the hold code (vectors: horizontal_velocity) for a UAT supersonic aircraft faster than it; the call sign
+    holds only '0'-'9', 'A'-'Z' and space (3.5.1.11) when a 1090ES identification carries the '#' of an
+    unavailable character, and keeps every letter and digit in order."""
+
+    def test_supersonic_uat_speed_holds_at_the_hold_code(self):
+        v = V["horizontal_velocity"]
+        for i, (north, east) in enumerate(((1000, 1000), (1000, 0), (-700, 900))):
+            payload = pack(Payload(mdb_type=1, address=0xD20000 + i, lat_raw=0x1FEF15, lon_raw=0xA88978, alt_raw=241,
+                                   nic=8, airground=1, vel_a=signed11(north), vel_b=signed11(east), vv_raw=0,
+                                   emitter=1, callsign="FAST", nacp=9))
+            o, = harness.dump978([payload])
+            kt = math.hypot(o["ns_vel"], o["ew_vel"])
+            want = v["hold_code"] if kt >= v["hold_from_kt"] else f"{round(kt):03X}"
+            for name, b in harness.both_bridges().items():
+                b.feed(harness.sentry_uat_datagram(payload), harness.SENTRY, 10.0)
+                r, = [r for r in harness.reports(b.tick(10.5)) if r.address == 0xD20000 + i]
+                self.assertEqual(f"{r.hvel_code:03X}", want, (name, north, east, kt))
+
+    def test_unavailable_callsign_characters_never_reach_the_efb(self):
+        for i, cs in enumerate(("AB#CD#12", "#N825V##", "########", "A1B2C3D4")):
+            want = "".join(c for c in cs if c.isalnum())
+            for name, b in harness.both_bridges(ref=(44.9, -123.0)).items():
+                icao = 0xD30000 + i
+                ident = harness.sentry_modes_datagram(adsb.df17(icao, adsb.identification_me(4, 1, cs)))
+                pos = harness.sentry_modes_datagram(adsb.df17(icao, adsb.airborne_position_me(44.9, -123.0, 5000, 0)))
+                b.feed(ident, harness.SENTRY, 10.0)
+                b.feed(pos, harness.SENTRY, 10.1)
+                r, = [r for r in harness.reports(b.tick(10.5)) if r.address == icao]
+                self.assertTrue(icd.callsign_is_valid(r.callsign_raw), (name, cs, r.callsign_raw))
+                self.assertEqual(r.callsign_raw.decode().rstrip(" "), want, (name, cs))
+
+
 class TestTrackQuantization(unittest.TestCase):
     """ICD 3.5.1.8: track or heading is an 8-bit angular weighted binary, 360/256 degrees per code. As for
     latitude and longitude (SPECIFICATION-DECISIONS.md section 1), no rounding rule is stated; the decision

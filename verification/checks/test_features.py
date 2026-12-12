@@ -279,6 +279,36 @@ class TestCalloutBoundaries(unittest.TestCase):
                 self.assertTrue(text.startswith(f"Traffic, {want} o'clock,"), (name, bearing, text))
 
 
+class TestCalloutClockAgainstTrack(unittest.TestCase):
+    """The clock position is the bearing to the target relative to ownship's true track or true heading (GDL90
+    track type 1 or 3; 2, magnetic heading, and 0, not valid, give no callouts), to the nearest 30 degrees,
+    for every relation of bearing and track, including a bearing smaller than the track."""
+
+    def test_relative_bearings_all_round(self):
+        for track_code in (0, 64, 213, 255):            # 0, 90, 299.53, 358.59 degrees (360/256 per code)
+            track = track_code * 360 / 256
+            for bearing in range(5, 360, 20):
+                rel = (bearing - track) % 360
+                if abs(rel % 30 - 15) < 1.0:
+                    continue                             # within a degree of half-way
+                want = round(rel / 30) % 12 or 12
+                own = ownship(track=track)
+                for name, b in bridges():
+                    feed_all(b, [own] + modes_pair(0xA88888, *offset(OWN, float(bearing), 1.0), 5000), 10.0)
+                    b.tick(10.5)
+                    text = b.callouts(10.5)
+                    self.assertTrue(text.startswith(f"Traffic, {want} o'clock,"), (name, track, bearing, text))
+
+    def test_track_types(self):
+        for tt, said in ((0, False), (1, True), (2, False), (3, True)):
+            m = bytearray(icd.messages(ownship())[0])
+            m[12] = (m[12] & 0xFC) | tt
+            for name, b in bridges():
+                feed_all(b, [icd.stuff(bytes(m))] + modes_pair(0xA99999, *offset(OWN, 90.0, 1.0), 5000), 10.0)
+                b.tick(10.5)
+                self.assertEqual(bool(b.callouts(10.5)), said, (name, tt))
+
+
 class TestRangePlotSectors(unittest.TestCase):
     """sb_range_nm: sector k holds bearings k*10 to (k+1)*10 degrees from the reference; 0 for an index out of
     range; sb_range_reset clears; the reference is the ownship fix, else the fixed one, else nothing counts."""
