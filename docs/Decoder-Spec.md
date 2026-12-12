@@ -14,7 +14,9 @@ exact numeric behaviour the parity tests require.
 - `DEG` is the double constant `180.0 / M_PI`; convert radians to degrees by multiplying
   by `DEG`. Evaluate every formula in the written order and grouping, in double precision:
   the results must match a reference bit for bit.
-- Everything in `sbdecode.c` is `static` and prefixed `sbd_`; the file is included by
+- Everything in `sbdecode.c` is prefixed `sbd_` and `static`, except the entry points declared in
+  `core/sbdecode.h` (`sbd_crc24`, `sbd_cpr_global`, `sbd_cpr_local`, `sbd_decode_modes`,
+  `sbd_decode_uat`); the file is included by
   `core/sbcore.c` (`#include "sbdecode.c"`) and must compile on its own as C99 with
   `<stdint.h>`, `<stddef.h>`, `<string.h>` and `<math.h>` (define `M_PI` if missing).
   No heap, no globals that change, no I/O.
