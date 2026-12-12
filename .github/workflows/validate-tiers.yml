@@ -1,0 +1,16 @@
+name: Validate tiers
+
+# TEMPORARY: runs the nightly and weekly tiers on this pull request, because schedule and workflow_dispatch only
+# use workflows on the default branch. Remove before merging.
+on:
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  nightly:
+    uses: ./.github/workflows/nightly.yml
+  weekly:
+    uses: ./.github/workflows/weekly.yml
