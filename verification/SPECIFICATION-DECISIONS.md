@@ -230,9 +230,10 @@ silent for more than 60 s is removed. When a message arrives from an address not
 1. A free slot, if any, is used (the lowest).
 2. Otherwise a victim is chosen by this order (first that applies, ties to the lowest slot):
    a. a target not being reported (lost, stale beyond the output staleness, or never positioned and first heard
-      more than 10 s ago), the one heard least recently;
-   b. when more than 32 targets are still collecting their first position (first heard under 10 s ago, no
-      position yet: "acquiring"), the acquiring target first heard earliest;
+      10 s ago or more), the one heard least recently;
+   b. when more than 32 targets in the table (the newcomer not counted) are still collecting their first
+      position (first heard under 10 s ago, no position yet: "acquiring"), the acquiring target first heard
+      earliest;
    c. a positioned, reported target: the one farthest from the reference (ownship or `--ref`); without a reference,
       the one heard least recently;
    d. an acquiring target (when 32 or fewer are acquiring), the one first heard earliest.
@@ -240,5 +241,7 @@ silent for more than 60 s is removed. When a message arrives from an address not
    cannot evict each other faster than any can collect a pair), unless the newcomer's own message places it at
    once (single-message placement against the reference, section 6; UAT always). After a refusal, newcomers that
    cannot be placed at once are refused without a scan until that victim has had its 2 s.
+The newcomer takes the victim's slot. "Lost" applies to 1090ES only (`core/sbcore.h`); a rejected UAT position
+is dropped and the target keeps its last one. Removal after 60 s of silence happens at the output tick.
 Boundaries: 32 and 33 acquiring targets; first heard 10 s ago (acquiring ends at 10 s); residence 2 s; 60 s silence;
 the output staleness; equal keys (lowest slot).

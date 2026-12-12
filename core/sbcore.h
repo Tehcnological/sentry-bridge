@@ -63,8 +63,9 @@ typedef struct {
     uint8_t used, addr_type, emitter, nic, nacp, emergency, track_type, uat, airborne;
     uint8_t spd_type; /* what gs_kt holds: 0 ground speed, 1 indicated airspeed, 2 true airspeed */
     uint8_t has_pos, has_alt, has_gs, has_trk, has_vs, has_even, has_odd;
-    /* has_pos/lat/lon/pos_t keep the last accepted position for plausibility checks. lost: a newer
-       message was implausible, so nothing is reported until a fresh position passes those checks. */
+    /* has_pos/lat/lon/pos_t keep the last accepted position for plausibility checks. lost: a newer 1090ES
+       position failed the decode against this one, so nothing is reported until a fresh position passes those
+       checks. A rejected UAT position (absolute, not CPR) is dropped; the target keeps its last position. */
     uint8_t lost;
     uint32_t icao;
     char callsign[9];
