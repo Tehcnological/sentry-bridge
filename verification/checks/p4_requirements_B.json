@@ -1,0 +1,121 @@
+[
+  {
+    "id": "REQ-P4-1090-TC-FIELDS",
+    "statement": "For every ME type code 0-31 the decoder extracts only the fields that type code defines: callsign and emitter category from TC 1-4 only, CPR position from TC 5-18 and 20-22 (surface flag only for 5-8), pressure altitude from TC 9-18 only, velocity from TC 5-8 and 19 only, operational status from TC 31 only; TC 0, 23-30 give no fields. A DF17 with valid parity is accepted.",
+    "source": "DO-260B ME type code assignments (as reproduced in J. Sun, The 1090 Megahertz Riddle); docs/Decoder-Spec.md 1090ES sections; core/sbdecode.h sbd_decode_modes",
+    "boundaries": ["TC 0/1", "TC 4/5", "TC 8/9", "TC 18/19", "TC 19/20", "TC 22/23", "TC 30/31", "random ME contents per code"],
+    "checks": ["test_p4_modes_typecodes.TestTypeCodeSweep.test_every_type_code_extracts_only_its_fields"]
+  },
+  {
+    "id": "REQ-P4-1090-IDENT",
+    "statement": "Identification messages TC 1-4 carry the callsign as pyModeS reads it (invalid characters and spaces left out); emitter category per TC and CA is covered by the existing emitter vector checks.",
+    "source": "DO-260B identification message; docs/Decoder-Spec.md 'Identification (type codes 1-4)'; vectors/adsb_emitter_categories.json (EASA CS-ACNS Table 13)",
+    "boundaries": ["TC 1", "TC 4", "1-character and 8-character callsigns"],
+    "checks": ["test_p4_modes_typecodes.TestTypeCodeSweep.test_identification_callsign_matches_pymodes_at_tc_1_and_4", "test_modes_oracle.TestEmitterCategory.test_c_decoder", "test_modes_oracle.TestEmitterCategory.test_both_bridges_end_to_end"]
+  },
+  {
+    "id": "REQ-P4-1090-ALT",
+    "statement": "Pressure altitude is decoded for TC 9-18 from all 4096 altitude codes as docs/Decoder-Spec.md states (pyModeS agrees on every code); TC 5-8 and 20-22 never give pressure altitude, and a TC 20-22 track is reported with altitude invalid (GDL90 0xFFF).",
+    "source": "docs/Decoder-Spec.md 'Altitude (type codes 9-18)'; DO-260B altitude field (Q bit, Gillham); GDL90 ICD 3.5.1.4",
+    "boundaries": ["code 0 (none)", "Q=1 n=0 (-1000 ft)", "Q=1 n=2047 (50175 ft)", "Gillham n100 0/5/6 invalid, 7 read as 5", "TC 8/9", "TC 18/19", "TC 20, 22"],
+    "checks": ["test_p4_modes_typecodes.TestAltitudeCodes.test_spec_formula_and_pymodes_agree", "test_p4_modes_typecodes.TestAltitudeCodes.test_every_code_at_the_first_and_last_barometric_type_code", "test_p4_modes_typecodes.TestAltitudeCodes.test_q_bit_extremes", "test_p4_modes_typecodes.TestAltitudeCodes.test_gnss_and_surface_codes_never_give_pressure_altitude"]
+  },
+  {
+    "id": "REQ-P4-1090-VEL",
+    "statement": "TC 19 subtypes 1-2 give ground speed and true track, 3-4 airspeed (IAS/TAS from ME bit 24) and heading when its status bit is set, all as pyModeS; vertical rate for every defined subtype. Subtypes 0 and 5-7 are reserved and give no velocity, in the decoder API and at the EFB output.",
+    "source": "DO-260B airborne velocity message (1090 Megahertz Riddle, airborne velocity chapter); core/sbdecode.h sbd_velocity; GDL90 ICD 3.5.1.5, 3.5.1.7-3.5.1.9",
+    "boundaries": ["velocity code 0 (unavailable), 1 (0 kt), 2, 1022, 1023", "x4 for subtypes 2 and 4", "vertical rate code 0, 1, 2, 510, 511", "subtype 0/1, 4/5, 7", "cardinal tracks end to end"],
+    "checks": ["test_p4_modes_typecodes.TestAirborneVelocity.test_ground_speed_subtypes", "test_p4_modes_typecodes.TestAirborneVelocity.test_airspeed_subtypes_heading_and_airspeed_type", "test_p4_modes_typecodes.TestAirborneVelocity.test_vertical_rate_edges", "test_p4_modes_typecodes.TestAirborneVelocity.test_reserved_subtypes_give_no_velocity", "test_p4_modes_typecodes.TestAirborneVelocity.test_reserved_subtypes_reach_no_report_end_to_end", "test_p4_modes_typecodes.TestAirborneVelocity.test_ground_speed_end_to_end"]
+  },
+  {
+    "id": "REQ-P4-1090-OPSTATUS",
+    "statement": "TC 31 subtypes 0 and 1 give the ADS-B version (ME 40-42); NIC supplement-A (ME 43) and NACp (ME 44-47) from version 1 on (reserved bits in version 0); subtypes 2-7 are not operational status. The report's NACp is 0 (unknown) until a status gives one, then the status value.",
+    "source": "DO-260B operational status message (pyModeS version, nic_a_c, nac_p); core/sbdecode.h sbd_modes comment; GDL90 ICD 3.5.1.6 Table 10",
+    "boundaries": ["subtype 0, 1 / 2, 7", "version 0, 1, 2", "NACp 0, 1, 10, 11", "no status received"],
+    "checks": ["test_p4_modes_typecodes.TestOperationalStatus.test_defined_subtypes_and_versions", "test_p4_modes_typecodes.TestOperationalStatus.test_reserved_subtypes_are_not_operational_status", "test_p4_modes_typecodes.TestOperationalStatus.test_nacp_reaches_the_report_and_is_unknown_without_status"]
+  },
+  {
+    "id": "REQ-P4-1090-NIC",
+    "statement": "The reported NIC is the DO-260A/B NIC of the position message: from the type code where no supplement changes it; for TC 11 and 16 from the version 1 NIC supplement or the version 2 supplements A (status) and B (position ME bit 7); for surface TC 7 and 8 (version 2) from supplement-A with supplement-C.",
+    "source": "DO-260B NIC tables (1090 Megahertz Riddle, uncertainty chapter; pyModeS uncertainty.TC_NICv1_lookup / TC_NICv2_lookup); GDL90 ICD 3.5.1.6",
+    "boundaries": ["TC 5, 6, 9, 10, 12-15, 17, 18, 20-22 without status", "TC 11 and 16 with supplement 0/1 (v1) and (A,B) = (0,0)/(1,1) (v2)", "TC 7 and 8 with supplement-A 0/1 (v2 surface)"],
+    "checks": ["test_p4_modes_typecodes.TestNicFromTypeCode.test_tables_agree_with_pymodes", "test_p4_modes_typecodes.TestNicFromTypeCode.test_type_code_alone", "test_p4_modes_typecodes.TestNicFromTypeCode.test_version_1_supplement", "test_p4_modes_typecodes.TestNicFromTypeCode.test_version_2_supplements_a_and_b", "test_p4_modes_typecodes.TestNicFromTypeCode.test_version_2_surface_supplement_a"]
+  },
+  {
+    "id": "REQ-P4-1090-DF-CF",
+    "statement": "DF17 (any defined CA) is ADS-B with ICAO address (address type 0). DF18 CF 0 is address type 0, CF 1 type 1, CF 2 fine TIS-B type 2 (IMF 0) or 3 (IMF 1), CF 5 (anonymous TIS-B) never ADS-B or ICAO; CF 3, 4 and 7 are not decoded in the DF17 layout. Other downlink formats and any message failing CRC-24 parity are rejected.",
+    "source": "DO-260B DF18 control field and TIS-B fine formats (1090 Megahertz Riddle, ADS-B chapter); GDL90 ICD 3.5.1.2; core/sbdecode.h addr_type and return value; docs/Decoder-Spec.md 'Parity'",
+    "boundaries": ["CA 0, 4-7", "CF 0-7", "IMF 0/1", "DF 0, 4, 5, 11, 16, 19, 20, 21, 24", "every single-bit error of 112"],
+    "checks": ["test_p4_modes_typecodes.TestDownlinkFormatAndAddressType.test_df17_every_defined_capability_is_adsb_icao", "test_p4_modes_typecodes.TestDownlinkFormatAndAddressType.test_df18_adsb_control_fields", "test_p4_modes_typecodes.TestDownlinkFormatAndAddressType.test_df18_fine_tisb_icao_address", "test_p4_modes_typecodes.TestDownlinkFormatAndAddressType.test_df18_fine_tisb_imf", "test_p4_modes_typecodes.TestDownlinkFormatAndAddressType.test_df18_anonymous_tisb_is_never_adsb_or_icao", "test_p4_modes_typecodes.TestDownlinkFormatAndAddressType.test_df18_coarse_management_and_reserved_are_not_read_as_fine_positions", "test_p4_modes_typecodes.TestDownlinkFormatAndAddressType.test_other_downlink_formats_are_rejected", "test_p4_modes_typecodes.TestDownlinkFormatAndAddressType.test_any_single_bit_error_is_rejected"]
+  },
+  {
+    "id": "REQ-P4-UAT-RS-CORRECT",
+    "statement": "UAT ADS-B blocks with 0 to t byte errors (RS(48,34) t = 7, RS(30,18) t = 6, GF(256) poly 0x187, fcr 120) are corrected to the transmitted payload, and the reported count equals the number of bytes in error (data or parity).",
+    "source": "docs/Sentry-Protocol.md 'UAT messages need error correction'; core/sbdecode.h fec_errors ('bytes corrected'); reedsolo as oracle",
+    "boundaries": ["0, 1, t-1, t errors", "first and last data byte", "first and last parity byte", "t errors all in parity", "bursts of 1..t at start, middle, across data/parity, end"],
+    "checks": ["test_p4_uat_fec.TestWithinCapacity.test_random_positions_every_count_up_to_t", "test_p4_uat_fec.TestWithinCapacity.test_first_and_last_data_and_parity_bytes", "test_p4_uat_fec.TestWithinCapacity.test_bursts_up_to_t"]
+  },
+  {
+    "id": "REQ-P4-UAT-RS-REJECT",
+    "statement": "A block with more than t byte errors is dropped unless it is within t of another codeword (then only that codeword may be returned); no implementation reports more than t corrections.",
+    "source": "docs/How-It-Works.md step 2; docs/Sentry-Protocol.md (drop the ones that cannot be corrected); reedsolo bounded-distance decoding as oracle",
+    "boundaries": ["t+1, t+2, t+4, 2t, n errors", "burst of t+1 at start, middle, across, end", "all parity bytes", "all data bytes"],
+    "checks": ["test_p4_uat_fec.TestBeyondCapacity.test_random_counts_above_t", "test_p4_uat_fec.TestBeyondCapacity.test_bursts_of_t_plus_one_and_all_parity"]
+  },
+  {
+    "id": "REQ-P4-UAT-RS-BRIDGE",
+    "statement": "Through both bridges, a long block with t errors is reported at its address and blocks reedsolo cannot correct produce no report.",
+    "source": "docs/How-It-Works.md step 2; docs/Sentry-Protocol.md message 0x24",
+    "boundaries": ["t errors", "t+1 errors (uncorrectable per reedsolo)"],
+    "checks": ["test_p4_uat_fec.TestBridgesEndToEnd.test_correctable_reported_uncorrectable_dropped"]
+  },
+  {
+    "id": "REQ-P4-UAT-PAYLOAD-TYPE",
+    "statement": "A long UAT message must carry payload type 1 to 10 and a basic one type 0; anything else is rejected (decoders on corrected payloads and raw blocks, and both bridges).",
+    "source": "docs/Sentry-Protocol.md 'UAT messages need error correction'; docs/Decoder-Spec.md payload type row",
+    "boundaries": ["long 0, 1, 2, 10, 11, 31", "basic 0, 1, 10, 31"],
+    "checks": ["test_p4_uat_fields.TestPayloadType.test_decoders", "test_p4_uat_fields.TestPayloadType.test_bridges"]
+  },
+  {
+    "id": "REQ-P4-UAT-MS-AUXSV",
+    "statement": "Mode status (emitter, call sign, NACp) only in payload types 1 and 3; secondary altitude only in payload types 1, 2, 5 and 6.",
+    "source": "docs/Decoder-Spec.md 'Long blocks only'",
+    "boundaries": ["payload types 0-10"],
+    "checks": ["test_p4_uat_fields.TestPayloadTypeContents.test_every_payload_type"]
+  },
+  {
+    "id": "REQ-P4-UAT-LATLON",
+    "statement": "UAT latitude (23 bits) and longitude (24 bits) decode as code x 360 / 2^24, latitude above 90 minus 180, longitude above 180 minus 360; both codes 0 is no position. Reported GDL90 codes equal the UAT codes (same LSB).",
+    "source": "docs/Decoder-Spec.md UAT position; dump978 (oracle); GDL90 ICD 3.5.1.3",
+    "boundaries": ["lat 0, 1, 0x3FFFFF, 0x400000 (90), 0x400001, 0x7FFFFF", "lon 0, 1, 0x7FFFFF, 0x800000 (180), 0x800001, 0xFFFFFF", "both 0"],
+    "checks": ["test_p4_uat_fields.TestPosition.test_decoders_against_the_formula_and_dump978", "test_p4_uat_fields.TestPosition.test_gdl90_codes_end_to_end"]
+  },
+  {
+    "id": "REQ-P4-UAT-ALT",
+    "statement": "UAT altitude code 0 is none, else (code - 1) x 25 - 1000 ft, with its type bit; reported as GDL90 code - 1 (0xFFF for none); a geometric altitude is never reported as pressure altitude.",
+    "source": "docs/Decoder-Spec.md UAT altitude; dump978; GDL90 ICD 3.5.1.4; core/sbcore.h sb_target alt_ft comment",
+    "boundaries": ["code 0, 1 (-1000), 2, 41 (0), 0xFFE, 0xFFF (101350)", "altitude type 0/1", "secondary altitude present/absent"],
+    "checks": ["test_p4_uat_fields.TestAltitude.test_decoders", "test_p4_uat_fields.TestAltitude.test_barometric_codes_end_to_end", "test_p4_uat_fields.TestAltitude.test_geometric_altitude_never_reported_as_pressure_altitude"]
+  },
+  {
+    "id": "REQ-P4-UAT-VEL",
+    "statement": "Airborne velocity fields are sign and magnitude, 0 unavailable, else magnitude - 1 kt (x4 supersonic), speed and track only when both are available, track only for non-zero speed; vertical rate (m - 1) x 64 fpm; ground speed code - 1 on the ground; no velocity for air/ground state 3. GDL90 output at its field limits.",
+    "source": "docs/Decoder-Spec.md UAT velocity; dump978; GDL90 ICD 3.5.1.7-3.5.1.9",
+    "boundaries": ["magnitude 0, 1, 2, 1022, 1023 with both signs", "air/ground 0, 1, 2, 3", "vertical magnitude 0, 1, 2, 510, 511 both signs", "hvel 1022 and 4088 kt", "vvel +/-32576 and +/-32640 fpm"],
+    "checks": ["test_p4_uat_fields.TestVelocity.test_airborne_decoders", "test_p4_uat_fields.TestVelocity.test_airborne_against_dump978", "test_p4_uat_fields.TestVelocity.test_vertical_rate_decoders", "test_p4_uat_fields.TestVelocity.test_ground_speed_decoders", "test_p4_uat_fields.TestVelocity.test_end_to_end_boundaries"]
+  },
+  {
+    "id": "REQ-P4-UAT-NIC-EMITTER",
+    "statement": "NIC is the 4-bit header field and reaches the report unchanged for 0-11; emitter category is (w0 / 1600) mod 40 and the defined categories reach the report with the same code.",
+    "source": "docs/Decoder-Spec.md; dump978 emitter_category_names; GDL90 ICD 3.5.1.6 Table 10 and 3.5.1.10 Table 11",
+    "boundaries": ["NIC 0, 1, 10, 11 (decoders 0-15)", "emitter 0-39 (decoders)", "emitter 0-7, 9-12, 14, 15, 17-21 (report)"],
+    "checks": ["test_p4_uat_fields.TestIntegrityAndCategory.test_nic_decoders_and_end_to_end", "test_p4_uat_fields.TestIntegrityAndCategory.test_emitter_decoders_every_code", "test_p4_uat_fields.TestIntegrityAndCategory.test_emitter_end_to_end_defined_codes"]
+  },
+  {
+    "id": "REQ-P4-UAT-FLIGHT-ID",
+    "statement": "A squawk-coded call sign does not replace the last flight ID.",
+    "source": "docs/Sentry-Protocol.md 'UAT messages need error correction' (last sentence)",
+    "boundaries": ["flight ID then squawk"],
+    "checks": ["test_p4_uat_fields.TestCallsignType.test_squawk_does_not_replace_flight_id"]
+  }
+]

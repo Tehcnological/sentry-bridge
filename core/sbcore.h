@@ -63,8 +63,9 @@ typedef struct {
     uint8_t used, addr_type, emitter, nic, nacp, emergency, track_type, uat, airborne;
     uint8_t spd_type; /* what gs_kt holds: 0 ground speed, 1 indicated airspeed, 2 true airspeed */
     uint8_t has_pos, has_alt, has_gs, has_trk, has_vs, has_even, has_odd;
-    /* has_pos/lat/lon/pos_t keep the last accepted position for plausibility checks. lost: a newer
-       message was implausible, so nothing is reported until a fresh position passes those checks. */
+    /* has_pos/lat/lon/pos_t keep the last accepted position for plausibility checks. lost: a newer 1090ES
+       position failed the decode against this one, so nothing is reported until a fresh position passes those
+       checks. A rejected UAT position (absolute, not CPR) is dropped; the target keeps its last position. */
     uint8_t lost;
     uint32_t icao;
     char callsign[9];
@@ -72,6 +73,7 @@ typedef struct {
     double first_seen; /* when this table entry was created */
     double ref_nm;     /* distance from the reference, cached for eviction scans; valid while ref_gen */
     uint32_t ref_gen;  /* equals the bridge's ref_gen (0: never) and the position is unchanged */
+    uint32_t pos_hb;   /* the bridge's heartbeat count when the position was accepted */
     /* alt_ft is pressure altitude only; geometric height never goes in a 0x14, so it is not kept. */
     int32_t alt_ft, vs_fpm;
     double gs_kt, track_deg;
@@ -91,13 +93,15 @@ typedef struct {
     sb_stats stats;
     sb_target targets[SB_MAX_TARGETS];
     /* ownship from the Sentry's 0x0A */
-    int has_own;
+    int has_own; /* a position is available (GDL90 ICD 3.4: an invalid fix has latitude, longitude and NIC 0) */
     double own_lat, own_lon, own_t;
+    int own_nic, own_nacp; /* integrity and accuracy of that position: 0 unknown (12-15, unused, also 0) */
     int has_own_alt;
     int32_t own_alt;
     int has_own_trk; /* track or heading valid in the last 0x0A */
     double own_trk;
     int gps_valid;
+    uint32_t heartbeats; /* heartbeats received: the sender's clock for the position-jump gate */
     /* stream mode tracking */
     sb_mode mode;
     int has_last_rx;
@@ -154,7 +158,7 @@ int sb_target_json(const sb_target *t, double now, double stale_s, char *buf, si
 
 /* Range plot: the farthest accepted position heard directly (not TIS-B or ADS-R, which a ground station
    rebroadcasts) in one 10-degree bearing sector from the receiver, measured from the reference position at
-   the time (the Sentry's GPS fix, else cfg.ref). band 0 is 1090ES, 1 UAT. 0 when nothing was heard there or
+   the time (the Sentry's GPS fix with NIC 1 to 11, else cfg.ref). band 0 is 1090ES, 1 UAT. 0 when nothing was heard there or
    either index is out of range. Kept since sb_init or the last sb_range_reset. */
 double sb_range_nm(const sb_bridge *b, int band, int sector);
 void sb_range_reset(sb_bridge *b);
@@ -166,10 +170,11 @@ void sb_range_reset(sb_bridge *b);
 #define SB_FLIGHT_MAX_AIRCRAFT 256    /* traffic tracks per export, in the order first logged */
 #define SB_FLIGHT_MIN_UTC 946684800LL /* log times are UTC seconds, 2000-01-01... */
 #define SB_FLIGHT_MAX_UTC 32503680000LL /* ...to the end of 2999 (Windows gmtime stops in 3000) */
-/* Log lines, LF-terminated: "O,utc,lat,lon,alt" for ownship (the Sentry's GPS fix, no older than 10 s), then
+/* Log lines, LF-terminated: "O,utc,lat,lon,alt" for ownship (the Sentry's GPS fix, no older than 10 s, any NIC), then
    "T,utc,id,callsign,lat,lon,alt" for each target sb_tick() reports within SB_FLIGHT_NM. utc: whole seconds
    from the utc argument; id: six hex digits, after "~" for an address that is not ICAO; alt: pressure altitude
-   in feet, blank when unknown or on the ground. Writes nothing without a fix or when utc is outside
+   in feet, blank when unknown (a traffic line also when the target is on the ground; the ownship line keeps the
+   ownship's altitude on the ground). Writes nothing without a fix or when utc is outside
    SB_FLIGHT_MIN_UTC to SB_FLIGHT_MAX_UTC (a clock that was never set). Whole lines only, as many as
    fit in cap (64 KiB holds a full table); returns the length written (NUL-terminated). */
 int sb_flight_points(const sb_bridge *b, double now, double utc, char *buf, size_t cap);
@@ -183,7 +188,7 @@ int sb_flight_export(const char *log, size_t len, int kml, long long *first_utc,
    "Traffic, 2 o'clock, 1.5 miles, 500 feet above". A target is called once when it is reported, airborne with a
    fresh altitude, within SB_CALLOUT_NM and SB_CALLOUT_FT of ownship, and again only after it has gone past
    SB_CALLOUT_CLEAR_NM or SB_CALLOUT_CLEAR_FT or stopped being reported. Needs ownship's fix (no older than
-   10 s), altitude and true track or heading; without an Ownship ICAO, a target within 0.2 NM and 300 ft is taken
+   10 s, NIC and NACp 5 or better), altitude and true track or heading; without an Ownship ICAO, a target within 0.2 NM and 300 ft is taken
    for ownship's own transponder and skipped. Whole lines only; a target that does not fit is called next time. Returns the length written. */
 #define SB_CALLOUT_NM 2.0
 #define SB_CALLOUT_FT 1000

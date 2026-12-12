@@ -1,0 +1,275 @@
+[
+  {
+    "id": "REQ-CPR-NL",
+    "statement": "NL(lat) = floor(2 pi / arccos(1 - (1 - cos(pi / 30)) / cos^2(pi / 180 |lat|))), with NL(0) = 59, NL(+/-87) = 2 and NL = 1 for |lat| > 87; a decoded position uses NL of its own coded latitude (global and local).",
+    "source": "DO-260B Appendix A / ICAO Annex 10 Vol IV CPR, as published in J. Sun, The 1090 Megahertz Riddle, 'Airborne position' (NL function); pyModeS as second oracle",
+    "boundaries": [
+      "every transition latitude t(n), n = 2..59, both hemispheres: the even and odd coded latitudes just below and just above t(n) (the transition itself is irrational, never a coded value except 87 on the even grid)",
+      "87 exactly (even grid), 87 + 1..18 even codes (inside the 0.00087 degree tolerance band), 87.001, 87.5, 88, 89, 89.99, 90, and the southern mirror",
+      "latitude 0 and one code either side"
+    ],
+    "checks": [
+      "test_p4_cpr.TestOracle.test_transition_latitudes",
+      "test_p4_cpr.TestOracle.test_against_pymodes",
+      "test_p4_cpr.TestNLTransitionsCApi.test_global_pairs",
+      "test_p4_cpr.TestNLTransitionsCApi.test_local_decoding_on_both_sides",
+      "test_p4_cpr.TestNLTransitionsBridges.test_pairs_end_to_end",
+      "test_p4_cpr.TestPolar.test_at_87_beyond_and_poles",
+      "test_p4_cpr.TestPolar.test_just_above_87"
+    ]
+  },
+  {
+    "id": "REQ-CPR-STRADDLE",
+    "statement": "An even/odd airborne pair whose two latitudes have different NL is rejected (no position).",
+    "source": "The 1090 Megahertz Riddle, 'Airborne position', global decoding (NL(lat_even) != NL(lat_odd): position cannot be computed); core/sbdecode.h sbd_cpr_global",
+    "boundaries": [
+      "even just below and odd just above every t(n), and the reverse, both hemispheres, both message orders",
+      "even just above 87 with odd just below"
+    ],
+    "checks": [
+      "test_p4_cpr.TestNLTransitionsCApi.test_global_pairs",
+      "test_p4_cpr.TestNLTransitionsBridges.test_pairs_end_to_end",
+      "test_p4_cpr.TestPolar.test_just_above_87"
+    ]
+  },
+  {
+    "id": "REQ-CPR-NEWEST",
+    "statement": "Global decoding places the target at the latitude and longitude of the more recent message of the pair; a later message moves it.",
+    "source": "The 1090 Megahertz Riddle, 'Airborne position' (lat = lat_even if t_even > t_odd else lat_odd); core/sbdecode.h ('the newer one is placed')",
+    "boundaries": [
+      "even newer vs odd newer (C API times, bridge arrival order)",
+      "a third message after the pair"
+    ],
+    "checks": [
+      "test_p4_cpr.TestPairRecency.test_c_api",
+      "test_p4_cpr.TestPairRecency.test_bridges",
+      "test_p4_cpr.TestNLTransitionsCApi.test_global_pairs"
+    ]
+  },
+  {
+    "id": "REQ-CPR-WRAP",
+    "statement": "Zone indices wrap (mod 60, mod 59, mod NL) and latitudes >= 270 fold to the southern hemisphere; longitudes wrap at +/-180; no reported latitude is outside +/-90.",
+    "source": "The 1090 Megahertz Riddle, 'Airborne position'; GDL90 ICD 3.5.1.3 (latitude limited to +/-90)",
+    "boundaries": [
+      "latitude 0, +/- one code, +/-5.5",
+      "longitude -180, -179.99995, 179.99995, +/-0.00001, 0, +/-6, references across the antimeridian and the equator",
+      "a pair whose zone index gives latitude 123"
+    ],
+    "checks": [
+      "test_p4_cpr.TestEquatorAndAntimeridian.test_global_and_local",
+      "test_p4_cpr.TestPolar.test_lat_outside_90_is_never_reported"
+    ]
+  },
+  {
+    "id": "REQ-CPR-LOCAL-RANGE",
+    "statement": "Local decoding chooses the zone nearest the reference: right while the target is within half a zone of it, one zone off beyond; core/sbdecode.h states 180 NM airborne, 45 NM surface.",
+    "source": "The 1090 Megahertz Riddle, 'locally unambiguous position'; core/sbdecode.h sbd_cpr_local",
+    "boundaries": [
+      "reference offset by -1.5, -1/2 - 1e-6, -1/2 (exact tie), -1/2 + 1e-6, 0, +1/2 - 1e-6, +1/2 (exact tie), +1/2 + 1e-6, +1.5 zones in latitude (span 360 and 90, even and odd) and in longitude (NL 36, 10 degree zones)",
+      "reference 179.9 NM (airborne) and 44.9 NM (surface) away on 8 bearings, latitudes -85 to 85"
+    ],
+    "checks": [
+      "test_p4_cpr.TestLocalReferenceRange.test_latitude_half_zone",
+      "test_p4_cpr.TestLocalReferenceRange.test_longitude_half_zone",
+      "test_p4_cpr.TestLocalReferenceRange.test_documented_radius_is_unambiguous"
+    ]
+  },
+  {
+    "id": "REQ-TRK-PAIR-WINDOW",
+    "statement": "A new 1090ES target without a reference gets a position once an even and an odd message arrive within 10 s.",
+    "source": "docs/Command-Line.md, sbdecode ('within 10 seconds'; 'Positions use the bridge's tracker'); SPECIFICATION-DECISIONS.md section 6 (haversine, sphere of 3440.065 NM; 'within' inclusive, 'under' and 'beyond' exclusive)",
+    "boundaries": [
+      "second message at 0.5 s, the double just below 10 s, exactly 10 s (placed), the double just above 10 s and 30 s (not placed), both orders",
+      "sbdecode: 119,999,999, 120,000,000 (placed) and 120,000,001 (not) 12 MHz ticks"
+    ],
+    "checks": [
+      "test_p4_tracker.TestPairWindow.test_bridges",
+      "test_p4_tracker.TestPairWindow.test_sbdecode_with_receive_timestamps"
+    ]
+  },
+  {
+    "id": "REQ-TRK-OWN-WINDOW",
+    "statement": "A single message is decoded against the target's own last position while now - pos_t < 60 s.",
+    "source": "verification/SPECIFICATION-DECISIONS.md section 4; SPECIFICATION-DECISIONS.md section 6 (haversine, sphere of 3440.065 NM; 'within' inclusive, 'under' and 'beyond' exclusive)",
+    "boundaries": [
+      "ages 30 s and the double just below 60 s placed; exactly 60 s, the double just above and 60.01 s not"
+    ],
+    "checks": [
+      "test_p4_tracker.TestOwnPositionWindow.test_age_boundary"
+    ]
+  },
+  {
+    "id": "REQ-TRK-OWN-RADIUS",
+    "statement": "Decoding against the target's own last position is trusted to 170 NM.",
+    "source": "core/sbdecode.h ('the bridge trusts it to 170 NM'); SPECIFICATION-DECISIONS.md section 4 ('the 170 NM local radius'); SPECIFICATION-DECISIONS.md section 6 (haversine, sphere of 3440.065 NM; 'within' inclusive, 'under' and 'beyond' exclusive)",
+    "boundaries": [
+      "the even CPR codes decoding nearest below 170 NM (placed) and nearest above (not), eight bearings; no code lies exactly on 170 NM, none within 1e-9 NM"
+    ],
+    "checks": [
+      "test_p4_tracker.TestOwnPositionRadius.test_radius"
+    ]
+  },
+  {
+    "id": "REQ-TRK-REF-PLACEMENT",
+    "statement": "A single airborne message of a new target is placed against the reference (--ref, or the Sentry's fix with NIC 1 to 11) within 60 NM of it, not beyond.",
+    "source": "docs/Command-Line.md, sbdecode ('a single message then places an aircraft within 60 NM of it'); SPECIFICATION-DECISIONS.md section 2; SPECIFICATION-DECISIONS.md section 6 (haversine, sphere of 3440.065 NM; 'within' inclusive, 'under' and 'beyond' exclusive)",
+    "boundaries": [
+      "the CPR codes decoding nearest below 60 NM (placed) and nearest above (not), eight bearings, even and odd; fixed reference, ownship fix (at its GDL90-coded position), sbdecode --ref; none within 1e-9 NM",
+      "1 and 30 NM placed, 100 NM not"
+    ],
+    "checks": [
+      "test_p4_tracker.TestReferencePlacement.test_fixed_reference",
+      "test_p4_tracker.TestReferencePlacement.test_ownship_fix",
+      "test_p4_tracker.TestReferencePlacement.test_sbdecode_reference"
+    ]
+  },
+  {
+    "id": "REQ-TRK-REF-GLOBAL-RANGE",
+    "statement": "A pair (global fix) is rejected beyond 300 NM of the reference when one exists: sbdecode --ref, and both bridges with --ref or the Sentry's fix.",
+    "source": "docs/Command-Line.md, sbdecode; SPECIFICATION-DECISIONS.md section 6 (haversine, sphere of 3440.065 NM; 'within' inclusive, 'under' and 'beyond' exclusive)",
+    "boundaries": [
+      "the even/odd code pairs whose global decode (odd newest) is nearest below 300 NM (placed) and nearest above (not), eight bearings; none within 1e-9 NM",
+      "150 NM placed, 600 NM not",
+      "302 NM by builder position, four bearings (sbdecode; open item O2)"
+    ],
+    "checks": [
+      "test_p4_tracker.TestGlobalRange.test_bridges",
+      "test_p4_tracker.TestGlobalRange.test_sbdecode",
+      "test_p4_tracker.TestSbdecodeGlobalRange.test_just_beyond_300_nm"
+    ]
+  },
+  {
+    "id": "REQ-TRK-NO-ALIAS",
+    "statement": "A target is never reported at a position other than where it is: a single message from a target beyond half a CPR zone (302 to 418 NM airborne) must not be placed at its locally decoded alias.",
+    "source": "The 1090 Megahertz Riddle, local decoding validity (reference within half a zone); core/sbdecode.h ('Only right within 180 NM')",
+    "boundaries": [
+      "302, 330, 360, 400, 418 NM on 5 bearings, even and odd, fixed reference and ownship fix, both bridges and sbdecode"
+    ],
+    "checks": [
+      "test_p4_tracker.TestNoAliasPlacement.test_single_message_beyond_half_zone"
+    ]
+  },
+  {
+    "id": "REQ-SURF-TC",
+    "statement": "Type codes 5 to 8 are surface positions: placed on the ground (ICD Table 9 misc bit 3 clear) at the position the newest message codes.",
+    "source": "The 1090 Megahertz Riddle, type code table and 'Surface position'; GDL90 ICD Table 9",
+    "boundaries": [
+      "TC 5, 6, 7, 8; single even, single odd, pairs in both orders"
+    ],
+    "checks": [
+      "test_p4_surface.TestSurfaceTypeCodes.test_type_codes"
+    ]
+  },
+  {
+    "id": "REQ-SURF-QUADRANT",
+    "statement": "Surface CPR uses 90-degree zones; the reference selects the hemisphere and the longitude quadrant nearest to it.",
+    "source": "The 1090 Megahertz Riddle, 'Surface position'",
+    "boundaries": [
+      "all four longitude quadrants, both hemispheres, latitudes to 78, antimeridian, within 0.03 degree of the equator with the reference 5 NM away across it, four reference bearings"
+    ],
+    "checks": [
+      "test_p4_surface.TestSurfaceQuadrants.test_quadrants",
+      "test_p4_surface.TestSurfaceQuadrants.test_equator_with_reference_across"
+    ]
+  },
+  {
+    "id": "REQ-SURF-RANGE",
+    "statement": "A single surface message is placed within 45 NM of the reference (inside the documented 60 NM) and never in a neighbouring zone; a surface pair is never placed in the wrong zone.",
+    "source": "core/sbdecode.h ('Only right within ... 45 NM (surface)'); docs/Command-Line.md (60 NM); The 1090 Megahertz Riddle, 'Surface position'",
+    "boundaries": [
+      "10 and 30 NM placed; 44 NM placed; 46, 50, 55, 59, 61, 100, 200 NM single messages never misplaced; pairs at 46, 50, 59, 100 NM never misplaced"
+    ],
+    "checks": [
+      "test_p4_surface.TestSurfaceRange.test_well_inside_45_nm",
+      "test_p4_surface.TestSurfaceRange.test_just_inside_45_nm",
+      "test_p4_surface.TestSurfaceRange.test_single_messages_beyond_45_nm_are_not_misplaced",
+      "test_p4_surface.TestSurfaceRange.test_pairs_beyond_45_nm"
+    ]
+  },
+  {
+    "id": "REQ-SURF-REFERENCE",
+    "statement": "A surface target needs a reference: --ref or the Sentry's fix with NIC 1 to 11 (0 and 12 to 15 unknown).",
+    "source": "The 1090 Megahertz Riddle, 'Surface position' (a reference is required); SPECIFICATION-DECISIONS.md section 2",
+    "boundaries": [
+      "no reference; fixed reference; ownship NIC 0, 1, 8, 12"
+    ],
+    "checks": [
+      "test_p4_surface.TestSurfaceNeedsReference.test_reference_conditions"
+    ]
+  },
+  {
+    "id": "REQ-SPEED-GATE-LIMIT",
+    "statement": "With no heartbeat between two positions, a jump farther than 900 kt x arrival dt + 0.1 NM is rejected, a shorter one accepted.",
+    "source": "verification/requirements.json REQ-SPEED-GATE; SPECIFICATION-DECISIONS.md section 3; SPECIFICATION-DECISIONS.md section 6 (haversine, sphere of 3440.065 NM; 'within' inclusive, 'under' and 'beyond' exclusive)",
+    "boundaries": [
+      "for dt 0.001, 0.5, 1, 5, 10, 29.99 s and the double just below 30 s (UAT) and 0.5, 1, 10, 29.99 s (1090ES): the north move of whole UAT latitude codes, or the even CPR codes, nearest below the limit (accepted) and nearest above it (rejected); no coded position lies exactly on the limit, none within 1e-9 NM"
+    ],
+    "checks": [
+      "test_p4_speed_gate.TestArrivalTime.test_uat",
+      "test_p4_speed_gate.TestArrivalTime.test_1090"
+    ]
+  },
+  {
+    "id": "REQ-SPEED-GATE-HEARTBEAT",
+    "statement": "With k >= 1 heartbeats between two positions, dt = max(arrival difference, (k + 1) x 1 s); the 30 s window stays on arrival time.",
+    "source": "verification/requirements.json REQ-SPEED-GATE (heartbeat_s); SPECIFICATION-DECISIONS.md section 3; GDL90 ICD 3.1; SPECIFICATION-DECISIONS.md section 6 (haversine, sphere of 3440.065 NM; 'within' inclusive, 'under' and 'beyond' exclusive)",
+    "boundaries": [
+      "k = 1, 2, 5, 9 with arrivals 1 ms apart; k = 1 with arrival 5 s; k = 3 with arrival 3 s and 4.5 s; k = 29 and 40 within 30 ms: each at the coded positions nearest below and above its limit"
+    ],
+    "checks": [
+      "test_p4_speed_gate.TestHeartbeats.test_uat",
+      "test_p4_speed_gate.TestHeartbeats.test_1090",
+      "test_p4_speed_gate.TestHeartbeats.test_heartbeats_do_not_close_the_window"
+    ]
+  },
+  {
+    "id": "REQ-SPEED-GATE-WINDOW",
+    "statement": "The gate applies only to a last position under 30 s old (arrival time).",
+    "source": "SPECIFICATION-DECISIONS.md section 3 ('under 30 s old'); requirements.json window_s; SPECIFICATION-DECISIONS.md section 6 (haversine, sphere of 3440.065 NM; 'within' inclusive, 'under' and 'beyond' exclusive)",
+    "boundaries": [
+      "50 NM jump: rejected at 29.99 s and the double just below 30 s; accepted at exactly 30 s, the double just above and 30.01 s (UAT and 1090ES)"
+    ],
+    "checks": [
+      "test_p4_speed_gate.TestWindow.test_uat",
+      "test_p4_speed_gate.TestWindow.test_1090"
+    ]
+  },
+  {
+    "id": "REQ-OWNSHIP-EXCLUSION",
+    "statement": "A target is hidden exactly when an Ownship ICAO is set, the target's address equals it and the address is an ICAO address (DF17; DF18 CF 0, 2, 6; UAT qualifiers 0 and 2); non-ICAO addresses (DF18 CF 1, 5; UAT qualifiers 1, 3 to 7) are unaffected.",
+    "source": "docs/Command-Line.md --ownship-icao; docs/Android.md and docs/GUI-Controls.md (Ownship ICAO); The 1090 Megahertz Riddle (DF18 CF table); dump978 uat_decode.h (address qualifiers)",
+    "boundaries": [
+      "per class: equal and set; not set; address differing in bit 0; differing in bit 23"
+    ],
+    "checks": [
+      "test_p4_ownship.TestOwnshipExclusion.test_icao_address_classes",
+      "test_p4_ownship.TestOwnshipExclusion.test_non_icao_address_classes",
+      "test_p4_ownship.TestOwnshipExclusion.test_uat_qualifier_6"
+    ]
+  },
+  {
+    "id": "REQ-GHOST-HINT",
+    "statement": "One log line naming the target's address when an ICAO-addressed target stays within 0.2 NM and 300 ft (both inclusive) of ownship for 10 consecutive one-second output ticks, with the fix's NACp 7 or better (12 to 15 unknown) and no older than 10 s, and no Ownship ICAO set.",
+    "source": "docs/Command-Line.md; docs/Troubleshooting.md; SPECIFICATION-DECISIONS.md section 2; SPECIFICATION-DECISIONS.md section 6 (haversine, sphere of 3440.065 NM; 'within' inclusive, 'under' and 'beyond' exclusive)",
+    "boundaries": [
+      "the UAT codes and 1090ES odd CPR codes nearest below 0.2 NM (hint) and nearest above (none) from ownship's GDL90-coded fix, five bearings; none within 1e-9 NM",
+      "height 275 / 300 / 325 ft above and below",
+      "9, 10 and 11 ticks",
+      "NACp 0, 6, 7, 11, 12, 15",
+      "Ownship ICAO unset / set",
+      "DF17 vs DF18 CF1, UAT qualifier 0 vs 1",
+      "fix reported every second vs once"
+    ],
+    "checks": [
+      "test_p4_ownship.TestGhostHint.test_base_case",
+      "test_p4_ownship.TestGhostHint.test_distance",
+      "test_p4_ownship.TestGhostHint.test_altitude",
+      "test_p4_ownship.TestGhostHint.test_altitude_exactly_300_ft",
+      "test_p4_ownship.TestGhostHint.test_duration",
+      "test_p4_ownship.TestGhostHint.test_nacp",
+      "test_p4_ownship.TestGhostHint.test_ownship_icao_set",
+      "test_p4_ownship.TestGhostHint.test_address_class",
+      "test_p4_ownship.TestGhostHint.test_fix_age"
+    ]
+  }
+]

@@ -1,0 +1,143 @@
+[
+ {
+  "id": "REQ-P4D-TABLE-FREE-SLOT",
+  "statement": "A message from an address not in the table takes a free slot, the lowest one, and evicts nobody; a full table evicts exactly one target.",
+  "source": "SPECIFICATION-DECISIONS.md section 7 rule 1; core/sbcore.h SB_MAX_TARGETS (1024, 256 in microcontroller builds), sb_target_at",
+  "boundaries": [
+   "table one slot short of full vs full (Python 1024, C 1024 and 256)",
+   "slots 3 and 7 freed by removal: newcomers take 3 then 7 (C)"
+  ],
+  "checks": [
+   "test_p4_table.TestFreeSlot.test_one_free_slot_vs_full",
+   "test_p4_table.TestFreeSlot.test_lowest_freed_slot",
+   "test_p4_table.TestDriver.test_c_table_layout_matches_header"
+  ]
+ },
+ {
+  "id": "REQ-P4D-TABLE-REMOVAL",
+  "statement": "A target silent for more than 60 s is removed (at the bridge tick): kept at exactly 60 s of silence, removed after.",
+  "source": "SPECIFICATION-DECISIONS.md section 7; section 4 (internal expiry 60 s, identity kept at exactly 60 s); requirements.json REQ-DROP-AFTER",
+  "boundaries": [
+   "silence 60 s less one ulp, exactly 60 s (kept), 60 s plus one ulp (removed): C slot and call sign, both bridges"
+  ],
+  "checks": [
+   "test_p4_table.TestRemoval.test_sixty_seconds"
+  ]
+ },
+ {
+  "id": "REQ-P4D-TABLE-EVICT-NOT-REPORTED",
+  "statement": "With no free slot, a target not being reported is evicted before any other: lost, stale beyond the output staleness, or never positioned and first heard more than 10 s ago. Each cause shown alone against a reported target farther from --ref that rule 2c would otherwise evict.",
+  "source": "SPECIFICATION-DECISIONS.md section 7 rule 2a; section 4 (reported while the position is at most --stale old, inclusive); section 3 and core/sbcore.h sb_target.lost; section 6 conventions",
+  "boundaries": [
+   "last position stale_s less one ulp, exactly stale_s (reported, not evicted) and plus one ulp (evicted), stale_s 15 and 5",
+   "lost (1090ES pair 30 NM away 1 s later) vs the same position",
+   "never positioned, first heard 10 s less one ulp ago (acquiring, kept) vs 10 s plus one ulp (evicted); exactly 10 s not tested (gap)"
+  ],
+  "checks": [
+   "test_p4_table.TestNotReported.test_stale_beyond_output_staleness",
+   "test_p4_table.TestNotReported.test_lost",
+   "test_p4_table.TestNotReported.test_never_positioned"
+  ]
+ },
+ {
+  "id": "REQ-P4D-TABLE-EVICT-NOT-REPORTED-ORDER",
+  "statement": "Among targets not being reported, the one heard least recently is evicted, regardless of slot, cause or first-heard time; equal last-heard times go to the lowest slot; rule 2a applies before 2b.",
+  "source": "SPECIFICATION-DECISIONS.md section 7 rule 2a and the rule order",
+  "boundaries": [
+   "stale vs stale, lost vs stale, stale vs never positioned, each with the last-heard order both ways",
+   "equal last heard, lower slot entered later (C)",
+   "33 acquiring plus one stale target"
+  ],
+  "checks": [
+   "test_p4_table.TestNotReported.test_least_recently_heard",
+   "test_p4_table.TestNotReported.test_tie_lowest_slot",
+   "test_p4_table.TestNotReported.test_a_before_b"
+  ]
+ },
+ {
+  "id": "REQ-P4D-TABLE-CROWDING",
+  "statement": "When more than 32 table entries are acquiring (first heard under 10 s ago, no position) and none is unreported, the acquiring target first heard earliest is evicted; with 32 or fewer, a positioned reported target is evicted instead (2c before 2d); ties to the lowest slot.",
+  "source": "SPECIFICATION-DECISIONS.md section 7 rules 2b, 2c, 2d",
+  "boundaries": [
+   "32 vs 33 acquiring",
+   "33 acquiring with the earliest first heard 10 s less one ulp ago (still counts)",
+   "earliest first heard in a higher slot than a later one (slot freed by removal)",
+   "equal first-heard times (C)"
+  ],
+  "checks": [
+   "test_p4_table.TestCrowding.test_32_vs_33",
+   "test_p4_table.TestCrowding.test_first_heard_just_under_10_s_is_acquiring",
+   "test_p4_table.TestCrowding.test_earliest_first_heard_not_lowest_slot",
+   "test_p4_table.TestCrowding.test_tie_lowest_slot"
+  ]
+ },
+ {
+  "id": "REQ-P4D-TABLE-EVICT-POSITIONED",
+  "statement": "When every target is positioned and reported, the one farthest from the reference is evicted; the reference is the Sentry fix (NIC 1 to 11, no older than 10 s, exactly 10 s used), else --ref; without a reference the one heard least recently; ties to the lowest slot.",
+  "source": "SPECIFICATION-DECISIONS.md section 7 rule 2c; section 2 (eviction ranking needs NIC 1 to 11; a fix older than 10 s is used by none); section 6 (exactly 10 s used; haversine metric)",
+  "boundaries": [
+   "--ref, ownship, none: farthest target heard most recently vs nearer target heard least recently",
+   "--ref and a fix 30 NM apart with different farthest targets: fix NIC 8 age 0.5 s and exactly 10 s (fix used) vs NIC 0 and age 10 s plus one ulp (--ref used)",
+   "equal distance and equal last heard, lower slot entered later (C)"
+  ],
+  "checks": [
+   "test_p4_table.TestPositioned.test_reference_kinds",
+   "test_p4_table.TestPositioned.test_ownship_before_ref_and_fix_age",
+   "test_p4_table.TestPositioned.test_ties_lowest_slot"
+  ]
+ },
+ {
+  "id": "REQ-P4D-TABLE-REFUSAL",
+  "statement": "When the victim chosen under rule 2b was first heard under 2 s ago, a newcomer that its own message cannot place is refused and the victim kept; at 2 s or more the victim is evicted. Victims chosen under 2a or 2c are evicted however recently first heard.",
+  "source": "SPECIFICATION-DECISIONS.md section 7 rule 3; section 6 ('under' excludes the limit)",
+  "boundaries": [
+   "victim first heard 1 s, 2 s less one ulp (refused), exactly 2 s, 3 s (evicted)",
+   "unplaceable newcomer: identification, single airborne position without a reference",
+   "2c and 2a victims first heard 1.5 and 1.75 s ago: evicted"
+  ],
+  "checks": [
+   "test_p4_table.TestRefusal.test_residence_two_seconds",
+   "test_p4_table.TestRefusal.test_unplaceable_position_is_refused",
+   "test_p4_table.TestPositioned.test_recent_victim_outside_2b_is_not_refused"
+  ]
+ },
+ {
+  "id": "REQ-P4D-TABLE-REFUSAL-PLACEABLE",
+  "statement": "A newcomer whose own message places it at once is admitted (the 2b victim evicted) even when that victim was first heard under 2 s ago: UAT always, 1090ES airborne within 60 NM of the reference, surface under 40 NM.",
+  "source": "SPECIFICATION-DECISIONS.md section 7 rule 3; section 6 (single-message airborne placement within 60 NM, docs/Command-Line.md; surface under 40 NM, recorded, open item O1); p4a_boundary metric",
+  "boundaries": [
+   "UAT newcomer",
+   "airborne codes decoding nearest below and nearest above 60 NM, --ref bearings 0, 90, 225 and the Sentry fix bearings 0, 225, even and odd (none within 1e-9 NM)",
+   "surface codes nearest below and above 40 NM, --ref, bearings 0, 90, 225, even and odd"
+  ],
+  "checks": [
+   "test_p4_table.TestRefusal.test_uat_newcomer_is_admitted",
+   "test_p4_table.TestRefusal.test_airborne_within_60_nm",
+   "test_p4_table.TestRefusal.test_surface_under_40_nm"
+  ]
+ },
+ {
+  "id": "REQ-P4D-TABLE-NO-SCAN",
+  "statement": "After a refusal, newcomers that cannot be placed at once are refused without a scan until the refusing victim has been in the table 2 s, even if a target has meanwhile become evictable under 2a; placeable newcomers still scan.",
+  "source": "SPECIFICATION-DECISIONS.md section 7 rule 3",
+  "boundaries": [
+   "second newcomer 0.25 s after the refusal and at the victim's 2 s less one ulp (refused, stale target kept), exactly at its 2 s (stale target evicted)",
+   "control without the earlier refusal (stale target evicted)",
+   "placeable (UAT) second newcomer inside the period (admitted)"
+  ],
+  "checks": [
+   "test_p4_table.TestRefusal.test_no_scan_until_victim_has_two_seconds"
+  ]
+ },
+ {
+  "id": "REQ-P4D-TABLE-ACQUIRING-LAST",
+  "statement": "Rule 2d (an acquiring target when 32 or fewer are acquiring) applies only when no other rule does.",
+  "source": "SPECIFICATION-DECISIONS.md section 7 rule 2d",
+  "boundaries": [
+   "not reachable with 256 or 1024 slots: every entry is unreported (2a), acquiring, or positioned and reported (2c), so a full table with no 2a or 2c target holds more than 32 acquiring (2b). Only 2c before 2d is checked (32 acquiring case)"
+  ],
+  "checks": [
+   "test_p4_table.TestCrowding.test_32_vs_33"
+  ]
+ }
+]

@@ -14,7 +14,9 @@ exact numeric behaviour the parity tests require.
 - `DEG` is the double constant `180.0 / M_PI`; convert radians to degrees by multiplying
   by `DEG`. Evaluate every formula in the written order and grouping, in double precision:
   the results must match a reference bit for bit.
-- Everything in `sbdecode.c` is `static` and prefixed `sbd_`; the file is included by
+- Everything in `sbdecode.c` is prefixed `sbd_` and `static`, except the entry points declared in
+  `core/sbdecode.h` (`sbd_crc24`, `sbd_cpr_global`, `sbd_cpr_local`, `sbd_decode_modes`,
+  `sbd_decode_uat`); the file is included by
   `core/sbcore.c` (`#include "sbdecode.c"`) and must compile on its own as C99 with
   `<stdint.h>`, `<stddef.h>`, `<string.h>` and `<math.h>` (define `M_PI` if missing).
   No heap, no globals that change, no I/O.
@@ -129,7 +131,8 @@ Start with every field zero. `sub` = ME bits 5..7.
   if ME bit 13 is 1 and `ns` if ME bit 24 is 1 (call them `we` and `sn`, as longs).
   `spd = (double)(long)sqrt((double)(sn * sn + we * we))` (truncated), `has_spd = 1`.
   `t = atan2((double)we, (double)sn) * DEG`; `trk = t >= 0 ? t : t + 360`, `has_trk = 1`.
-- Any other `sub` (airspeed): `gs_type = 0`. If ME bit 13 is 1: `trk = (ME bits 14..23)
+- `sub` 3 or 4 (airspeed; this function also treats 0 and 5..7 this way, but `sbd_decode_modes` and both
+  bridges ignore a type code 19 message whose `sub` is 0 or 5..7, which DO-260B reserves): `gs_type = 0`. If ME bit 13 is 1: `trk = (ME bits 14..23)
   / 1024.0 * 360.0`, `has_trk = 1`. `as` = ME bits 25..34; if non-zero: `as - 1`, times 4
   if `sub == 4`, as `spd` (double), `has_spd = 1`.
 - Vertical rate, for every `sub`: `vr` = ME bits 37..45; if non-zero:

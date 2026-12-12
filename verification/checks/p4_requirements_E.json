@@ -1,0 +1,377 @@
+[
+ {
+  "id": "RS-SUCCESS-ONLY-FOR-CODEWORD",
+  "statement": "sb_uat_correct returns 1 only when the corrected block (data and parity) satisfies every syndrome; a block left with any nonzero syndrome, including only S0, returns 0 and leaves out and nerr unwritten.",
+  "source": "proposed (core/sbcore.h '1 ok, 0 uncorrectable'; docs/Decoder-Spec.md UAT FEC); oracle reedsolo plus an independent GF(256) syndrome computation",
+  "evidence": "proposed requirement",
+  "boundaries": [
+   "gap example: 48-byte word with S1..S13 zero and S0 nonzero plus one byte error",
+   "12 constructed 48-byte and 12 constructed 30-byte blocks of the same kind",
+   "sentinel-filled out and nerr (C); Python uat.rs_correct returns None"
+  ],
+  "checks": [
+   "test_p4_gaps_e.TestRsSuccessOnlyForCodeword.test_oracle_self_check",
+   "test_p4_gaps_e.TestRsSuccessOnlyForCodeword.test_c_returns_zero_and_writes_nothing",
+   "test_p4_gaps_e.TestRsSuccessOnlyForCodeword.test_python_returns_none"
+  ]
+ },
+ {
+  "id": "RS-CORRECTION-CAPACITY",
+  "statement": "A successful correction changes at most t bytes (7 for 48-byte, 6 for 30-byte blocks); a block that needs more returns 0.",
+  "source": "proposed (DO-282B code parameters as used in docs/Decoder-Spec.md and docs/Sentry-Protocol.md); oracle reedsolo",
+  "evidence": "proposed requirement",
+  "boundaries": [
+   "gap example: all-zero codeword with 8 errors, S0..S6 zero, S7 = product of locators",
+   "10 constructed t + 1 error blocks per length by the gap file's construction",
+   "reported count never above t"
+  ],
+  "checks": [
+   "test_p4_gaps_e.TestRsCorrectionCapacity.test_oracle_self_check",
+   "test_p4_gaps_e.TestRsCorrectionCapacity.test_c",
+   "test_p4_gaps_e.TestRsCorrectionCapacity.test_python"
+  ]
+ },
+ {
+  "id": "RS-INPUT-LENGTH",
+  "statement": "sb_uat_correct accepts only 48- and 30-byte blocks; any other length returns 0 and writes nothing.",
+  "source": "proposed (core/sbdecode.h names the two FEC block sizes)",
+  "evidence": "proposed requirement",
+  "boundaries": [
+   "lengths 0, 1, 18, 20, 29, 31, 34, 47, 49, 64 (clean codewords or valid payloads truncated or extended)",
+   "C only: the Python corrector takes a parity count, not a length"
+  ],
+  "checks": [
+   "test_p4_gaps_e.TestRsInputLength.test_other_lengths"
+  ]
+ },
+ {
+  "id": "DOCUMENTED-RETURN-ONE",
+  "statement": "On success sbd_decode_modes, sb_uat_correct and sbd_decode_uat return exactly 1 (compared with ==), for clean and corrected blocks.",
+  "source": "core/sbdecode.h, core/sbcore.h",
+  "evidence": "documented requirement",
+  "boundaries": [
+   "DF17 identification, airborne TC 11 and 22, surface TC 5, velocity; DF18 CF 0",
+   "48 and 30 byte blocks, clean and with 3 byte errors"
+  ],
+  "checks": [
+   "test_p4_gaps_e.TestDocumentedReturnOne.test_sbd_decode_modes",
+   "test_p4_gaps_e.TestDocumentedReturnOne.test_sb_uat_correct_and_sbd_decode_uat"
+  ]
+ },
+ {
+  "id": "SBD-EMITTER",
+  "statement": "The emitter category of an identification message (TC 1-4) depends only on the type code and the category field, never on the address; TC 4 category 1 gives 1.",
+  "source": "core/sbdecode.h (GDL90 emitter category); verification/vectors/adsb_emitter_categories.json (EASA CS-ACNS Table 13, GDL90 Table 11). The gap file cites a mapping in docs/Decoder-Spec.md that is not there.",
+  "evidence": "independent (specified codes); documented requirement (reserved codes, recorded decision in the vector file)",
+  "boundaries": [
+   "every TC 1-4 and category 0-7",
+   "addresses ending in 0, 8, 7, F and category XOR 5 (low 3 bits differ from the category)",
+   "both bridges: TC 4 category 1 in the Traffic Report"
+  ],
+  "checks": [
+   "test_p4_gaps_e.TestSbdEmitter.test_decoder_specified_codes",
+   "test_p4_gaps_e.TestSbdEmitter.test_decoder_reserved_codes",
+   "test_p4_gaps_e.TestSbdEmitter.test_bridges_tc4_category_1"
+  ]
+ },
+ {
+  "id": "SBD-SURFACE-VELOCITY",
+  "statement": "For TC 5-8, has_vel is 1 exactly when the message has a ground speed (movement 1-124) or a valid track (status bit set).",
+  "source": "core/sbdecode.h; docs/Decoder-Spec.md surface velocity",
+  "evidence": "documented requirement",
+  "boundaries": [
+   "movement 0, 1, 2, 124, 125, 127 x status 0/1 x TC 5-8"
+  ],
+  "checks": [
+   "test_p4_gaps_e.TestSbdSurfaceVelocity.test_has_vel"
+  ]
+ },
+ {
+  "id": "SBD-TC19-RESERVED-SUBTYPE",
+  "statement": "TC 19 with subtype 0 or 5-7 has no velocity (has_vel 0), whatever the other ME bits, including the intent-change flag.",
+  "source": "docs/Decoder-Spec.md (subtypes 0 and 5-7 reserved, ignored by sbd_decode_modes and both bridges)",
+  "evidence": "documented requirement",
+  "boundaries": [
+   "intent-change flag as ME bit 9 counted from 1 and from 0",
+   "every non-subtype ME bit set",
+   "both bridges end to end"
+  ],
+  "checks": [
+   "test_p4_gaps_e.TestSbdTc19ReservedSubtype.test_decoder",
+   "test_p4_gaps_e.TestSbdTc19ReservedSubtype.test_bridges"
+  ]
+ },
+ {
+  "id": "GDL90-ALTITUDE-FLOOR",
+  "statement": "A pressure altitude below -1000 ft is sent as altitude code 0x000.",
+  "source": "proposed (GDL90 ICD 3.5.1.4)",
+  "evidence": "proposed requirement",
+  "boundaries": [
+   "Gillham -1200 and -1100 ft (codes from the Decoder-Spec formula, confirmed with pyModeS)",
+   "controls -1000 ft (0x000) and -900 ft (0x004)",
+   "both bridges"
+  ],
+  "checks": [
+   "test_p4_gaps_e.TestGdl90AltitudeFloor.test_both_bridges"
+  ]
+ },
+ {
+  "id": "TRAFFIC-CALLSIGN-CHARSET",
+  "statement": "The Traffic Report call sign holds only A-Z and 0-9 from the source call sign, in order, left-justified and space-padded to 8; inner spaces and periods of a UAT call sign are dropped.",
+  "source": "GDL90 ICD 3.5.1.11/12 (charset, trailing padding); dropping comes from a code design comment, not a document",
+  "evidence": "independent (charset and justification); proposed requirement (dropping, exact value)",
+  "boundaries": [
+   "base-40 codes 36, 37 (space) and 38, 39 (period) inside the call sign",
+   "'N1 2' -> 'N12     '",
+   "both bridges"
+  ],
+  "checks": [
+   "test_p4_gaps_e.TestTrafficCallsignCharset.test_icd_charset_and_justification",
+   "test_p4_gaps_e.TestTrafficCallsignCharset.test_inner_characters_dropped"
+  ]
+ },
+ {
+  "id": "SENTRY-0x24-LENGTH",
+  "statement": "A Sentry 0x24 frame is decoded only when its payload after the 4-byte header is a 48- or 30-byte raw FEC block; any other length counts as uat_bad and creates no target.",
+  "source": "core/sbcore.h; docs/Sentry-Protocol.md",
+  "evidence": "documented requirement",
+  "boundaries": [
+   "34, 18 (corrected lengths), 47, 49, 29, 31",
+   "controls 48 and 30",
+   "both bridges (stats.uat_bad and reports)"
+  ],
+  "checks": [
+   "test_p4_gaps_e.TestSentry0x24Length.test_lengths"
+  ]
+ },
+ {
+  "id": "CONFIG-DEFAULTS",
+  "statement": "sb_config_defaults sets ownship_icao to -1, 192.168.4.1, stale 15 s, no relay; with the defaults a target with address 000000 is tracked and reported.",
+  "source": "core/sbcore.h",
+  "evidence": "documented requirement",
+  "boundaries": [
+   "C 1024 and 256 builds",
+   "UAT and 1090ES targets at address 000000, C from unchanged defaults, Python bridge without ownship ICAO"
+  ],
+  "checks": [
+   "test_p4_gaps_e.TestConfigDefaults.test_c_values",
+   "test_p4_gaps_e.TestConfigDefaults.test_address_000000_reported_with_defaults"
+  ]
+ },
+ {
+  "id": "CALLOUT-OWN-TRACK",
+  "statement": "The callout clock position is measured from ownship's true track or heading decoded from the 0x0A track byte at 360/256 degrees per count.",
+  "source": "core/sbcore.h callouts; GDL90 ICD 3.4 / 3.5.1.10",
+  "evidence": "documented requirement",
+  "boundaries": [
+   "track codes 128, 64, 200, 255",
+   "relative bearings 14.7/15.4 and 44.6/45.4 (at least 0.2 degrees from an hour boundary, exact code positions)",
+   "track type 1 (true track) and 3 (true heading)",
+   "both bridges"
+  ],
+  "checks": [
+   "test_p4_gaps_e.TestCalloutOwnTrack.test_track_codes"
+  ]
+ },
+ {
+  "id": "CALLOUT-CLOCK-ROUNDING",
+  "statement": "Clock hour = round(relative bearing / 30), ties to even, modulo 12, 0 announced as 12; relative bearing normalized into [0, 360).",
+  "source": "proposed; core/sbcore.h callout format",
+  "evidence": "proposed requirement",
+  "boundaries": [
+   "exact bearings 0, 90, 180, 270 (equator, code grid) with every track code multiple of 32: ties at 45, 135, 225, 315 give 2, 4, 8, 10; exact 0 gives 12",
+   "not checked: the window less than 3e-14 degrees above 15 + 30k (depends on the product's floating-point evaluation, which no document fixes)"
+  ],
+  "checks": [
+   "test_p4_gaps_e.TestCalloutClockRounding.test_exact_ties"
+  ]
+ },
+ {
+  "id": "RANGE-NORTH-WRAP",
+  "statement": "A position whose bearing from the reference is a hair west of due north is recorded in sector 35; no other sector changes.",
+  "source": "core/sbcore.h sb_range_nm",
+  "evidence": "documented requirement",
+  "boundaries": [
+   "cfg.ref 40, 1e-16 with a UAT target at longitude code 0 one degree north (sector 35)",
+   "mirrors: ref longitude -1e-16 and 0 (sector 0)",
+   "both bands, both bridges"
+  ],
+  "checks": [
+   "test_p4_gaps_e.TestRangeNorthWrap.test_sectors"
+  ]
+ },
+ {
+  "id": "MODES-POSITION-TYPECODES",
+  "statement": "Only type codes 5-8, 9-18 and 20-22 carry a position; TC 23 (and other codes) never create, move or report a position and are not placeable at admission.",
+  "source": "docs/Decoder-Spec.md type codes; DO-260B via pyModeS",
+  "evidence": "independent",
+  "boundaries": [
+   "TC 0, 19, 23, 24-27, 30 with valid position bits",
+   "new target with and without --ref",
+   "tracked target: TC 23, 0, 24 1 NM away",
+   "crowded-table newcomer TC 23 refused, TC 11 control admitted"
+  ],
+  "checks": [
+   "test_p4_gaps_e_table.TestModesPositionTypeCodes.test_decoder_and_oracle",
+   "test_p4_gaps_e_table.TestModesPositionTypeCodes.test_never_creates_a_position",
+   "test_p4_gaps_e_table.TestModesPositionTypeCodes.test_never_moves_a_tracked_position",
+   "test_p4_gaps_e_table.TestModesPositionTypeCodes.test_not_placeable_at_admission"
+  ]
+ },
+ {
+  "id": "POSITION-COORDINATE-RANGE",
+  "statement": "A decoded position is valid with latitude in -90..90 and longitude in -180..180, ends included; outside is rejected, on the position-acceptance path and in the admission placement test.",
+  "source": "SPECIFICATION-DECISIONS.md section 6; GDL90 ICD 3.5.1.3",
+  "evidence": "documented requirement",
+  "boundaries": [
+   "exactly 90, -90, -180, 180 (accepted)",
+   "89.5, -89.5, 179.5, -179.5 (accepted)",
+   "90.5 and -90.6 (rejected, reference at the pole, inside the distance limit)",
+   "single message vs --ref, crowded-table newcomer, tracked target decoded against its own position"
+  ],
+  "checks": [
+   "test_p4_gaps_e_table.TestPositionCoordinateRange.test_oracle_self_check",
+   "test_p4_gaps_e_table.TestPositionCoordinateRange.test_single_message_against_ref",
+   "test_p4_gaps_e_table.TestPositionCoordinateRange.test_crowded_newcomer",
+   "test_p4_gaps_e_table.TestPositionCoordinateRange.test_tracked_target"
+  ]
+ },
+ {
+  "id": "DISTANCE-LIMIT-EQUALITY",
+  "statement": "At a computed distance exactly equal to a limit: 60 NM and 170 NM accept, 300 NM and the jump gate accept, 40 NM (surface) rejects.",
+  "source": "SPECIFICATION-DECISIONS.md section 6; requirements.json REQ-SPEED-GATE",
+  "evidence": "documented requirement",
+  "boundaries": [
+   "40 NM surface: reference stepped by ulps to exactly 40.0 in 36 evaluation orders of the haversine: not placed (new target and crowded newcomer); controls below and above",
+   "untestable 60 NM: with d = R x central angle, 60.0 is not representable as a product (consecutive values 1.68 ulp apart), so no input reaches equality",
+   "untestable 170 NM: both ends are CPR-quantized decoded positions; no continuously tunable input",
+   "untestable 300 NM and jump gate: no input found on which the 36 evaluation orders agree; bit-exact equality depends on undocumented evaluation order"
+  ],
+  "checks": [
+   "test_p4_gaps_e_table.TestDistanceLimitEquality.test_oracle_self_check",
+   "test_p4_gaps_e_table.TestDistanceLimitEquality.test_new_target",
+   "test_p4_gaps_e_table.TestDistanceLimitEquality.test_crowded_newcomer"
+  ]
+ },
+ {
+  "id": "JUMP-GATE-ZERO-ELAPSED",
+  "statement": "The jump gate applies at elapsed time 0 with no heartbeat: a jump larger than 0.1 NM is rejected.",
+  "source": "SPECIFICATION-DECISIONS.md sections 3 and 6; REQ-SPEED-GATE",
+  "evidence": "documented requirement",
+  "boundaries": [
+   "coded positions nearest below and above 0.1 NM, and 5 NM",
+   "UAT and 1090ES (odd message at the same time as the accepted odd)",
+   "both bridges"
+  ],
+  "checks": [
+   "test_p4_gaps_e_table.TestJumpGateZeroElapsed.test_uat",
+   "test_p4_gaps_e_table.TestJumpGateZeroElapsed.test_1090"
+  ]
+ },
+ {
+  "id": "OWN-POSITION-REFERENCE-AGE",
+  "statement": "A surface message is decoded against the target's own last position only while it is under 60 s old; at exactly 60 s ownship or --ref is used, and without either the message gives no position and no speed or track update.",
+  "source": "SPECIFICATION-DECISIONS.md sections 4 and 6",
+  "evidence": "documented requirement",
+  "boundaries": [
+   "60 s less one ulp (own position: placed), exactly 60 s and 60.5 s (not used)",
+   "--ref 42 NM away, fresh fix 42 NM away, neither",
+   "speed/track fields (C sb_target only)"
+  ],
+  "checks": [
+   "test_p4_gaps_e_table.TestOwnPositionReferenceAge.test_age_boundary",
+   "test_p4_gaps_e_table.TestOwnPositionReferenceAge.test_no_speed_or_track_update_without_reference"
+  ]
+ },
+ {
+  "id": "ADMISSION-SINGLE-MESSAGE-PLACEMENT",
+  "statement": "A newcomer a crowded table would refuse is admitted when its own message places it: surface TC 5-8 with the surface zone under 40 NM, airborne TC 9-18 and 20-22 within 60 NM; otherwise refused.",
+  "source": "SPECIFICATION-DECISIONS.md section 7 step 3 and section 6",
+  "evidence": "documented requirement",
+  "boundaries": [
+   "surface TC 5, 6, 7, 8 at 20 NM",
+   "surface TC 5 and 8 at 39.9 (admitted) and 40.5 NM (refused), even and odd",
+   "surface TC 8 at 45 NM refused",
+   "airborne TC 9, 18, 20, 22 at 45 NM admitted; TC 9 and 22 at 59.5 (admitted) and 60.5 NM (refused)",
+   "position of the admitted newcomer; Python, C 256, C 1024"
+  ],
+  "checks": [
+   "test_p4_gaps_e_table.TestAdmissionSingleMessagePlacement.test_placement"
+  ]
+ },
+ {
+  "id": "TABLE-TIME-BOUNDARIES",
+  "statement": "Acquiring ends exactly 10 s after first heard; a position exactly stale_s old is still reported; a crowded table refuses only while the victim was first heard under 2 s ago; the no-scan period ends when the victim has had its 2 s.",
+  "source": "SPECIFICATION-DECISIONS.md sections 4 and 7",
+  "evidence": "documented requirement",
+  "boundaries": [
+   "first heard exactly 10 s and 10 s less one ulp, last heard 1 s ago",
+   "position exactly 7.5 and 15 s old with a recent identification, and one ulp older",
+   "victim first heard f0 = 1098.375, heard again at f0 + 1.5: newcomer at f0 + 2 and one ulp before",
+   "refusal 0.75 s after the victim was first heard: period ends at victim + 2 s (1100.5), not refusal + 0.5 s"
+  ],
+  "checks": [
+   "test_p4_gaps_e_table.TestTableTimeBoundaries.test_acquiring_ends_exactly_10_s_after_first_heard",
+   "test_p4_gaps_e_table.TestTableTimeBoundaries.test_position_exactly_stale_old_with_recent_messages",
+   "test_p4_gaps_e_table.TestTableTimeBoundaries.test_refusal_uses_first_heard_not_last_heard",
+   "test_p4_gaps_e_table.TestTableTimeBoundaries.test_no_scan_period_ends_at_victim_first_heard_plus_2_s"
+  ]
+ },
+ {
+  "id": "TABLE-CLASS-ORDER",
+  "statement": "With 32 or fewer acquiring targets a positioned reported target is evicted before an acquiring one, whatever the clock values (start at 0, negative now), with or without a reference.",
+  "source": "SPECIFICATION-DECISIONS.md section 7; core/sbcore.h (now: any monotonic clock)",
+  "evidence": "documented requirement",
+  "boundaries": [
+   "clock origin 0 (passes)",
+   "clock origins -1000 and -5.5 (expected failure: suspected defect)",
+   "1 and 32 acquiring",
+   "no reference (least recently heard) and --ref (farthest)"
+  ],
+  "checks": [
+   "test_p4_gaps_e_table.TestTableClassOrder.test_clock_from_zero",
+   "test_p4_gaps_e_table.TestTableClassOrder.test_clock_negative"
+  ]
+ },
+ {
+  "id": "TABLE-TIE-LOWEST-SLOT",
+  "statement": "With equal victim keys, the target in the lower slot is evicted.",
+  "source": "SPECIFICATION-DECISIONS.md section 7",
+  "evidence": "documented requirement",
+  "boundaries": [
+   "two lost targets last heard at the same now, the lower slot entered later",
+   "C 256 and 1024 only (slot order not documented for Python)"
+  ],
+  "checks": [
+   "test_p4_gaps_e_table.TestTableTieLowestSlot.test_two_lost_targets"
+  ]
+ },
+ {
+  "id": "EVICTION-CURRENT-REFERENCE",
+  "statement": "Eviction ranks positioned targets by their distance from the reference current at the scan.",
+  "source": "SPECIFICATION-DECISIONS.md sections 2 and 7 (2c)",
+  "evidence": "documented requirement",
+  "boundaries": [
+   "ownship moving due east (same latitude code) between two full-table admissions",
+   "fix lost (invalid Ownship Report), an admission without reference into the evicted slot, fix back at the same position",
+   "untestable: counter wrap after 2^32 reference changes"
+  ],
+  "checks": [
+   "test_p4_gaps_e_table.TestEvictionCurrentReference.test_ownship_moves_due_east",
+   "test_p4_gaps_e_table.TestEvictionCurrentReference.test_fix_lost_then_back_at_the_same_position"
+  ]
+ },
+ {
+  "id": "EXPOSED-INTERNAL-STATE",
+  "statement": "adsb_version of a new target reads -1 until an operational status message arrives. The other fields (fresh, ref_gen, ref_at_*, ref_nm, even/odd last byte, nic and airborne before the first position) have no documented value: no requirement to check.",
+  "source": "core/sbcore.h (adsb_version '-1 until one arrives'); the rest proposed (document which fields are contract)",
+  "evidence": "documented requirement (adsb_version only)",
+  "boundaries": [
+   "targets admitted by identification, 1090ES pair, UAT; then TC 31 version 2",
+   "C 1024 and 256"
+  ],
+  "checks": [
+   "test_p4_gaps_e.TestAdsbVersionUntilOneArrives.test_new_targets"
+  ]
+ }
+]

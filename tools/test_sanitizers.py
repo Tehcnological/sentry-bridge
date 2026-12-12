@@ -1,10 +1,12 @@
 """Run the tests that drive the C core under AddressSanitizer and UndefinedBehaviorSanitizer (Linux, gcc).
 
-    python tools/test_sanitizers.py
+    python tools/test_sanitizers.py [--verification]
 
 Builds the core libraries, the bridge and sbdecode with -fsanitize=address,undefined and runs the parity,
 traffic, firmware, CLI and sbdecode tests against them. Any sanitizer report, from the tests or from a
-bridge or sbdecode process they start, fails the run, and so does any skip.
+bridge or sbdecode process they start, fails the run, and so does any skip. With --verification it runs the
+independent checks (verification/run.py) against the same build instead, so the inputs they construct (for
+example 8-character call signs and every field boundary) are also checked for memory errors.
 """
 
 import os
@@ -20,7 +22,8 @@ MODULES = ["test_core_parity", "test_traffic_semantics", "test_firmware_common",
 FLAGS = "-fsanitize=address,undefined -fno-omit-frame-pointer -g -O1"
 
 
-def main():
+def main(argv=None):
+    verification = "--verification" in (sys.argv[1:] if argv is None else argv)
     if not sys.platform.startswith("linux"):
         sys.exit("Linux only: Python loads the core with ctypes, so libasan is preloaded with LD_PRELOAD")
     subprocess.run(["cmake", "-S", ROOT, "-B", BUILD, "-DCMAKE_BUILD_TYPE=Debug", "-DCMAKE_C_COMPILER=gcc",
@@ -48,8 +51,8 @@ def main():
             "r = unittest.TextTestRunner(verbosity=1).run(unittest.defaultTestLoader.loadTestsFromNames(sys.argv[1:]));"
             "print(f'{r.testsRun} tests, {len(r.skipped)} skipped: {[str(t) for t, _ in r.skipped]}');"
             "sys.exit(0 if r.wasSuccessful() and r.testsRun and not r.skipped else 1)")
-    result = subprocess.run([sys.executable, "-c", code, *MODULES], cwd=ROOT,
-                            env=dict(os.environ, **{k: str(v) for k, v in env.items()}))
+    argv = [sys.executable, "verification/run.py"] if verification else [sys.executable, "-c", code, *MODULES]
+    result = subprocess.run(argv, cwd=ROOT, env=dict(os.environ, **{k: str(v) for k, v in env.items()}))
     found = sorted(reports.iterdir())
     for report in found:
         print(f"--- {report.name}", report.read_text(errors="replace"), sep="\n", file=sys.stderr)

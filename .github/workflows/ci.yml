@@ -22,8 +22,9 @@ defaults:
     shell: bash
 
 env:
-  # The Sideload UI tests run in two shards. Shard 1 runs these slow ones (about half the time);
-  # shard 2 runs all the others, so a new test always runs.
+  # The Sideload UI tests run in two shards. Shard 1 runs these slow ones; shard 2 runs all the others, so
+  # a new test always runs. Measured 2026-11/12: shard 2 takes 1.4 to 1.9 times shard 1 (up to 41 min of
+  # test time). Rebalance from the ios-ui-durations artifacts: python tools/ios_ui_shards.py <files>.
   UI_SHARD_1: >-
     testCompatibilityNoticeBeforeStart testAlwaysLocationNoteHasOneVisibleContext testKeepRunningChooser
     testThisDeviceSwitchAndEFBList
@@ -87,7 +88,12 @@ jobs:
           # Anything unclear (manual run, new or rewritten history, no files) runs everything.
           code=true; ios_ui=true
           if [ -n "$range" ] && files=$(git diff --name-only "$range") && [ -n "$files" ]; then
-            if ! printf '%s\n' "$files" | grep -qvE '^docs/|\.md$'; then code=false; fi
+            # Docs-only changes skip the code jobs, except protected documents (verification/policy.json), whose
+            # changes the Verification job's integrity step must see.
+            if ! printf '%s\n' "$files" | grep -qvE '^docs/|\.md$' &&
+               ! printf '%s\n' "$files" | grep -qE '^verification/|^docs/Decoder-Spec\.md$|^\.github/|^tests/|^ios/tests/'; then
+              code=false
+            fi
             # The ~30 min simulator UI tests run on a pull request only when the app or this workflow
             # changes; core changes still get the iOS build and adapter tests, and master runs them all.
             if [ "$EVENT" = pull_request ] && ! printf '%s\n' "$files" | grep -qE '^ios/|^\.github/workflows/ci\.yml$'; then
@@ -166,6 +172,123 @@ jobs:
       - run: python -m pip install -r requirements-dev.txt
       - name: C core tests against an ASan and UBSan build
         run: python tools/test_sanitizers.py
+
+  # Independent checks (verification/README.md): expected values from specifications and independent oracles,
+  # plus the test-integrity comparison against the base commit. Advisory against a hostile candidate until the
+  # out-of-repository guard is in place; it catches accidental weakening now.
+  verification:
+    name: Verification
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read   # the owner's reviews, the approval the integrity step accepts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - name: Build the core
+        run: |
+          cmake -S . -B build/v -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/v --parallel --target sbcore_shared sbcore256_shared sentry-bridge sbdecode
+      - name: Oracle cache (pinned, hash-checked by build.py)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: build/oracles
+          key: oracles-${{ hashFiles('verification/oracles/**') }}
+      - name: Independent checks
+        env:
+          SBCORE_LIB: build/v/libsbcore.so
+          SBCORE256_LIB: build/v/libsbcore256.so
+          SENTRY_BRIDGE_BIN: build/v/sentry-bridge
+          SBDECODE_BIN: build/v/sbdecode
+        run: python verification/run.py --report dist/verification-report.json
+      - name: Independent checks under ASan and UBSan (memory errors the checks' inputs reach)
+        run: python tools/test_sanitizers.py --verification
+      - name: Test integrity against the base commit
+        if: github.event_name == 'pull_request'
+        env:
+          SBCORE_LIB: ${{ github.workspace }}/build/v/libsbcore.so
+          SBCORE256_LIB: ${{ github.workspace }}/build/v/libsbcore256.so
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
+          OWNER: ${{ github.repository_owner }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          LABELLED: ${{ contains(github.event.pull_request.labels.*.name, 'verification-change-approved') }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Approval is the repository owner's latest review on this exact head commit being "approved" (read
+          # from the API; re-run this job after approving). A label is anyone's with write access, so it counts
+          # only on a pull request the owner opened, which the owner cannot approve (GitHub forbids it).
+          latest=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" |
+            jq -rs --arg o "$OWNER" --arg h "$HEAD_SHA" \
+              'add | map(select(.user.login == $o and .commit_id == $h and .state != "COMMENTED")) | last | .state // "NONE"')
+          APPROVED=false
+          if [ "$latest" = APPROVED ] || { [ "$AUTHOR" = "$OWNER" ] && [ "$LABELLED" = true ]; }; then APPROVED=true; fi
+          echo "owner review on $HEAD_SHA: $latest; author $AUTHOR; approved=$APPROVED"
+          git worktree add --detach ../base "$BASE"
+          if [ ! -f ../base/verification/integrity/inventory.py ]; then
+            # The pull request that introduces verification/ has no base tool to be measured by: owner approval only.
+            [ "$APPROVED" = true ] && { echo "::warning::Base has no integrity tool; accepted on the owner's approval"; exit 0; }
+            echo "::error::Base has no integrity tool; this change needs the owner's approval"; exit 1
+          fi
+          # The base's own inventory tool measures both trees, so the candidate cannot change the yardstick.
+          python ../base/verification/integrity/inventory.py --root ../base snapshot --out ../base.json
+          if python ../base/verification/integrity/inventory.py --root . check --base ../base.json --report dist/integrity.json; then
+            exit 0
+          elif [ "$APPROVED" = true ]; then
+            echo "::warning::Verification changed with the owner's approval; see dist/integrity.json"
+          else
+            echo "::error::Tests, fixtures, thresholds or verification policy changed without approval"; exit 1
+          fi
+
+  libfuzzer:
+    name: libFuzzer
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Corpus from earlier runs on master
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: build/libfuzzer/corpus
+          key: libfuzzer-corpus-${{ github.run_id }}
+          restore-keys: libfuzzer-corpus-
+      - name: Seed with the committed regression inputs
+        run: |
+          shopt -s nullglob
+          for t in tools/libfuzzer/regressions/*/; do
+            name=$(basename "$t"); mkdir -p "build/libfuzzer/corpus/$name"; cp -n "$t"* "build/libfuzzer/corpus/$name/" 2>/dev/null || true
+          done
+      - name: Four targets, 60 s each, ASan and UBSan, semantic invariants
+        run: OUT=$PWD/build/libfuzzer tools/libfuzzer/run.sh 60
+      - name: Keep crashing inputs
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: libfuzzer-crashes
+          path: build/libfuzzer/crashes
+          retention-days: 30
+      - name: Save the corpus (master only)
+        if: ${{ success() && github.event_name == 'push' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: build/libfuzzer/corpus
+          key: libfuzzer-corpus-${{ github.run_id }}
 
   windows:
     name: Windows
@@ -356,7 +479,11 @@ jobs:
           common=(-project ios/SentryBridge.xcodeproj -scheme SentryBridge -destination "id=$udid" -derivedDataPath build/ios-ui $FLAVOR CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= -quiet)
           xcodebuild build-for-testing "${common[@]}"
           wait; xcrun simctl bootstatus "$udid" -b
-          xcodebuild test-without-building "${common[@]}" "${tests[@]}" -retry-tests-on-failure -test-iterations 3
+          xcodebuild test-without-building "${common[@]}" "${tests[@]}" -retry-tests-on-failure -test-iterations 3 \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 600 -maximum-test-execution-time-allowance 900
+        # Below the job limit, so an overrun ends this step and the summary and result bundle below still run.
+        # A passing Sideload shard 2 took 40.5 min of its 45 (2026-12-11); the shards need rebalancing, not more time.
+        timeout-minutes: 42
       - name: UI test summary
         if: ${{ !cancelled() }}
         run: |
@@ -370,11 +497,23 @@ jobs:
           done
           # A test that passed only on retry is reported, so a slow-simulator flake stays visible.
           jq -r 'select(.result == "Passed") | .testFailures[]? | "::warning::Passed on retry: \(.testIdentifierString): \(.failureText)"' build/ui-summary.json || true
+          # Per-test durations for tools/ios_ui_shards.py (the shard split is balanced from these, not guessed).
+          # Diagnostic only: a format change warns instead of failing the tests.
+          { xcrun xcresulttool get test-results tests --path "$result" > build/ui-tests.json &&
+            jq '[.. | objects | select(.nodeType? == "Test Case") | {name, seconds: (.durationInSeconds // null), result}]' build/ui-tests.json | tee build/ui-durations.json; } ||
+            echo "::warning::No per-test durations"
           jq -e --argjson n "$SKIPPED" '.skippedTests == $n' build/ui-summary.json > /dev/null || { echo "::error::Expected exactly $SKIPPED skipped UI tests"; exit 1; }
           # Shard 1 must run every listed test: a renamed test would otherwise drop out of both shards.
           [ "${{ matrix.shard }}" != 1 ] || jq -e --argjson n "$(wc -w <<< "$UI_SHARD_1")" '.totalTestCount == $n' build/ui-summary.json > /dev/null || { echo "::error::Shard 1 did not run every test in UI_SHARD_1"; exit 1; }
+      - name: Keep the test durations
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ios-ui-durations-${{ matrix.shard }}
+          path: build/ui-durations.json
+          retention-days: 90
       - name: Keep the UI test results of a failed run
-        if: ${{ failure() }}
+        if: ${{ !success() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ios-ui-xcresult-${{ matrix.shard }}
@@ -405,7 +544,11 @@ jobs:
           common=(-project ios/SentryBridge.xcodeproj -scheme SentryBridge -destination "id=$udid" -derivedDataPath build/ios-ui $FLAVOR CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= -quiet)
           xcodebuild build-for-testing "${common[@]}"
           wait; xcrun simctl bootstatus "$udid" -b
-          xcodebuild test-without-building "${common[@]}" "${tests[@]}" -retry-tests-on-failure -test-iterations 3
+          xcodebuild test-without-building "${common[@]}" "${tests[@]}" -retry-tests-on-failure -test-iterations 3 \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 600 -maximum-test-execution-time-allowance 900
+        # Below the job limit, so an overrun ends this step and the summary and result bundle below still run.
+        # A passing Sideload shard 2 took 40.5 min of its 45 (2026-12-11); the shards need rebalancing, not more time.
+        timeout-minutes: 42
       - name: UI test summary
         if: ${{ !cancelled() }}
         run: |
@@ -421,7 +564,7 @@ jobs:
           jq -r 'select(.result == "Passed") | .testFailures[]? | "::warning::Passed on retry: \(.testIdentifierString): \(.failureText)"' build/ui-summary.json || true
           jq -e --argjson n "$SKIPPED" '.skippedTests == $n' build/ui-summary.json > /dev/null || { echo "::error::Expected exactly $SKIPPED skipped UI tests"; exit 1; }
       - name: Keep the UI test results of a failed run
-        if: ${{ failure() }}
+        if: ${{ !success() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ios-ui-xcresult-lite
@@ -431,7 +574,7 @@ jobs:
   # The one required check. Skipped platforms pass here, so docs-only changes can merge.
   ci:
     name: CI
-    needs: [pick-runner, changes, lint, linux, sanitizers, windows, macos, android, ios, ios-ui, ios-lite]
+    needs: [pick-runner, changes, lint, linux, sanitizers, verification, libfuzzer, windows, macos, android, ios, ios-ui, ios-lite]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -442,4 +585,4 @@ jobs:
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           echo "$NEEDS" | jq -e '
             ([."pick-runner", .changes, .lint, .linux] | all(.result == "success"))
-            and ([.sanitizers, .windows, .macos, .android, .ios, ."ios-ui", ."ios-lite"] | all(.result == "success" or .result == "skipped"))' > /dev/null
+            and ([.sanitizers, .verification, .libfuzzer, .windows, .macos, .android, .ios, ."ios-ui", ."ios-lite"] | all(.result == "success" or .result == "skipped"))' > /dev/null

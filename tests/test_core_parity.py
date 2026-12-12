@@ -224,7 +224,8 @@ class TestParity(unittest.TestCase):
         first_line = full.split("\n")[0] + "\n"
         self.assertEqual(c.flight_points(2_011.0, UTC0, cap=len(first_line) + 1), first_line)
         self.assertEqual(c.flight_points(2_011.0, UTC0, cap=len(first_line)), "")
-        self.assertEqual(c.flight_points(2_021.0, UTC0), "")   # fix older than 10 s
+        self.assertEqual(c.flight_points(2_021.25, UTC0), "")   # fix older than 10 s (exactly 10 s is still used)
+        self.assertTrue(c.flight_points(2_021.0, UTC0))
         self.assertEqual(sbcore_ffi.CBridge(LIB).flight_points(0.0, UTC0), "")
 
     def test_traffic_callouts(self):
@@ -524,6 +525,8 @@ class TestParity(unittest.TestCase):
                      # Announced names become printable ASCII labels on every platform
                      '{"App":"Flüg EFB ✈","GDL90":{"port":4000}}'.encode(),
                      b'{"App":"A\\\\B","GDL90":{"port":4000}}',
+                     # JSON escapes: a quote, a slash, \u escapes (printable ASCII kept), control characters
+                     b'{"App":"say \\"hi\\" a\\/b \\u0041\\u00fc\\t.","GDL90":{"port":4000}}',
                      b'{"App":"' + b"N" * 100 + b'","GDL90":{"port":4000}}'):
             app_py, port_py = bridge.parse_announce(data)
             # The GUIs' copy (tools/discovery.py, kept free of the decoder's imports) must agree too.

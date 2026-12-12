@@ -1,0 +1,96 @@
+name: Nightly
+
+# Longer and randomized verification on master (verification/README.md, tier "nightly"). Failures open no
+# issue by themselves yet.
+on:
+  schedule:
+    - cron: '23 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  libfuzzer:
+    name: libFuzzer (10 min per target)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Corpus
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: build/libfuzzer/corpus
+          key: libfuzzer-corpus-${{ github.run_id }}
+          restore-keys: libfuzzer-corpus-
+      - name: Four targets, 600 s each
+        run: OUT=$PWD/build/libfuzzer tools/libfuzzer/run.sh 600
+      - name: Keep crashing inputs
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: libfuzzer-crashes-nightly
+          path: build/libfuzzer/crashes
+          retention-days: 30
+      - name: Save the grown corpus
+        if: ${{ success() }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: build/libfuzzer/corpus
+          key: libfuzzer-corpus-${{ github.run_id }}
+
+  random-seed-fuzz:
+    name: Corruption harness, new seed
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          cmake -S . -B build/f -DCMAKE_BUILD_TYPE=Release -DSB_FUZZ_ASAN=ON
+          cmake --build build/f --parallel --target fuzz-core
+      - name: 2,000,000 inputs from a seed recorded in the log
+        env:
+          ASAN_OPTIONS: halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          seed=$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')
+          [ "$seed" != 0 ] || seed=1
+          echo "seed=$seed (rerun with: fuzz-core 2000000 $seed)"
+          build/f/fuzz-core 2000000 "$seed"
+
+  thread-sanitizer:
+    name: ThreadSanitizer (CLI)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - name: Build the bridge with -fsanitize=thread, the core plainly
+        run: |
+          cmake -S . -B build/t -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_C_FLAGS="-fsanitize=thread -g -O1" -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=thread
+          cmake --build build/t --parallel --target sentry-bridge sbdecode
+          cmake -S . -B build/p -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/p --parallel --target sbcore_shared sbcore256_shared
+      - name: CLI and network tests; any report fails
+        env:
+          SENTRY_BRIDGE_BIN: ${{ github.workspace }}/build/t/sentry-bridge
+          SBDECODE_BIN: ${{ github.workspace }}/build/t/sbdecode
+          SBCORE_LIB: ${{ github.workspace }}/build/p/libsbcore.so
+          SBCORE256_LIB: ${{ github.workspace }}/build/p/libsbcore256.so
+          TSAN_OPTIONS: halt_on_error=1 log_path=${{ github.workspace }}/build/tsan/report
+        run: |
+          mkdir -p build/tsan
+          (cd tests && python -m unittest test_cli test_network test_sbdecode)
+          if ls build/tsan/report* > /dev/null 2>&1; then cat build/tsan/report*; exit 1; fi

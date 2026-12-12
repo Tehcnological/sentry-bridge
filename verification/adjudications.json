@@ -1,0 +1,59 @@
+{
+  "_comment": "Every known disagreement between production code and an independent oracle or specification. Each entry needs a status: 'oracle-defect' (the reference is wrong, with reasoning), 'open' (no authoritative source in hand; owner decision needed), or 'specification' (resolved by a cited source). Tests fail on a disagreement that no entry explains and on an entry that no longer matches anything, so this file cannot hide new or stale exclusions. Changes require owner approval (verification/policy.json protected paths).",
+  "entries": [
+    {
+      "id": "UAT-GROUND-SPEED-SPARE-BIT",
+      "oracle": "dump978",
+      "behaviour": "On-ground state vector whose 11-bit ground speed field has only bit 10 set (magnitude code 0).",
+      "production": "No ground speed.",
+      "oracle_says": "Speed valid with value 65535 kt (unsigned underflow of code 0 minus 1).",
+      "status": "oracle-defect",
+      "reasoning": "Both decoders treat magnitude code 0 as 'unavailable' elsewhere; dump978 tests the whole 11-bit field for zero but subtracts 1 from the 10-bit magnitude, producing an impossible 65535 kt. Production's reading is the only physically meaningful one. Not confirmed against DO-282B, which is not in hand."
+    },
+    {
+      "id": "UAT-ZERO-POSITION-WITH-NIC",
+      "oracle": "dump978",
+      "behaviour": "State vector with latitude and longitude codes both zero and a non-zero NIC.",
+      "production": "No position.",
+      "oracle_says": "Valid position at 0, 0.",
+      "status": "open",
+      "reasoning": "The GDL90 ICD (section 3.5.1.3) uses all-zero latitude, longitude and NIC to mean 'no position' in its own reports, but that rule is for GDL90, not for the UAT payload. DO-282B is needed to settle it. Practical impact: a report at 0 N 0 E would be dropped."
+    },
+    {
+      "id": "UAT-LENGTH-TYPE-MISMATCH",
+      "oracle": "dump978",
+      "behaviour": "A Basic (18-byte) payload whose payload type is not 0, or a Long (34-byte) payload of type 0.",
+      "production": "Rejected and counted as bad.",
+      "oracle_says": "Decoded according to the payload type, whatever the length.",
+      "status": "open",
+      "reasoning": "Production follows the rule that Basic messages carry type 0 only and Long messages types 1-10. No primary source for that rule is in hand (DO-282B section 2.2). The GDL90 ICD (section 3.6) only says Basic and Long payload formats are specified in DO-282."
+    },
+    {
+      "id": "UAT-RESERVED-PAYLOAD-TYPE",
+      "oracle": "dump978",
+      "behaviour": "Payload types 11 to 31.",
+      "production": "Rejected and counted as bad.",
+      "oracle_says": "Header only (address and qualifier), no state vector.",
+      "status": "open",
+      "reasoning": "dump978 lists types up to 10 as defined. Dropping reserved types loses only the address. Needs DO-282B to confirm that 11-31 are reserved for ADS-B."
+    },
+    {
+      "id": "GDL90-LATLON-ROUNDING",
+      "oracle": "GDL90 ICD Rev A, Table 12 (section 3.5.2)",
+      "behaviour": "Encoding a latitude or longitude that is not an exact multiple of 180/2^23 degrees.",
+      "production": "Rounds to the nearest code (Python round, C pyround): 44.90708 -> 0x1FEF16, -122.99488 -> 0xA88977.",
+      "oracle_says": "The worked example gives 0x1FEF15 and 0xA88978, which is truncation toward zero.",
+      "status": "specification",
+      "reasoning": "Section 3.5.1.3 defines the field and its resolution only; no normative text requires truncation. The worked example truncates toward zero in both fields (SPECIFICATION-DECISIONS.md section 1). Owner decision 2026-12-11: round to nearest (half-code worst-case error), approved and closed in pass 3. TestCoordinateQuantization holds both encoders to the nearest code; the example is matched byte for byte only where the input is an exact code."
+    },
+    {
+      "id": "GDL90-OWNSHIP-NIC0",
+      "oracle": "GDL90 ICD Rev A, sections 3.4 and 3.5.1.3",
+      "behaviour": "An Ownship Report (from the receiver) with NIC 0 but a non-zero latitude or longitude.",
+      "production": "Since pass 3, an available position of unknown integrity: used by the flight log, not as the CPR reference, not for callouts (core/sbcore.c own_for and the 0x0A handler; bridge.py Bridge.own_for and _ownship). gdl90.decode_report still hides NIC 0 coordinates; the bridge reads the ownship position itself.",
+      "oracle_says": "Only latitude, longitude and NIC all zero mean an invalid fix; NIC 0 alone means unknown integrity.",
+      "status": "specification",
+      "reasoning": "Resolved by sections 3.4 and 3.5.1.3 and Table 10: NIC 0 with a non-zero position is an available position of unknown integrity. Owner decision 2026-12-11 (pass 3): separate availability from integrity. Per-use policy: SPECIFICATION-DECISIONS.md section 2; checked by tests/test_ownship_policy.py and checks/test_features.py TestOwnshipPolicy."
+    }
+  ]
+}

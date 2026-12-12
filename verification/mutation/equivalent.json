@@ -1,0 +1,10 @@
+{
+  "_comment": "Mutants judged equivalent (no observable behaviour can differ). Each entry needs a reason a reviewer can check; entries are keyed by file, the exact line text and the operator, so an edit to the line retires the entry. Owner review required (protected path).",
+  "equivalent": [
+    {"file": "core/sbdecode.c", "text": "static double sbd_xz(const uint8_t *msg) { return sbd_me(msg, 39, 55) / 131072.0; }",
+     "op": "const 39->38",
+     "reason": "Reading one more high bit adds exactly 1.0 to XZ when the latitude LSB is set. CPR longitude is lon = dlon * (m + XZ) with m reduced modulo the zone count, so a whole extra zone cancels in both the global and the local decode."},
+    {"file": "core/sbcore.c", "text": "double rlat = 0, rlon = 0, best[3], k[3];", "op": "const 3->4",
+     "reason": "Enlarging a local array that is only indexed 0-2 changes no behaviour."}
+  ]
+}

@@ -31,6 +31,7 @@ const char sb_settings_path[] = "/settings/?action=get";
 #define MAX_REF_DECODE_NM (360.0 - MAX_GLOBAL_REF_NM)
 #define MAX_TARGET_KT 900.0
 #define JUMP_SLACK_NM 0.1
+#define HEARTBEAT_S 1.0 /* GDL90 ICD 3.1: the heartbeat is sent once per second */
 #define GLOBAL_PAIR_WINDOW_S 10.0
 #define ACQUIRE_SLOTS 32 /* new targets protected from eviction while they collect a CPR pair... */
 #define ACQUIRE_S GLOBAL_PAIR_WINDOW_S /* ...for this long after first heard */
@@ -139,11 +140,10 @@ size_t sb_frame(const uint8_t *msg, size_t len, uint8_t *out, size_t cap) {
 
 typedef struct {
     uint32_t address;
-    int has_pos;
     double lat, lon;
     int has_alt;
     int32_t alt_ft;
-    int nic;
+    int nic, nacp;
     int has_trk;
     double trk;
 } own_report;
@@ -156,7 +156,7 @@ static void decode_ownship(const uint8_t *m, own_report *r) {
     int alt = (m[11] << 4) | (m[12] >> 4);
     double res = 180.0 / (1 << 23);
     r->nic = m[13] >> 4;
-    r->has_pos = r->nic != 0;
+    r->nacp = m[13] & 15;
     r->lat = (double)s24(lat24) * res;
     r->lon = (double)s24(lon24) * res;
     r->has_alt = alt != 0xFFF;
@@ -207,7 +207,8 @@ static size_t encode_traffic(const traffic *r, uint8_t *out, size_t cap) {
     tt = r->has_trk ? r->track_type : 0;
     b[11] = (uint8_t)(alt >> 4);
     b[12] = (uint8_t)(((alt & 0xF) << 4) | (r->airborne ? 0x8 : 0) | (tt & 0x3));
-    b[13] = (uint8_t)(((r->nic & 0xF) << 4) | (r->nacp & 0xF));
+    /* ICD Table 10: 12-15 are unused, so a reserved value from the source (UAT carries 4-bit fields) goes out as 0, unknown */
+    b[13] = (uint8_t)(((r->nic <= 11 ? r->nic : 0) << 4) | (r->nacp <= 11 ? r->nacp : 0));
     if (!r->has_gs) hv = 0xFFF;
     else {
         hv = pyround(r->gs_kt);
@@ -233,7 +234,7 @@ static size_t encode_traffic(const traffic *r, uint8_t *out, size_t cap) {
     }
     while (n < 8) cs[n++] = ' ';
     memcpy(b + 19, cs, 8);
-    b[27] = (uint8_t)((r->emergency & 0xF) << 4);
+    b[27] = (uint8_t)((r->emergency >= 0 && r->emergency <= 6 ? r->emergency : 0) << 4); /* ICD 3.5.1.12: 7-15 reserved */
     return sb_frame(b, sizeof b, out, cap);
 }
 
@@ -252,7 +253,8 @@ static uint32_t bits(const uint8_t *m, int start, int n) {
 
 #include "sbdecode.c" /* 1090ES and UAT field decoding, written from docs/Decoder-Spec.md */
 
-/* GDL90 emitter categories from ADS-B (typecode, CA), as bridge.py _EMITTER */
+/* GDL90 emitter categories (GDL 90 ICD Table 11) from ADS-B (typecode, CA): sets A, B, C are type codes 4, 3, 2
+   (EASA CS-ACNS Table 13); reserved codes and set D have no category. As bridge.py _EMITTER */
 static int emitter_for(int tc, int ca) {
     if (tc == 4 && ca >= 1 && ca <= 7) return ca;
     if (tc == 3) {
@@ -260,7 +262,7 @@ static int emitter_for(int tc, int ca) {
         return m3[ca & 7];
     }
     if (tc == 2) {
-        static const int m2[8] = {0, 17, 0, 18, 19, 19, 19, 19};
+        static const int m2[8] = {0, 17, 18, 19, 20, 21, 0, 0};
         return m2[ca & 7];
     }
     return 0;
@@ -461,6 +463,7 @@ void sb_init(sb_bridge *b, const sb_config *cfg) {
     b->cfg = *cfg;
     b->fresh = 1;
     b->enable_last = -1e9;
+    b->refuse_until = -HUGE_VAL; /* no refusal yet, whatever the clock's origin */
     if (!crc_ready) crc_init();
     if (!gf_ready) gf_init();
 }
@@ -473,8 +476,18 @@ static sb_target *find_target(sb_bridge *b, uint32_t icao, int addr_type) {
     return NULL;
 }
 
+/* Ownship position fit for one use: available, under 10 s old, and integrity (NIC) and accuracy (NACp) at
+   least min_nic and min_nacp (ICD Table 10; 0 is unknown). verification/SPECIFICATION-DECISIONS.md section 2. */
+static int own_for(const sb_bridge *b, double now, int min_nic, int min_nacp) {
+    return b->has_own && now - b->own_t <= 10 && b->own_nic >= min_nic && b->own_nacp >= min_nacp;
+}
+#define OWN_REF_NIC 1      /* CPR reference and range plot: containment under 20 NM */
+#define OWN_CALLOUT_NIC 5  /* callouts: not degraded per the ICD's MFD recommendation (NIC or NACp 4 or lower) */
+#define OWN_CALLOUT_NACP 5
+#define OWN_GHOST_NACP 7   /* the 0.2 NM ownship-ghost test: accuracy under 0.1 NM */
+
 static int ref_position(sb_bridge *b, double now, double *lat, double *lon) {
-    if (b->has_own && now - b->own_t < 10) { *lat = b->own_lat; *lon = b->own_lon; return 1; }
+    if (own_for(b, now, OWN_REF_NIC, 0)) { *lat = b->own_lat; *lon = b->own_lon; return 1; }
     if (b->cfg.has_ref) { *lat = b->cfg.ref_lat; *lon = b->cfg.ref_lon; return 1; }
     return 0;
 }
@@ -587,14 +600,20 @@ static sb_target *new_target(sb_bridge *b, uint32_t icao, int addr_type, double 
     return t;
 }
 
-static int accept_pos(sb_target *t, double lat, double lon, double now, int has_ref, double rlat, double rlon,
-                      double limit_nm) {
+static int accept_pos(const sb_bridge *b, const sb_target *t, double lat, double lon, double now, int has_ref,
+                      double rlat, double rlon, double limit_nm) {
     if (!(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180)) return 0;
     if (has_ref && dist_nm(rlat, rlon, lat, lon) > limit_nm) return 0;
     /* Speed gate, with slack for CPR rounding and arrival jitter between closely spaced messages */
-    if (t->has_pos && now >= t->pos_t && now - t->pos_t < 30 &&
-        dist_nm(t->lat, t->lon, lat, lon) > MAX_TARGET_KT * (now - t->pos_t) / 3600.0 + JUMP_SLACK_NM)
-        return 0;
+    if (t->has_pos && now >= t->pos_t && now - t->pos_t < 30) {
+        /* Arrival time understates the time between two positions delivered in one burst after a stall (the
+           Sentry's time-of-reception field is never valid). Its heartbeats share the ordered stream, so k of
+           them received in between put the two positions less than k + 1 seconds apart. */
+        double dt = now - t->pos_t;
+        uint32_t k = b->heartbeats - t->pos_hb;
+        if (k && (k + 1) * HEARTBEAT_S > dt) dt = (k + 1) * HEARTBEAT_S;
+        if (dist_nm(t->lat, t->lon, lat, lon) > MAX_TARGET_KT * dt / 3600.0 + JUMP_SLACK_NM) return 0;
+    }
     return 1;
 }
 
@@ -604,6 +623,7 @@ static void set_pos(sb_bridge *b, sb_target *t, double lat, double lon, const ui
     t->lat = lat;
     t->lon = lon;
     t->pos_t = now;
+    t->pos_hb = b->heartbeats;
     t->ref_gen = 0;
     t->nic = (uint8_t)nic_for(tc, t->adsb_version, t->nic_sup_a, m[4] & 1); /* ME bit 8: supplement-B */
     b->stats.pos_decoded++;
@@ -624,7 +644,7 @@ static int do_airborne(sb_bridge *b, sb_target *t, const uint8_t *m, int tc, dou
     /* 1) local decode against the target's own recent position */
     if (t->has_pos && now - t->pos_t < 60) {
         sbd_cpr_local(m, 360.0, t->lat, t->lon, &lat, &lon);
-        if (accept_pos(t, lat, lon, now, 1, t->lat, t->lon, MAX_LOCAL_REF_NM)) { set_pos(b, t, lat, lon, m, tc, now); return 0; }
+        if (accept_pos(b, t, lat, lon, now, 1, t->lat, t->lon, MAX_LOCAL_REF_NM)) { set_pos(b, t, lat, lon, m, tc, now); return 0; }
         /* Lost track: stop reporting, but keep the last accepted position as the speed-check anchor
            so neither this jump nor a repeat of it can return through the decodes below. */
         t->lost = 1;
@@ -637,7 +657,7 @@ static int do_airborne(sb_bridge *b, sb_target *t, const uint8_t *m, int tc, dou
         if (sbd_cpr_global(t->even, t->odd, t->even_t, t->odd_t, &lat, &lon)) {
             /* 170 NM is the local-CPR ambiguity radius; a global fix only has to be in radio range. */
             int hr = ref_position(b, now, &rlat, &rlon);
-            if (accept_pos(t, lat, lon, now, hr, rlat, rlon, MAX_GLOBAL_REF_NM)) { set_pos(b, t, lat, lon, m, tc, now); return 0; }
+            if (accept_pos(b, t, lat, lon, now, hr, rlat, rlon, MAX_GLOBAL_REF_NM)) { set_pos(b, t, lat, lon, m, tc, now); return 0; }
             b->stats.pos_rejected++;
             return 0;
         }
@@ -645,7 +665,7 @@ static int do_airborne(sb_bridge *b, sb_target *t, const uint8_t *m, int tc, dou
     /* 3) local decode against ownship or the fixed reference */
     if (ref_position(b, now, &rlat, &rlon)) {
         sbd_cpr_local(m, 360.0, rlat, rlon, &lat, &lon);
-        if (accept_pos(t, lat, lon, now, 1, rlat, rlon, MAX_REF_DECODE_NM)) { set_pos(b, t, lat, lon, m, tc, now); return 0; }
+        if (accept_pos(b, t, lat, lon, now, 1, rlat, rlon, MAX_REF_DECODE_NM)) { set_pos(b, t, lat, lon, m, tc, now); return 0; }
         b->stats.pos_rejected++;
     }
     return 0;
@@ -658,7 +678,7 @@ static void do_surface(sb_bridge *b, sb_target *t, const uint8_t *m, int tc, dou
     if (t->has_pos && now - t->pos_t < 60) { rlat = t->lat; rlon = t->lon; }
     else if (!ref_position(b, now, &rlat, &rlon)) return;
     sbd_cpr_local(m, 90.0, rlat, rlon, &lat, &lon);
-    if (accept_pos(t, lat, lon, now, 0, 0, 0, 0) && dist_nm(rlat, rlon, lat, lon) < 40)
+    if (accept_pos(b, t, lat, lon, now, 0, 0, 0, 0) && dist_nm(rlat, rlon, lat, lon) < 40)
         set_pos(b, t, lat, lon, m, tc, now);
     sbd_surface_velocity(m, &v);
     if (v.has_spd) { t->has_gs = 1; t->gs_kt = v.spd; t->spd_type = 0; t->gs_t = now; }
@@ -702,15 +722,16 @@ static void raw_modes(sb_bridge *b, const uint8_t *msg, size_t len, double now) 
             b->stats.modes_other++;
             logf_(b, "decode error %06X tc=%d: Incorrect or inconsistent message types", icao, tc);
         }
-    } else if (tc == 19) {
+    } else if (tc == 19 && ME(m, 5, 3) >= 1 && ME(m, 5, 3) <= 4) { /* subtypes 0 and 5-7 are reserved */
         sbd_velocity v;
         sbd_airborne_velocity(m, &v);
+        /* the latest message is the current state: a field it marks unavailable is cleared */
         if (v.has_spd) {
             t->has_gs = 1; t->gs_kt = v.spd; t->spd_type = (uint8_t)(v.gs_type ? 0 : v.tas ? 2 : 1); t->gs_t = now;
-        }
+        } else t->has_gs = 0;
         if (v.has_trk) {
             t->has_trk = 1; t->track_deg = v.trk; t->track_type = (uint8_t)(v.gs_type ? 1 : 2); t->trk_t = now;
-        }
+        } else t->has_trk = 0;
         t->has_vs = (uint8_t)v.has_vs;
         t->vs_fpm = v.vs;
         if (v.has_vs) t->vs_t = now;
@@ -753,6 +774,7 @@ static void track_uat(sb_bridge *b, const sbd_uat *rp, double now) {
     }
     if (r.has_alt && !r.alt_geo) { t->has_alt = 1; t->alt_ft = r.alt_ft; t->alt_t = now; }
     else if (r.has_alt2 && r.alt_geo) { t->has_alt = 1; t->alt_ft = r.alt2_ft; t->alt_t = now; }
+    else if (!r.has_alt) t->has_alt = 0; /* altitude unavailable; a geometric altitude alone leaves the baro one */
     t->airborne = (uint8_t)(r.airground != 2);
     t->has_gs = (uint8_t)r.has_gs;
     t->gs_kt = r.gs_kt;
@@ -760,16 +782,17 @@ static void track_uat(sb_bridge *b, const sbd_uat *rp, double now) {
     if (r.has_gs) t->gs_t = now;
     if (r.has_trk) {
         t->has_trk = 1; t->track_deg = r.track_deg; t->track_type = (uint8_t)r.track_type; t->trk_t = now;
-    }
+    } else t->has_trk = 0;
     if (t->airborne) { t->has_vs = (uint8_t)r.has_vs; t->vs_fpm = r.vs_fpm; }
     else { t->has_vs = 1; t->vs_fpm = 0; }
     if (t->has_vs) t->vs_t = now;
-    if (accept_pos(t, r.lat, r.lon, now, 0, 0, 0, 0)) {
+    if (accept_pos(b, t, r.lat, r.lon, now, 0, 0, 0, 0)) {
         t->has_pos = 1;
         t->lost = 0;
         t->lat = r.lat;
         t->lon = r.lon;
         t->pos_t = now;
+        t->pos_hb = b->heartbeats;
         t->ref_gen = 0;
         t->nic = (uint8_t)r.nic;
         b->stats.pos_decoded++;
@@ -855,23 +878,30 @@ int sb_feed(sb_bridge *b, const uint8_t *d, size_t n, uint32_t src_ip, double no
             b->stats.frames[mid]++;
             if (mid == 0x00 && ml >= 7) {
                 b->gps_valid = (raw[1] & 0x80) != 0;
+                b->heartbeats++;
                 set_mode(b, SB_MODE_PUBLIC);
             } else if (mid == 0x26) {
                 set_mode(b, SB_MODE_ENCRYPTED);
             } else if (mid == 0x0A && ml >= 28) {
                 own_report r;
                 decode_ownship(raw, &r);
-                /* the 24-bit field reaches +-180 degrees; past +-90 is not a position */
-                if (r.has_pos && fabs(r.lat) <= 90 && !(fabs(r.lat) < 1e-6 && fabs(r.lon) < 1e-6)) {
+                /* ICD 3.4 marks an invalid fix with latitude, longitude and NIC all ZERO, so NIC 0 alone is an
+                   available position of unknown integrity. 0, 0 is not a fix whatever NIC says (a device that
+                   zeroes the position but not NIC must not become a reference); the 24-bit field reaches
+                   +-180 degrees, and past +-90 is not a position. */
+                if (fabs(r.lat) <= 90 && !(fabs(r.lat) < 1e-6 && fabs(r.lon) < 1e-6)) {
                     b->has_own = 1;
                     b->own_lat = r.lat;
                     b->own_lon = r.lon;
                     b->own_t = now;
+                    b->own_nic = r.nic <= 11 ? r.nic : 0;
+                    b->own_nacp = r.nacp <= 11 ? r.nacp : 0;
                     b->has_own_alt = r.has_alt;
                     b->own_alt = r.alt_ft;
                     b->has_own_trk = r.has_trk;
                     b->own_trk = r.trk;
-                }
+                } else
+                    b->has_own = 0; /* the latest report says no usable fix (sent once a second regardless, 3.4) */
             } else if (mid == 0x21) {
                 raw_modes(b, raw, ml, now);
             } else if (mid == 0x24) {
@@ -887,12 +917,12 @@ int sb_feed(sb_bridge *b, const uint8_t *d, size_t n, uint32_t src_ip, double no
     return relayed;
 }
 
-static void ghost_check(sb_bridge *b, sb_target *t) {
+static void ghost_check(sb_bridge *b, sb_target *t, double now) {
     int close;
     if ((t->addr_type != 0 && t->addr_type != 2) || b->cfg.ownship_icao >= 0 ||
-        !b->has_own || !t->has_alt || !b->has_own_alt) return;
+        !own_for(b, now, 0, OWN_GHOST_NACP) || !t->has_alt || !b->has_own_alt) return;
     if (t->ghost_reported) return;
-    close = dist_nm(b->own_lat, b->own_lon, t->lat, t->lon) < 0.2 && abs(t->alt_ft - b->own_alt) < 300;
+    close = dist_nm(b->own_lat, b->own_lon, t->lat, t->lon) <= 0.2 && abs(t->alt_ft - b->own_alt) <= 300;
     t->ghost_hits = close ? (uint16_t)(t->ghost_hits + 1) : 0;
     if (t->ghost_hits >= 10) {
         t->ghost_reported = 1;
@@ -916,7 +946,7 @@ int sb_tick(sb_bridge *b, double now, sb_emit_fn emit, void *ctx) {
         if (t->has_trk && now - t->trk_t > b->cfg.stale_s) t->has_trk = 0;
         if (t->has_vs && now - t->vs_t > b->cfg.stale_s) t->has_vs = 0;
         if (!t->used || !t->has_pos || t->lost || now - t->pos_t > b->cfg.stale_s) continue;
-        ghost_check(b, t);
+        ghost_check(b, t, now);
         memset(&r, 0, sizeof r);
         r.address = t->icao;
         r.lat = t->lat;
@@ -982,7 +1012,7 @@ int sb_summary(const sb_bridge *b, char *buf, size_t cap) {
                                 (unsigned)s->sent, (unsigned)s->pos_rejected, (unsigned)s->crc_bad,
                                 (unsigned)s->modes_bad_parity,
                                 b->gps_valid ? "ok" : "no",
-                                b->has_own ? "ownship" : (b->cfg.has_ref ? "fixed" : "none"));
+                                b->has_own && b->own_nic >= OWN_REF_NIC ? "ownship" : (b->cfg.has_ref ? "fixed" : "none"));
     return (int)pos;
 }
 
@@ -1104,7 +1134,7 @@ int sb_flight_points(const sb_bridge *b, double now, double utc, char *buf, size
     long long sec;
     if (!cap) return 0;
     buf[0] = 0;
-    if (!b->has_own || now - b->own_t >= 10) return 0;
+    if (!own_for(b, now, 0, 0)) return 0; /* a log records any available position */
     if (!(utc >= SB_FLIGHT_MIN_UTC && utc < SB_FLIGHT_MAX_UTC)) return 0; /* sb_flight_export would drop these lines */
     sec = (long long)floor(utc);
     alt[0] = 0;
@@ -1270,6 +1300,7 @@ static void write_track(const flight_out *o, const char *log, size_t len, const 
             emitf(o, "%.6f,%.6f,%.1f\n", pt.lon, pt.lat, pt.has_alt ? pt.alt_ft * 0.3048 : 0.0);
         } else {
             iso_utc(pt.utc, when);
+            if (pt.lon >= 180) pt.lon -= 360; /* GPX 1.1 longitude is -180 <= lon < 180 */
             if (pt.has_alt) emitf(o, "<trkpt lat=\"%.6f\" lon=\"%.6f\"><ele>%.1f</ele><time>%s</time></trkpt>\n",
                                   pt.lat, pt.lon, pt.alt_ft * 0.3048, when);
             else emitf(o, "<trkpt lat=\"%.6f\" lon=\"%.6f\"><time>%s</time></trkpt>\n", pt.lat, pt.lon, when);
@@ -1383,9 +1414,26 @@ int sb_parse_announce(const char *data, size_t len, char *app, size_t app_cap) {
         if (a && *a == '"') {
             size_t n = 0;
             a++;
-            /* Display label only: keep printable ASCII so logs and JNI strings stay valid text */
-            for (; a < e && *a != '"' && n + 1 < app_cap; a++)
-                if (*a >= 0x20 && *a <= 0x7E && *a != '\\') app[n++] = *a;
+            /* Display label only: the JSON string's printable ASCII without backslashes, as bridge.py keeps it,
+               so logs and JNI strings stay valid text. Escapes are decoded: \" and \/ are characters, \uXXXX
+               is one (kept only when printable ASCII), the rest are control characters or a backslash. */
+            for (; a < e && *a != '"' && n + 1 < app_cap; a++) {
+                int c = (unsigned char)*a;
+                if (c == '\\') {
+                    if (++a >= e) break;
+                    c = (unsigned char)*a;
+                    if (c == 'u') {
+                        int k, v = 0;
+                        for (k = 0; k < 4 && a + 1 < e && a[1] && strchr("0123456789abcdefABCDEF", a[1]); k++) {
+                            int h = *++a;
+                            v = v * 16 + (h <= '9' ? h - '0' : (h | 0x20) - 'a' + 10);
+                        }
+                        c = k == 4 ? v : 0;
+                    } else if (c != '"' && c != '/')
+                        c = 0;
+                }
+                if (c >= 0x20 && c <= 0x7E && c != '\\') app[n++] = (char)c;
+            }
             app[n] = 0;
         } else
             snprintf(app, app_cap, "?");
@@ -1445,7 +1493,7 @@ int sb_callouts(sb_bridge *b, double now, char *buf, size_t cap) {
     int i, w, own;
     if (!cap) return 0;
     buf[0] = 0;
-    own = b->has_own && now - b->own_t < 10 && b->has_own_alt && b->has_own_trk;
+    own = own_for(b, now, OWN_CALLOUT_NIC, OWN_CALLOUT_NACP) && b->has_own_alt && b->has_own_trk;
     for (i = 0; i < SB_MAX_TARGETS; i++) {
         sb_target *t = &b->targets[i];
         double d;
@@ -1456,7 +1504,7 @@ int sb_callouts(sb_bridge *b, double now, char *buf, size_t cap) {
         dalt = (long)t->alt_ft - b->own_alt;
         if (d > SB_CALLOUT_CLEAR_NM || labs(dalt) > SB_CALLOUT_CLEAR_FT) { t->called = 0; continue; }
         if (t->called || d > SB_CALLOUT_NM || labs(dalt) > SB_CALLOUT_FT ||
-            (b->cfg.ownship_icao < 0 && d < 0.2 && labs(dalt) < 300)) continue; /* without an Ownship ICAO: our own transponder */
+            (b->cfg.ownship_icao < 0 && d <= 0.2 && labs(dalt) <= 300)) continue; /* without an Ownship ICAO: our own transponder */
         clock = pyround(pymod_d(bearing_deg(b->own_lat, b->own_lon, t->lat, t->lon) - b->own_trk, 360.0) / 30) % 12;
         h = pyround(dalt / 100.0) * 100;
         if (h) snprintf(height, sizeof height, "%ld feet %s", labs(h), h > 0 ? "above" : "below");

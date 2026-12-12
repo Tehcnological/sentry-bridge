@@ -1,0 +1,44 @@
+{
+  "decided": "2026-12-12, pass 4, before any pass-4 mutation result was seen",
+  "rule": "A function is critical when a defect in it can, without any visible sign of failure, make the traffic, ownship or spoken-alert information a pilot relies on wrong or missing, or make corrupted input be accepted as valid. Everything else is non-critical: diagnostics, logs, post-flight records, simulation, and failures that are loud (no data at all, or a visible error). A function shared by both kinds is critical. Functions not listed are critical by default, so a new or renamed function cannot fall out of scope unnoticed.",
+  "non_critical": {
+    "core/sbcore.c": {
+      "logf_": "log text only",
+      "sb_range_nm": "range plot: a reception-range diagnostic, not traffic",
+      "note_range": "range plot bookkeeping",
+      "sb_summary": "status text for the log and the UI status line",
+      "set_mode": "Sentry output mode tracking: a defect stops or garbles all data, which is visible (no traffic, mode indicator)",
+      "sb_wants_enable": "same as set_mode",
+      "sb_flight_points": "flight log (post-flight record)",
+      "plain_number": "flight log parsing",
+      "parse_flight": "flight log parsing",
+      "iso_utc": "flight log timestamps",
+      "emitf": "flight log export text",
+      "next_line": "flight log export",
+      "same_track": "flight log export",
+      "line_is": "flight log export",
+      "write_track": "flight log export",
+      "sb_flight_export": "flight log export",
+      "skip_ws": "EFB announcement parsing: a defect means the EFB is not found, which is visible (no data)",
+      "find_key": "EFB announcement parsing",
+      "sb_parse_announce": "EFB announcement parsing",
+      "sb_power_savings_on": "Sentry power-savings status: device setting, not traffic",
+      "sb_parse_ipv4": "address parsing for routing: a defect means no data reaches the EFB, which is visible"
+    },
+    "core/sbdecode.c": {},
+    "uat.py": {
+      "_rs_generator": "used only by rs_encode",
+      "rs_encode": "used only by the simulator (sim.py) and tests, never on received data"
+    },
+    "gdl90.py": {
+      "entropy": "capture.py diagnostic"
+    }
+  },
+  "notes": {
+    "ghost_check": "critical: it only logs a hint, but the hint tells the user to configure a given address as ownship, and a wrong hint leads to real traffic being hidden as ownship",
+    "sb_parse_ref": "critical: the fixed reference position selects the CPR zone, so a wrong value displaces decoded traffic",
+    "sb_callouts": "critical: spoken traffic alerts",
+    "feeds": "critical: SBS-1 and aircraft.json carry traffic positions to other displays (sb_feed_*, sb_sbs_lines, sb_target_json, put, done, reported, clean_callsign, sbs_msg)",
+    "evict_key, new_target": "critical: decide which target is dropped when the table is full, a silent loss of traffic"
+  }
+}
