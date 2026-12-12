@@ -9,12 +9,11 @@ import json
 import unittest
 
 import harness
-from harness import ROOT
 from independent.uat_builder import Payload, pack, signed11
 from uat_cases import cases
 from uat_compare import diff, expected_from_oracle, explain, production_views
 
-ADJUDICATIONS = {e["id"] for e in json.loads((ROOT / "verification" / "adjudications.json").read_text())["entries"]
+ADJUDICATIONS = {e["id"] for e in json.loads((harness.ROOT / "verification" / "adjudications.json").read_text())["entries"]
                  if e["oracle"] == "dump978"}
 
 

@@ -209,7 +209,6 @@ class TestCallouts(unittest.TestCase):
             feed_all(b, [ownship()] + modes_pair(0xA33335, *offset(OWN, 90.0, 3.5), 5500), 10.0)
             b.tick(10.5)
             self.assertEqual(b.callouts(10.5), "", name)
-            tgt = offset(OWN, 90.0, 1.5)
             for k in range(0, 21, 2):
                 noalt = []
                 for odd in (0, 1):

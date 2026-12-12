@@ -17,7 +17,7 @@ class TestShards(unittest.TestCase):
         for n in range(1, 11):
             d = {f"test{i}": rng.uniform(10, 400) for i in range(n)}
             shard1 = ios_ui_shards.balance(d)
-            self.assertTrue(set(shard1) <= set(d))
+            self.assertLessEqual(set(shard1), set(d))
             got = max(sum(d[k] for k in shard1), sum(d.values()) - sum(d[k] for k in shard1))
             best = min(max(sum(d[k] for k in c), sum(d.values()) - sum(d[k] for k in c))
                        for r in range(n + 1) for c in itertools.combinations(d, r))

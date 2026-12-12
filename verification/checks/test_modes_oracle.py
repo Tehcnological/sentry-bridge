@@ -13,7 +13,6 @@ import unittest
 import pyModeS as pms
 
 import harness
-from harness import ROOT
 from independent import adsb_builder as adsb
 from independent import gdl90_reader as icd
 
@@ -30,7 +29,7 @@ def positions(icao, lat, lon, feet):
 
 
 def recorded_modes():
-    path = ROOT / "tests" / "data" / "compat-sanitized.txt.gz"
+    path = harness.ROOT / "tests" / "data" / "compat-sanitized.txt.gz"
     out = []
     for line in gzip.decompress(path.read_bytes()).decode().splitlines():
         if line.startswith("#"):
