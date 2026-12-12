@@ -299,6 +299,53 @@ BOUNDARY_LONGITUDES = BOUNDARY_DEGREES + [
 ]
 
 
+class TestTrackQuantization(unittest.TestCase):
+    """ICD 3.5.1.8: track or heading is an 8-bit angular weighted binary, 360/256 degrees per code. As for
+    latitude and longitude (SPECIFICATION-DECISIONS.md section 1), no rounding rule is stated; the decision
+    applied is the nearest code, so every encoder is within half a code. Expected codes come from exact
+    rational arithmetic; values within 1e-6 of a half code are skipped (either neighbour)."""
+
+    LSB = Fraction(360, 256)
+
+    def nearest(self, deg):
+        q = Fraction(deg) % 360 / self.LSB
+        lo = math.floor(q)
+        if abs((q - lo) - Fraction(1, 2)) < Fraction(1, 10**6):
+            return None
+        return (lo + (1 if q - lo > Fraction(1, 2) else 0)) % 256
+
+    def test_python_encoder(self):
+        import gdl90
+        for k in (0, 1, 63, 64, 127, 128, 255):
+            for frac in (0, 0.2, 0.49, 0.51, 0.8):
+                deg = float((k + Fraction(frac)) * self.LSB)
+                want = self.nearest(deg)
+                msg, = icd.messages(gdl90.encode_report(gdl90.Report(address=1, lat=40.0, lon=-100.0, alt_ft=5000,
+                                                                     track_deg=deg, track_type=1)))
+                self.assertEqual(icd.report(msg).track_code, want, deg)
+
+    def test_both_bridges_end_to_end(self):
+        """UAT airborne velocity: the true track is atan2(east, north) of the reported components."""
+        rng = random.Random(20261212)
+        cases = [(rng.randint(-600, 600), rng.randint(-600, 600)) for _ in range(120)] + [(1, 0), (0, 1), (-1, 0), (1, -1)]
+        for i, (north, east) in enumerate(cases):
+            if north == east == 0:
+                continue
+            payload = pack(Payload(mdb_type=1, address=0xD10000 + i, lat_raw=0x1FEF15, lon_raw=0xA88978, alt_raw=241,
+                                   nic=8, airground=0, vel_a=signed11(north), vel_b=signed11(east), vv_raw=0,
+                                   emitter=1, callsign="TRK", nacp=9))
+            o, = harness.dump978([payload])
+            deg = math.degrees(math.atan2(o["ew_vel"], o["ns_vel"])) % 360
+            q = deg / 1.40625
+            if abs(q - math.floor(q) - 0.5) < 1e-6:
+                continue
+            want = round(q) % 256
+            for name, b in harness.both_bridges().items():
+                b.feed(harness.sentry_uat_datagram(payload), harness.SENTRY, 10.0)
+                r, = [r for r in harness.reports(b.tick(10.5)) if r.address == 0xD10000 + i]
+                self.assertEqual(r.track_code, want, (name, north, east, deg))
+
+
 class TestCoordinateQuantization(unittest.TestCase):
     def encode(self, lat, lon):
         import gdl90

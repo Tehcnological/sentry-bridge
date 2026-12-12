@@ -131,7 +131,6 @@ class TestAnnounce(unittest.TestCase):
     def test_against_the_contract(self):
         n = 0
         for data in self.documents():
-            want = ref_announce(data)
             # a float port: JSON 4000.0 is not an integer; the C scanner reads its digits up to the point
             port = json.loads(data).get("GDL90", {}).get("port")
             if isinstance(port, float):

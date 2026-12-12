@@ -577,6 +577,20 @@ class TestFeedFields(unittest.TestCase):
                     self.assertAlmostEqual(js["track"], trk, delta=0.051, msg=msg)
                     self.assertAlmostEqual(js["lat"], o["lat"], delta=1e-6, msg=msg)
 
+    def test_seen_and_seen_pos(self):
+        """dump1090's aircraft.json: "seen" is seconds since any message from the aircraft, "seen_pos" since
+        its last position. Position pair at 100 s, an identification message at 104 s, written at 105 s."""
+        for name, b in bridges():
+            feed_all(b, modes_pair(0xA66666, *OWN, 5000), 100.0)
+            b.feed(harness.sentry_modes_datagram(adsb.df17(0xA66666, adsb.identification_me(4, 1, "SEEN1"))),
+                   harness.SENTRY, 104.0)
+            b.tick(105.0)
+            (sbs, js), = [f for f in feeds(name, b, 105.0) if "A66666" in f[0]]
+            js = json.loads(js)
+            self.assertAlmostEqual(js["seen_pos"], 4.99, delta=0.051, msg=name)
+            self.assertAlmostEqual(js["seen"], 1.0, delta=0.051, msg=name)
+            self.assertEqual(js["flight"], "SEEN1", name)
+
     def test_on_the_ground(self):
         # UAT on the ground: vel_a carries the ground speed, vel_b the track type and angle (dump978 reads both)
         for ttype, sbs_trk, key in ((1, True, "track"), (2, False, "mag_heading"), (3, False, "true_heading")):
