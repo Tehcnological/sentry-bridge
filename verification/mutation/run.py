@@ -297,12 +297,22 @@ def load_checkpoint(path, fp):
     return {(r["line"], r["col"], r["op"]): r for r in rows[1:]}
 
 
+def in_lines(cands, spec):
+    """Mutants whose line is in a spec like "540-720,917" (inclusive ranges)."""
+    keep = set()
+    for part in spec.split(","):
+        lo, _, hi = part.partition("-")
+        keep.update(range(int(lo), int(hi or lo) + 1))
+    return [m for m in cands if m[0] + 1 in keep]   # m[0] is 0-based
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("file")
     parser.add_argument("--sample", type=int, default=60)
     parser.add_argument("--seed", type=int, default=20261211)
     parser.add_argument("--all", action="store_true")
+    parser.add_argument("--lines", help="targeted run: only sites on these lines, e.g. 540-720,917 (all of them)")
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--report", type=Path)
     parser.add_argument("--workdir", type=Path)
@@ -312,7 +322,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     rel = Path(args.file).as_posix()
     lines, cands = sites(ROOT / rel)
-    picked = cands if args.all else random.Random(args.seed).sample(cands, min(args.sample, len(cands)))
+    if args.lines:
+        cands = in_lines(cands, args.lines)
+    picked = cands if args.all or args.lines else random.Random(args.seed).sample(cands, min(args.sample, len(cands)))
     equivalent = {(e["file"], e["text"], e["op"]): e["reason"]
                   for e in json.loads((HERE / "equivalent.json").read_text())["equivalent"]}
     workdir = args.workdir or Path(tempfile.mkdtemp(prefix="sb-mut-"))

@@ -132,6 +132,50 @@ class Generation(unittest.TestCase):
             self.assertEqual(len(keys), len(set(keys)), rel)
 
 
+class Targeting(unittest.TestCase):
+    def test_lines_selects_exactly_the_sites_on_those_lines(self):
+        _, out = mutation.sites(write(C_FIXTURE, ".c"))
+        self.assertEqual(sorted((mutation.key(m)[0], mutation.key(m)[2]) for m in mutation.in_lines(out, "8-9")),
+                         [e for e in C_EXPECTED if e[0] in (8, 9)])
+        self.assertEqual([mutation.key(m)[0] for m in mutation.in_lines(out, "7")], [7])
+        self.assertEqual(mutation.in_lines(out, "1-6,10"), [])
+
+
+class Scope(unittest.TestCase):
+    """score.py: each mutant goes to its containing function, and scope.json decides critical or not."""
+    SRC = "int crit(int a) {\n    return a < 1;\n}\nvoid logf_(int x) {\n    x = 2;\n}\n"
+
+    def test_attribution_and_scores(self):
+        sys.path.insert(0, str(ROOT / "verification" / "mutation"))
+        import score
+        root = Path(tempfile.mkdtemp())
+        (root / "core").mkdir()
+        (root / "core" / "sbcore.c").write_text(self.SRC)
+        report = {"summary": {"file": "core/sbcore.c"}, "results": [
+            {"line": 2, "col": 14, "op": "a", "status": "killed:existing"},
+            {"line": 2, "col": 16, "op": "b", "status": "survived"},
+            {"line": 2, "col": 16, "op": "c", "status": "equivalent"},
+            {"line": 2, "col": 16, "op": "d", "status": "stillborn"},
+            {"line": 5, "col": 9, "op": "e", "status": "survived"}]}
+        acc = score.tally([report], {("core/sbcore.c", 2, 16, "b")}, root=root)
+        crit = acc["critical"]
+        self.assertEqual((crit["scored"], crit["killed"], crit["approved_eq"], crit["proposed_eq"]), (3, 1, 1, 1))
+        self.assertAlmostEqual(crit["raw"], 1 / 3)
+        self.assertAlmostEqual(crit["approved"], 1 / 2)
+        self.assertAlmostEqual(crit["proposed"], 1.0)
+        self.assertEqual((acc["non-critical"]["scored"], acc["non-critical"]["killed"]), (1, 0))   # logf_ is listed
+        self.assertEqual(acc["core/sbcore.c:crit"]["scored"], 3)
+
+    def test_every_non_critical_name_exists(self):
+        """A listed name that matches no function would silently exclude nothing (or a future function)."""
+        sys.path.insert(0, str(ROOT / "verification" / "mutation"))
+        import score
+        scope = json.loads((ROOT / "verification" / "mutation" / "scope.json").read_text())["non_critical"]
+        for rel, names in scope.items():
+            present = set(score.functions(ROOT / rel).values())
+            self.assertEqual(sorted(set(names) - present), [], rel)
+
+
 class Resume(unittest.TestCase):
     MUTANTS = [(9, 4, 5, "<=", "rel_boundary <-><="), (9, 12, 13, "<=", "rel_boundary <-><="),
                (20, 7, 9, "1", "const 0->1")]
