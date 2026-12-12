@@ -177,6 +177,9 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read   # the owner's reviews, the approval the integrity step accepts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -208,20 +211,34 @@ jobs:
           SBCORE_LIB: ${{ github.workspace }}/build/v/libsbcore.so
           SBCORE256_LIB: ${{ github.workspace }}/build/v/libsbcore256.so
           BASE: ${{ github.event.pull_request.base.sha }}
-          APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'verification-change-approved') }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
+          OWNER: ${{ github.repository_owner }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          LABELLED: ${{ contains(github.event.pull_request.labels.*.name, 'verification-change-approved') }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          # Approval is the repository owner's latest review on this exact head commit being "approved" (read
+          # from the API; re-run this job after approving). A label is anyone's with write access, so it counts
+          # only on a pull request the owner opened, which the owner cannot approve (GitHub forbids it).
+          latest=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" |
+            jq -rs --arg o "$OWNER" --arg h "$HEAD_SHA" \
+              'add | map(select(.user.login == $o and .commit_id == $h and .state != "COMMENTED")) | last | .state // "NONE"')
+          APPROVED=false
+          if [ "$latest" = APPROVED ] || { [ "$AUTHOR" = "$OWNER" ] && [ "$LABELLED" = true ]; }; then APPROVED=true; fi
+          echo "owner review on $HEAD_SHA: $latest; author $AUTHOR; approved=$APPROVED"
           git worktree add --detach ../base "$BASE"
           if [ ! -f ../base/verification/integrity/inventory.py ]; then
             # The pull request that introduces verification/ has no base tool to be measured by: owner approval only.
-            [ "$APPROVED" = true ] && { echo "::warning::Base has no integrity tool; accepted on the owner's label"; exit 0; }
-            echo "::error::Base has no integrity tool; this change needs the owner's approval label"; exit 1
+            [ "$APPROVED" = true ] && { echo "::warning::Base has no integrity tool; accepted on the owner's approval"; exit 0; }
+            echo "::error::Base has no integrity tool; this change needs the owner's approval"; exit 1
           fi
           # The base's own inventory tool measures both trees, so the candidate cannot change the yardstick.
           python ../base/verification/integrity/inventory.py --root ../base snapshot --out ../base.json
           if python ../base/verification/integrity/inventory.py --root . check --base ../base.json --report dist/integrity.json; then
             exit 0
           elif [ "$APPROVED" = true ]; then
-            echo "::warning::Verification changed with the owner's approval label; see dist/integrity.json"
+            echo "::warning::Verification changed with the owner's approval; see dist/integrity.json"
           else
             echo "::error::Tests, fixtures, thresholds or verification policy changed without approval"; exit 1
           fi
