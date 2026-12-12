@@ -463,6 +463,7 @@ void sb_init(sb_bridge *b, const sb_config *cfg) {
     b->cfg = *cfg;
     b->fresh = 1;
     b->enable_last = -1e9;
+    b->refuse_until = -HUGE_VAL; /* no refusal yet, whatever the clock's origin */
     if (!crc_ready) crc_init();
     if (!gf_ready) gf_init();
 }

@@ -210,7 +210,7 @@ class Bridge:
         self.stats = Stats()
         self.own_lat = self.own_lon = None
         self._ref_at, self._ref_gen = None, 0   # reference of the cached eviction distances
-        self._refuse_until = 0.0        # a crowded table turns newcomers away until then (see _target)
+        self._refuse_until = -math.inf  # a crowded table turns newcomers away until then (see _target)
         # Range plot: farthest direct position per 10-degree bearing sector, [0] 1090ES, [1] UAT (sb_range_nm)
         self.range_nm = [[0.0] * RANGE_SECTORS for _ in range(2)]
         self.own_alt = None
