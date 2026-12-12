@@ -31,17 +31,17 @@ project's own decoder.
 | `adjudications.json` | Every known disagreement with an oracle, with status (`oracle-defect`, `open`, `specification`). A new disagreement fails; an entry that explains nothing fails |
 | `requirements.json` | Product requirements with their source, or marked provisional |
 | `SPECIFICATION-DECISIONS.md` | Where the specifications are silent or not in hand: what they say, what the code does, measurements, decisions (coordinate rounding, ownship integrity, speed gate, expiry, open UAT questions) |
-| `checks/` | The independent checks, run by `run.py` (fails on any skip and on a set of checks that differs from the manifest) |
+| `checks/` | The independent checks, run by `run.py` (fails on any skip and on a set of checks that differs from the manifest). Pass-4 modules `test_p4_*.py` were written by authors who never saw the implementation; each requirement and its evidence class (independent, documented, proposed) is listed in `checks/p4_requirements_*.json` |
 | `integrity/` | Inventory of tests (IDs, assertion counts, tolerances, skips) and protected files; `check` compares a candidate with the base |
 | `defects/` | Deliberate defects that must all be detected for their intended reason (`run.py`), including coordinated and tampering cases; `--catalog` runs a holdout set kept outside the repository |
-| `mutation/` | Mutation runner scoring against the existing suite and with the independent checks; reviewed equivalent mutants |
+| `mutation/` | Mutation runner scoring against the existing suite (with the CI sanitizer gate for C) and with the independent checks (also under ASan and UBSan for C); `scope.json` (critical code, decided by behavioural consequence) and `score.py` (raw, approved and proposed scores per scope); reviewed equivalent mutants |
 | `policy.json` | Protected paths and thresholds that may only rise |
 
 ## Tiers
 
 | Tier | What runs | Measured cost (local, 16 cores; GitHub runners have 4) |
 |---|---|---|
-| Pull request | existing CI; `Verification` job (103 independent checks, integrity against the base commit); `libFuzzer` 60 s per target | checks under 2 s plus build (about 3 min of runner time); libFuzzer about 6 min |
+| Pull request | existing CI; `Verification` job (452 checks, also run under ASan and UBSan, integrity against the base commit); `libFuzzer` 60 s per target | checks about 40 s each way plus builds (about 5 min of runner time); libFuzzer about 6 min |
 | Nightly | libFuzzer 600 s per target with a growing corpus; corruption harness with a new logged seed; ThreadSanitizer on the CLI tests | about 45 min of runner time |
 | Weekly | defect acceptance suite (35 defects, intended reasons enforced); mutation samples of 200 per file | defects 32 min on 5 workers locally (estimate 1.5 to 2.5 h on a 4-core runner); mutation 10 to 20 min per file locally on 6 workers (estimate up to 80 min per file on GitHub) |
 | Release | everything above on the release commit, plus the hardware checklist | |
