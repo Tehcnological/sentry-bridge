@@ -80,6 +80,57 @@ def c_code(line, in_comment):
     return "".join(out), in_comment
 
 
+STRING_START = re.compile(r"(?i)(?<![\w])([rbuf]{0,2})(['\"])")
+
+
+def py_code(line):
+    """The code of one Python line with comments and string literals blanked (same length), except the
+    expressions inside f-string replacement fields, which are code (their format specs are blanked)."""
+    out, i, n = list(line), 0, len(line.rstrip("\n"))
+    while i < n:
+        if line[i] == "#":
+            out[i:n] = " " * (n - i)
+            break
+        m = STRING_START.match(line, i) if (i == 0 or not (line[i - 1].isalnum() or line[i - 1] == "_")) else None
+        if not m or (line[i] not in "'\"" and not m.group(1)):
+            i += 1
+            continue
+        prefix, q = m.group(1).lower(), m.group(2)
+        j, start = m.end(), m.start(2)   # the prefix letters stay: "+ f'..'" is still an operand
+        keep = []   # spans inside the literal that are code
+        while j < n and line[j] != q:
+            if line[j] == "\\":
+                j += 2
+            elif "f" in prefix and line.startswith("{{", j):
+                j += 2
+            elif "f" in prefix and line[j] == "{":
+                k, depth = j + 1, 0
+                while k < n and not (depth == 0 and line[k] in "}:!" and not line.startswith("!=", k)):
+                    if line[k] in "([{":
+                        depth += 1
+                    elif line[k] in ")]}":
+                        depth -= 1
+                    elif line[k] in "'\"" and line[k] != q:   # a nested string: not code
+                        e = line.find(line[k], k + 1)
+                        k = n if e < 0 else e
+                    k += 1
+                keep.append((j + 1, k))
+                while k < n and line[k] != "}":
+                    k += 1
+                j = k + 1
+            else:
+                j += 1
+        end = min(j + 1, n)
+        for k in range(start, end):
+            if not any(a <= k < b for a, b in keep):
+                out[k] = " "
+        for a, b in keep:   # nested strings inside a replacement field
+            seg = re.sub(r"'[^']*'|\"[^\"]*\"", lambda x: " " * len(x.group(0)), line[a:b])
+            out[a:b] = seg
+        i = end
+    return "".join(out)
+
+
 def sites(path):
     lines = path.read_text().splitlines(keepends=True)
     is_c = path.suffix in (".c", ".h")
@@ -99,8 +150,7 @@ def sites(path):
         else:
             if in_doc or not s or s.startswith(("#", '"""')):
                 continue
-            code = line.split("#")[0]
-            code = re.sub(r'"(\\.|[^"\\])*"' + r"|'(\\.|[^'\\])*'", lambda m: " " * len(m.group(0)), code)
+            code = py_code(line)
         for name, rx, rep in ops:
             for m in re.finditer(rx, code):
                 out.append((i, m.start(), m.end(), rep, f"{name} {m.group(0)}->{rep}"))

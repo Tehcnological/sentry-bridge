@@ -50,12 +50,18 @@ def f(a, b):
     if a <= b and b != 0:
         return a * 2
     return -1
+
+
+def g(a):
+    return f"{a - 1:>4} {{a < 2}} {'x' if a else 'y<3'}" + 'z<4'  # 5
 '''
 PY_EXPECTED = sorted([
     (2, "const 10->11"), (2, "const 10->9"),
     (10, "rel_boundary <=-><"), (10, "logic and->or"), (10, "rel_negate !=->=="), (10, "const 0->1"),
     (11, "arith *->/"), (11, "const 2->3"), (11, "const 2->1"),
     (12, "const 1->2"), (12, "const 1->0"),
+    # f-string replacement fields are code; their format specs, {{ }} and nested strings are not
+    (16, "arith -->+"), (16, "const 1->2"), (16, "const 1->0"),
 ])
 
 
