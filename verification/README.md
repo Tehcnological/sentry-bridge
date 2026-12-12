@@ -9,7 +9,7 @@ tests themselves.
 | Class | Meaning | Where |
 |---|---|---|
 | **Independent** | Expected values come from a specification or an implementation by someone else, never from this project's code | `verification/checks/` against `vectors/`, dump978, pyModeS, reedsolo |
-| **Requirement** | Product behaviour no specification defines, checked against values the owner decided (`requirements.json`) or the user documentation and API contracts, with expected values computed independently; proves the decision still holds, not that it is right | `checks/test_requirements.py`, `checks/test_features.py` (callouts, flight log, range plot, feeds, core API) |
+| **Requirement** | Product behaviour no specification defines, checked against values the owner decided (`requirements.json`) or the user documentation and API contracts, with expected values computed independently; proves the decision still holds, not that it is right | `checks/test_requirements.py`, `checks/test_features.py` (ownship policy, callouts, flight log, range plot, ghost hint, feeds, core API), `checks/test_parsers.py` (IPv4, `--ref`, EFB announcement, Power Savings) |
 | **Consistency** | Two implementations from the same author agree. Catches drift between them, not shared misunderstandings | `tests/test_core_parity.py`, `tests/test_jni.py`, `tests/test_web_route_sync.py`, Kotlin and Swift replays |
 | **Regression pin** | A number observed from the code at some point (for example `modes_msgs == 8266` on the recording); detects change only | parts of `tests/test_traffic_semantics.py`, `tests/test_core_parity.py` |
 | **Robustness** | No crash or sanitizer report on corrupt input; says nothing about values | `tools/fuzz_core.c`, `tools/libfuzzer/` (which now also checks ICD field ranges) |
@@ -41,7 +41,7 @@ project's own decoder.
 
 | Tier | What runs | Measured cost (local, 16 cores; GitHub runners have 4) |
 |---|---|---|
-| Pull request | existing CI; `Verification` job (75 independent checks, integrity against the base commit); `libFuzzer` 60 s per target | checks under 2 s plus build (about 3 min of runner time); libFuzzer about 6 min |
+| Pull request | existing CI; `Verification` job (96 independent checks, integrity against the base commit); `libFuzzer` 60 s per target | checks under 2 s plus build (about 3 min of runner time); libFuzzer about 6 min |
 | Nightly | libFuzzer 600 s per target with a growing corpus; corruption harness with a new logged seed; ThreadSanitizer on the CLI tests | about 45 min of runner time |
 | Weekly | defect acceptance suite (35 defects, intended reasons enforced); mutation samples of 200 per file | defects 32 min on 5 workers locally (estimate 1.5 to 2.5 h on a 4-core runner); mutation 10 to 20 min per file locally on 6 workers (estimate up to 80 min per file on GitHub) |
 | Release | everything above on the release commit, plus the hardware checklist | |
