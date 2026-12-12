@@ -8,6 +8,7 @@ unit conversions from their definitions. Both bridges (Python reference and C co
 through Sentry datagrams built from the ICD.
 """
 import datetime
+import json
 import math
 import re
 import unittest
@@ -235,6 +236,121 @@ class TestCallouts(unittest.TestCase):
             self.assertEqual(b.callouts(11.5), "", name)
 
 
+class TestCalloutBoundaries(unittest.TestCase):
+    """core/sbcore.h sb_callouts: called within 2 NM and 1000 ft (inclusive), again only after the target has
+    gone past 3 NM or 1500 ft; heights to the nearest 100 ft; "Traffic, N o'clock" with N in 1-12 from the
+    bearing relative to ownship's track, to the nearest 30 degrees. Positions are CPR-coded (about 5 m), so
+    distance cases sit 0.02 NM inside or outside each limit."""
+
+    def say(self, b, nm, feet, t, bearing=90.0, icao=0xA77777):
+        feed_all(b, [ownship()] + modes_pair(icao, *offset(OWN, bearing, nm), feet), t)
+        b.tick(t + 0.5)
+        return b.callouts(t + 0.5)
+
+    def test_limits(self):
+        for nm, feet, said in ((1.98, 5000, True), (2.02, 5000, False), (1.0, 6000, True), (1.0, 6025, False),
+                               (1.0, 4000, True), (1.0, 3975, False)):
+            for name, b in bridges():
+                self.assertEqual(bool(self.say(b, nm, feet, 10.0)), said, (name, nm, feet))
+
+    def test_clearing_hysteresis(self):
+        # once called, a target must pass 3 NM (or 1500 ft) before it is called again. 10 s between the three
+        # reports keeps every move under the 900 kt position-jump limit, so the target stays reported.
+        for leave, again in (((2.95, 5000), False), ((3.05, 5000), True), ((1.5, 6500), False), ((1.5, 6525), True)):
+            for name, b in bridges():
+                self.assertTrue(self.say(b, 1.5, 5000, 10.0), name)
+                self.assertEqual(self.say(b, *leave, 20.0), "", (name, leave))
+                self.assertEqual(bool(self.say(b, 1.5, 5000, 30.0)), again, (name, leave))
+
+    def test_height_rounding_and_clock(self):
+        # 1090 altitude codes are 25 ft steps: 5025 and 5050 from 5000 round to "same altitude" (round half to
+        # even, as the specification of the phrase leaves the half-way case open), 5075 and 5150 to 100 and 200.
+        for feet, height in ((5025, "same altitude"), (5075, "100 feet above"), (4925, "100 feet below"),
+                             (5150, "200 feet above"), (4850, "200 feet below"), (5975, "1000 feet above")):
+            for name, b in bridges():
+                text = self.say(b, 1.0, feet, 10.0)
+                self.assertTrue(text.endswith(height + "\n"), (name, feet, text))
+        for bearing in range(0, 360, 10):
+            want = round(bearing / 30) % 12 or 12
+            if bearing % 30 == 15:
+                continue   # half-way: either neighbour
+            for name, b in bridges():
+                text = self.say(b, 1.0, 5000, 10.0, bearing=float(bearing))
+                self.assertTrue(text.startswith(f"Traffic, {want} o'clock,"), (name, bearing, text))
+
+
+class TestRangePlotSectors(unittest.TestCase):
+    """sb_range_nm: sector k holds bearings k*10 to (k+1)*10 degrees from the reference; 0 for an index out of
+    range; sb_range_reset clears; the reference is the ownship fix, else the fixed one, else nothing counts."""
+
+    def test_sector_edges(self):
+        for bearing, sector in ((0.5, 0), (9.5, 0), (10.5, 1), (179.5, 17), (180.5, 18), (349.5, 34), (359.5, 35)):
+            for name, b in bridges():
+                feed_all(b, [ownship()] + modes_pair(0xB20000, *offset(OWN, bearing, 25.0), 9000), 10.0)
+                plot = b.range_nm() if callable(b.range_nm) else b.range_nm
+                self.assertEqual([k for k, v in enumerate(plot[0]) if v], [sector], (name, bearing))
+                self.assertAlmostEqual(plot[0][sector], 25.0, delta=0.05, msg=(name, bearing))
+
+    def test_reference_and_reset(self):
+        far = offset(OWN, 45.0, 40.0)
+        for name, _ in bridges():
+            # no reference: a global even/odd fix places the target, but there is nothing to measure from
+            b = harness.both_bridges()[name]
+            feed_all(b, modes_pair(0xB30000, *far, 9000), 10.0)
+            self.assertEqual(len(harness.reports(b.tick(10.5))), 1, name)
+            plot = b.range_nm() if callable(b.range_nm) else b.range_nm
+            self.assertEqual(max(plot[0]), 0.0, name)
+            # the fixed reference, when there is no fix
+            b = harness.both_bridges(ref=OWN)[name]
+            feed_all(b, modes_pair(0xB30000, *far, 9000), 10.0)
+            plot = b.range_nm() if callable(b.range_nm) else b.range_nm
+            self.assertAlmostEqual(plot[0][4], 40.0, delta=0.05, msg=name)
+        lib = harness.lib()
+        import ctypes
+        lib.sb_range_nm.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
+        lib.sb_range_nm.restype = ctypes.c_double
+        b = harness.c_bridge(ref=OWN)
+        feed_all(b, modes_pair(0xB30000, *far, 9000), 10.0)
+        self.assertGreater(lib.sb_range_nm(b.buf, 0, 4), 39.0)
+        for band, sector in ((-1, 4), (2, 4), (0, -1), (0, 36)):
+            self.assertEqual(lib.sb_range_nm(b.buf, band, sector), 0.0, (band, sector))
+        lib.sb_range_reset(b.buf)
+        self.assertEqual(lib.sb_range_nm(b.buf, 0, 4), 0.0)
+
+
+class TestGhostHint(unittest.TestCase):
+    """docs/Command-Line.md: "If your own aircraft shows up as traffic, the bridge logs its ICAO address" (when the
+    fix has NACp 7 or better). Requirement used here: an ICAO-addressed target within 0.2 NM and 300 ft of
+    ownship for 10 consecutive reports gets one log line naming its address; none with --ownship-icao set,
+    for a non-ICAO address, after a report outside those limits resets the count, or more than once."""
+
+    def run_hint(self, seconds, nm=0.05, dfeet=0, icao=0xADF00E, own_icao=None, gap_at=None, **kw):
+        logs = []
+        if kw.get("impl") == "python":
+            import bridge
+            b = bridge.Bridge(sentry_ip=harness.SENTRY, log=logs.append, ownship_icao=own_icao)
+        else:
+            b = harness.c_bridge(ownship_icao=own_icao)
+            logs = b.logs
+        for t in range(seconds):
+            dz = 1000 if gap_at is not None and t == gap_at else dfeet   # one report 1000 ft off
+            feed_all(b, [ownship()] + modes_pair(icao, *offset(OWN, 90.0, nm), 5000 + dz), 10.0 + t)
+            b.tick(10.5 + t)
+        return [m for m in logs if "HINT" in m]
+
+    def test_hint(self):
+        for impl in ("python", "c"):
+            self.assertEqual(self.run_hint(9, impl=impl), [], impl)
+            hints = self.run_hint(25, impl=impl)
+            self.assertEqual(len(hints), 1, impl)
+            self.assertIn("ADF00E", hints[0], impl)
+            self.assertEqual(self.run_hint(12, nm=0.25, impl=impl), [], impl)        # outside 0.2 NM
+            self.assertEqual(self.run_hint(12, dfeet=325, impl=impl), [], impl)      # outside 300 ft
+            self.assertEqual(len(self.run_hint(12, dfeet=275, impl=impl)), 1, impl)
+            self.assertEqual(self.run_hint(15, gap_at=7, impl=impl), [], impl)       # count restarts
+            self.assertEqual(self.run_hint(12, own_icao=0x123456, impl=impl), [], impl)
+
+
 # ------------------------------------------------------------------ flight log
 def gpx_points(text):
     ns = {"g": "http://www.topografix.com/GPX/1/1"}
@@ -402,6 +518,82 @@ class TestFeeds(unittest.TestCase):
             self.assertEqual(int(msg4[0][12]), round(gs), name)              # field 13: GroundSpeed
             self.assertEqual(int(msg4[0][13]), round(trk) % 360, name)       # field 14: Track
             self.assertIn(f'"gs":{gs:.1f}', js, name)
+
+
+class TestFeedFields(unittest.TestCase):
+    """docs/Command-Line.md "Traffic feeds" field by field, for UAT targets whose meaning dump978 gives.
+    SBS-1 (BaseStation) MSG lines: 22 comma-separated fields, of which 11 callsign, 12 altitude, 13 ground speed,
+    14 track, 15-16 latitude and longitude, 17 vertical rate, 20 emergency, 22 on ground; MSG,1 identification,
+    MSG,3 airborne position, MSG,2 surface position, MSG,4 airborne velocity. Speed and track fields hold ground
+    speed and true track only. aircraft.json: hex ("~" before an address that is not ICAO), type, flight,
+    alt_baro ("ground" on the ground), gs or ias/tas, track or mag_heading/true_heading, baro_rate, lat, lon."""
+
+    TYPES = {0: ("adsb_icao", ""), 1: ("adsb_other", "~"), 2: ("tisb_icao", ""), 3: ("tisb_other", "~"),
+             4: ("adsb_other", "~")}
+
+    def payload(self, address, qualifier=0, airground=0, vel_a=signed11(100), vel_b=signed11(50), vv_raw=0x400 | 3,
+                emergency=0, callsign="FEED1"):
+        return pack(Payload(mdb_type=1, qualifier=qualifier, address=address, lat_raw=round(OWN[0] * (1 << 24) / 360),
+                            lon_raw=round(OWN[1] * (1 << 24) / 360) & 0xFFFFFF, alt_raw=241, nic=8,
+                            airground=airground, vel_a=vel_a, vel_b=vel_b, vv_raw=vv_raw, emitter=1, callsign=callsign,
+                            nacp=9, emergency=emergency))
+
+    def outputs(self, payload, hexid):
+        o, = harness.dump978([payload])
+        got = {}
+        for name, b in bridges():
+            b.feed(harness.sentry_uat_datagram(payload), harness.SENTRY, 10.0)
+            b.tick(10.5)
+            (sbs, js), = [f for f in feeds(name, b, 10.5) if hexid in f[0]]
+            lines = {int(x.split(",")[1]): x.split(",") for x in sbs.split("\r\n") if x}
+            got[name] = (lines, json.loads(js))
+        return o, got
+
+    def test_airborne_lines_and_object(self):
+        for q, (jtype, mark) in self.TYPES.items():
+            for emergency in (0, 1):
+                address = 0xC20000 + q * 16 + emergency
+                hexid = f"{address:06X}"
+                o, got = self.outputs(self.payload(address, qualifier=q, emergency=emergency), hexid)
+                gs, trk = math.hypot(o["ns_vel"], o["ew_vel"]), math.degrees(math.atan2(o["ew_vel"], o["ns_vel"])) % 360
+                for name, (lines, js) in got.items():
+                    msg = (name, q, emergency)
+                    self.assertEqual(sorted(lines), [1, 3, 4], msg)
+                    for kind, f in lines.items():
+                        self.assertEqual(len(f), 22, msg)
+                        self.assertEqual((f[0], f[4], f[6:10]), ("MSG", hexid, WHEN.split(",") * 2), msg)
+                    self.assertEqual(lines[1][10], o["callsign"], msg)
+                    f3 = lines[3]
+                    self.assertEqual(int(f3[11]), o["altitude"], msg)
+                    self.assertAlmostEqual(float(f3[14]), o["lat"], delta=1e-5, msg=msg)
+                    self.assertAlmostEqual(float(f3[15]), o["lon"], delta=1e-5, msg=msg)
+                    self.assertEqual((f3[19], f3[21]), ("-1" if o["emergency_status"] else "0", "0"), msg)
+                    f4 = lines[4]
+                    self.assertEqual((int(f4[12]), int(f4[13]), int(f4[16])), (round(gs), round(trk) % 360, o["vert_rate"]), msg)
+                    self.assertEqual(js["hex"], mark + hexid.lower(), msg)
+                    self.assertEqual((js["type"], js["flight"], js["alt_baro"], js["baro_rate"]),
+                                     (jtype, o["callsign"], o["altitude"], o["vert_rate"]), msg)
+                    self.assertAlmostEqual(js["gs"], gs, delta=0.051, msg=msg)
+                    self.assertAlmostEqual(js["track"], trk, delta=0.051, msg=msg)
+                    self.assertAlmostEqual(js["lat"], o["lat"], delta=1e-6, msg=msg)
+
+    def test_on_the_ground(self):
+        # UAT on the ground: vel_a carries the ground speed, vel_b the track type and angle (dump978 reads both)
+        for ttype, sbs_trk, key in ((1, True, "track"), (2, False, "mag_heading"), (3, False, "true_heading")):
+            address = 0xC30000 + ttype
+            hexid = f"{address:06X}"
+            o, got = self.outputs(self.payload(address, airground=2, vel_a=20, vel_b=(ttype << 9) | 100, vv_raw=0), hexid)
+            exact = 100 * 360.0 / 512
+            self.assertEqual((o["track_type"], int(exact)), (ttype, o["track"]))
+            for name, (lines, js) in got.items():
+                msg = (name, ttype)
+                self.assertEqual(sorted(lines), [1, 2], msg)
+                f2 = lines[2]
+                self.assertEqual((int(f2[12]), f2[21]), (o["speed"], "-1"), msg)
+                self.assertEqual(f2[13], str(round(exact) % 360) if sbs_trk else "", msg)
+                self.assertEqual(js["alt_baro"], "ground", msg)
+                self.assertAlmostEqual(js[key], exact, delta=0.051, msg=msg)
+                self.assertEqual(js["gs"], o["speed"], msg)
 
 
 if __name__ == "__main__":
