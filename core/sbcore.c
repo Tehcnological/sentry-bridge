@@ -1410,9 +1410,26 @@ int sb_parse_announce(const char *data, size_t len, char *app, size_t app_cap) {
         if (a && *a == '"') {
             size_t n = 0;
             a++;
-            /* Display label only: keep printable ASCII so logs and JNI strings stay valid text */
-            for (; a < e && *a != '"' && n + 1 < app_cap; a++)
-                if (*a >= 0x20 && *a <= 0x7E && *a != '\\') app[n++] = *a;
+            /* Display label only: the JSON string's printable ASCII without backslashes, as bridge.py keeps it,
+               so logs and JNI strings stay valid text. Escapes are decoded: \" and \/ are characters, \uXXXX
+               is one (kept only when printable ASCII), the rest are control characters or a backslash. */
+            for (; a < e && *a != '"' && n + 1 < app_cap; a++) {
+                int c = (unsigned char)*a;
+                if (c == '\\') {
+                    if (++a >= e) break;
+                    c = (unsigned char)*a;
+                    if (c == 'u') {
+                        int k, v = 0;
+                        for (k = 0; k < 4 && a + 1 < e && a[1] && strchr("0123456789abcdefABCDEF", a[1]); k++) {
+                            int h = *++a;
+                            v = v * 16 + (h <= '9' ? h - '0' : (h | 0x20) - 'a' + 10);
+                        }
+                        c = k == 4 ? v : 0;
+                    } else if (c != '"' && c != '/')
+                        c = 0;
+                }
+                if (c >= 0x20 && c <= 0x7E && c != '\\') app[n++] = (char)c;
+            }
             app[n] = 0;
         } else
             snprintf(app, app_cap, "?");
