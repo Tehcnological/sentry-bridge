@@ -524,6 +524,8 @@ class TestParity(unittest.TestCase):
                      # Announced names become printable ASCII labels on every platform
                      '{"App":"Flüg EFB ✈","GDL90":{"port":4000}}'.encode(),
                      b'{"App":"A\\\\B","GDL90":{"port":4000}}',
+                     # JSON escapes: a quote, a slash, \u escapes (printable ASCII kept), control characters
+                     b'{"App":"say \\"hi\\" a\\/b \\u0041\\u00fc\\t.","GDL90":{"port":4000}}',
                      b'{"App":"' + b"N" * 100 + b'","GDL90":{"port":4000}}'):
             app_py, port_py = bridge.parse_announce(data)
             # The GUIs' copy (tools/discovery.py, kept free of the decoder's imports) must agree too.
