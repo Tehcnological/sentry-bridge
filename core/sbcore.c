@@ -724,12 +724,13 @@ static void raw_modes(sb_bridge *b, const uint8_t *msg, size_t len, double now) 
     } else if (tc == 19 && ME(m, 5, 3) >= 1 && ME(m, 5, 3) <= 4) { /* subtypes 0 and 5-7 are reserved */
         sbd_velocity v;
         sbd_airborne_velocity(m, &v);
+        /* the latest message is the current state: a field it marks unavailable is cleared */
         if (v.has_spd) {
             t->has_gs = 1; t->gs_kt = v.spd; t->spd_type = (uint8_t)(v.gs_type ? 0 : v.tas ? 2 : 1); t->gs_t = now;
-        }
+        } else t->has_gs = 0;
         if (v.has_trk) {
             t->has_trk = 1; t->track_deg = v.trk; t->track_type = (uint8_t)(v.gs_type ? 1 : 2); t->trk_t = now;
-        }
+        } else t->has_trk = 0;
         t->has_vs = (uint8_t)v.has_vs;
         t->vs_fpm = v.vs;
         if (v.has_vs) t->vs_t = now;
@@ -772,6 +773,7 @@ static void track_uat(sb_bridge *b, const sbd_uat *rp, double now) {
     }
     if (r.has_alt && !r.alt_geo) { t->has_alt = 1; t->alt_ft = r.alt_ft; t->alt_t = now; }
     else if (r.has_alt2 && r.alt_geo) { t->has_alt = 1; t->alt_ft = r.alt2_ft; t->alt_t = now; }
+    else if (!r.has_alt) t->has_alt = 0; /* altitude unavailable; a geometric altitude alone leaves the baro one */
     t->airborne = (uint8_t)(r.airground != 2);
     t->has_gs = (uint8_t)r.has_gs;
     t->gs_kt = r.gs_kt;
@@ -779,7 +781,7 @@ static void track_uat(sb_bridge *b, const sbd_uat *rp, double now) {
     if (r.has_gs) t->gs_t = now;
     if (r.has_trk) {
         t->has_trk = 1; t->track_deg = r.track_deg; t->track_type = (uint8_t)r.track_type; t->trk_t = now;
-    }
+    } else t->has_trk = 0;
     if (t->airborne) { t->has_vs = (uint8_t)r.has_vs; t->vs_fpm = r.vs_fpm; }
     else { t->has_vs = 1; t->vs_fpm = 0; }
     if (t->has_vs) t->vs_t = now;

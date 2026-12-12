@@ -392,12 +392,15 @@ class Bridge:
         alt = r.baro_alt_ft
         if alt is not None:
             t.alt_ft, t.alt_t = alt, now
+        elif r.alt_ft is None:   # altitude unavailable; a geometric altitude alone leaves the baro one
+            t.alt_ft = None
         t.airborne = r.airborne
         t.gs_kt, t.spd_type = r.gs_kt, 0
         if r.gs_kt is not None:
             t.gs_t = now
+        t.track_deg = r.track_deg
         if r.track_deg is not None:
-            t.track_deg, t.track_type, t.trk_t = r.track_deg, r.track_type, now
+            t.track_type, t.trk_t = r.track_type, now
         t.vs_fpm = r.vs_fpm if r.airborne else 0
         if t.vs_fpm is not None:
             t.vs_t = now
@@ -526,10 +529,13 @@ class Bridge:
                 self._airborne(t, hexmsg, tc, now)
             elif tc == 19 and 1 <= body[4] & 0x7 <= 4:   # subtypes 0 and 5-7 are reserved (DO-260B)
                 spd, ang, vr, kind = pms.adsb.velocity(hexmsg)
+                # the latest message is the current state: a field it marks unavailable is cleared
+                t.gs_kt = spd
                 if spd is not None:
-                    t.gs_kt, t.gs_t, t.spd_type = spd, now, {"IAS": 1, "TAS": 2}.get(kind, 0)
+                    t.gs_t, t.spd_type = now, {"IAS": 1, "TAS": 2}.get(kind, 0)
+                t.track_deg = ang
                 if ang is not None:
-                    t.track_deg, t.trk_t = ang, now
+                    t.trk_t = now
                     t.track_type = 1 if kind == "GS" else 2
                 t.vs_fpm = vr
                 if vr is not None:
