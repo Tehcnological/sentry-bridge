@@ -1,0 +1,88 @@
+[
+ {
+  "id": "UAT-FEC-CAPACITY",
+  "statement": "The Python UAT decoder (uat.rs_correct, uat.decode_frame, the bridge) and the C equivalents (sb_uat_correct, sbd_decode_uat, the C bridge) correct at most t byte errors (7 for a 48-byte long block, 6 for a 30-byte basic block). A block that could only be repaired by changing t + 1 bytes is rejected (None / 0, counted as a bad UAT frame, no traffic report) even when that repair would give a valid codeword; exactly t errors are corrected with the count t.",
+  "source": "gap file G1; reedsolo bounded-distance decoding RS(48,34) and RS(30,18), prim 0x187, fcr 120; docs/Sentry-Protocol.md (drop the ones that cannot be corrected); independent GF(256) syndrome and locator computation. The dump978 FEC limit cited by the gap file is not in the in-tree oracle (uat_decode.c only) and is not relied on",
+  "evidence": "independent",
+  "boundaries": [
+   "gap example long block, 8 errors, fully consistent degree-8 locator",
+   "gap example basic block, 7 errors",
+   "8 constructed long and 8 constructed basic t + 1 blocks from a valid traffic payload (gap file construction)",
+   "the same errors on t positions (each choice of the dropped one): corrected, count t",
+   "both bridges: t + 1 blocks give no report and one uat_bad each; a t-error control reports the target"
+  ],
+  "checks": [
+   "test_p4_gaps_h.TestG1GapExamples.test_oracle_self_check",
+   "test_p4_gaps_h.TestG1GapExamples.test_rejected_by_both_implementations",
+   "test_p4_gaps_h.TestG1GapExamples.test_bridges",
+   "test_p4_gaps_h.TestG1Constructed.test_construction_self_check",
+   "test_p4_gaps_h.TestG1Constructed.test_t_plus_one_rejected",
+   "test_p4_gaps_h.TestG1Constructed.test_exactly_t_corrected_with_count_t",
+   "test_p4_gaps_h.TestG1Constructed.test_bridges"
+  ]
+ },
+ {
+  "id": "UAT-FEC-COST",
+  "statement": "Rejecting an uncorrectable UAT block takes bounded work: the Python decoder handles 300 random 48-byte blocks in under 1.5 s (best of three runs), every answer equal to reedsolo's. Loosened from the gap file's 2,000 blocks in 2 s on the reference machine so a slow CI machine passes; the stated surviving change (about 15 ms per block) still fails.",
+  "source": "gap file G2 (proposed); docs/Sentry-Protocol.md (most ground-received UAT blocks are uncorrectable)",
+  "evidence": "proposed requirement",
+  "boundaries": [
+   "300 random 48-byte blocks (almost all uncorrectable)",
+   "bound 5 ms per block, about 50 times the current cost"
+  ],
+  "checks": [
+   "test_p4_gaps_h.TestG2Cost.test_random_blocks"
+  ]
+ },
+ {
+  "id": "UAT-PRESSURE-ALTITUDE",
+  "statement": "The altitude a bridge reports for a UAT target (Traffic Report altitude, SBS MSG,3 altitude, aircraft.json alt_baro) is pressure altitude only: pressure type bit with a primary altitude reports the primary; geometric type bit with a secondary altitude reports the secondary; pressure type bit, primary code 0 and a geometric secondary reports none (0xFFF) and clears an earlier altitude; geometric type bit without a secondary gives no pressure altitude for a new target and, in a message without the secondary field, keeps an earlier one.",
+  "source": "gap file G3; GDL90 ICD 3.5.1.4; DO-282B secondary altitude type opposite to the primary, confirmed with the dump978 oracle (also for primary code 0); verification/SPECIFICATION-DECISIONS.md section 6 item 3",
+  "evidence": "independent (new-target cases, oracle); documented requirement (clear and keep after an earlier altitude)",
+  "boundaries": [
+   "gap example payload (A1B2C3, primary code 0, pressure bit, secondary 5500 ft): 0xFFF",
+   "pressure 9000 ft with geometric 8000 ft: code 400",
+   "geometric 9000 ft with pressure 8000 ft: code 360",
+   "geometric primary, type 1 secondary code 0 / type 4 / basic type 0: 0xFFF",
+   "earlier 9000 ft then primary code 0 with geometric secondary: 0xFFF",
+   "earlier 9000 ft then geometric primary in type 4 or basic type 0: 9000 ft kept"
+  ],
+  "checks": [
+   "test_p4_gaps_h.TestG3PressureAltitude.test_oracle_secondary_is_the_other_type",
+   "test_p4_gaps_h.TestG3PressureAltitude.test_new_targets",
+   "test_p4_gaps_h.TestG3PressureAltitude.test_primary_unavailable_clears_earlier",
+   "test_p4_gaps_h.TestG3PressureAltitude.test_geometric_alone_keeps_earlier"
+  ]
+ },
+ {
+  "id": "UAT-BASE40-FULL-RANGE",
+  "statement": "For mode-status payloads the words w0, w1, w2 decode for every value 0..65535 as docs/Decoder-Spec.md states (emitter = floor(w0 / 1600) mod 40; characters floor(w0 / 40) mod 40, w0 mod 40, then floor(w / 1600) mod 40, floor(w / 40) mod 40, w mod 40 for w1 and w2; trailing spaces removed), in Python uat.decode_mdb and C sbd_decode_uat; no value raises or stops either bridge; the Traffic Report emitter byte carries the decoded category.",
+  "source": "gap file G4; docs/Decoder-Spec.md (UAT ADS-B message data block); dump978 oracle (agrees for all 65536 values); GDL90 ICD 3.5.1.10",
+  "evidence": "independent",
+  "boundaries": [
+   "every value 0..65535 in all three words at once",
+   "w0 1599, 3199, 32000, 35199, 63999, 64000, 64921, 65535",
+   "w1 and w2 each: 1599, 23999, 57599, 62399, 63999, 62400, 62400 + Z7, 64000, 64000 + K2, 65535",
+   "63900..65535 through both bridges followed by a control target"
+  ],
+  "checks": [
+   "test_p4_gaps_h.TestG4Base40.test_formula_matches_dump978",
+   "test_p4_gaps_h.TestG4Base40.test_every_word_value_both_decoders",
+   "test_p4_gaps_h.TestG4Base40.test_named_boundaries_both_decoders",
+   "test_p4_gaps_h.TestG4EndToEnd.test_emitter_byte",
+   "test_p4_gaps_h.TestG4EndToEnd.test_no_word_value_stops_the_bridge"
+  ]
+ },
+ {
+  "id": "UAT-BASE40-CALLSIGN-E2E",
+  "statement": "With the flight-ID bit set, the Traffic Report call sign is the decoded UAT call sign with every character other than 0-9 and A-Z removed, at every named base-40 boundary.",
+  "source": "gap file G4 end to end; GDL90 ICD 3.5.1.11 permits only 0-9, A-Z and the trailing pad, but dropping (rather than another substitution) is the CALLSIGN-CHARSET proposal of test_p4_gaps_f",
+  "evidence": "proposed requirement",
+  "boundaries": [
+   "the 28 boundary word triples of UAT-BASE40-FULL-RANGE"
+  ],
+  "checks": [
+   "test_p4_gaps_h.TestG4EndToEnd.test_callsign_letters_and_digits"
+  ]
+ }
+]
