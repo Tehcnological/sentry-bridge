@@ -8,7 +8,10 @@ ownship fix no older than 10 s, any NIC; whole lines only, as many as fit in cap
 then one per aircraft in the order first logged, split at gaps, malformed lines and an unterminated last line
 skipped, 0 and nothing written without an ownship point, first_utc the first ownship time), docs/GUI-Controls.md
 "Save flight logs" (GPX and KML; pressure altitude; traffic within 10 NM), SPECIFICATION-DECISIONS.md section 2
-(flight log: any available position) and section 4 (reported: last position at most 15 s old).
+(flight log: any available position), section 4 (reported: last position at most 15 s old) and section 6
+(distance metric; "within" inclusive, "older than" exclusive; latest message is the current state; ownship line
+altitude). Distance limits use exact positions (ownship on the GDL90 grid, UAT targets on the same grid, 1090ES
+exact CPR codes) nearest each side of the limit; time limits the doubles just below, at and just above.
 
 Schemas: GPX 1.1 (topografix gpx.xsd: element order, latitudeType -90..90, longitudeType -180 <= lon < 180,
 xsd:decimal without exponent, xsd:dateTime) and OGC KML 2.2 (coordinates "lon,lat[,alt]" in degrees and metres,
@@ -80,37 +83,41 @@ def kml_points(text):
 
 # ------------------------------------------------------------------ sb_flight_points
 class TestTrafficRadius(unittest.TestCase):
-    """REQ-P4C-LOG-RADIUS: traffic is logged when reported and within 10 NM of ownship, in every direction and at
-    any latitude. Boundary: 9.98 NM logged, 10.02 NM not, at bearings 0, 90 and 225, ownship at 33.5 N and
-    60 N (positions CPR-coded to about 5 m)."""
+    """REQ-P4C-LOG-RADIUS: traffic is logged when reported and within 10 NM (inclusive) of ownship by the
+    documented metric, in every direction and at any latitude. Boundary: for each case of
+    p4c_common.boundaries(10.0) (UAT near bearings 0, 90, 225 and 1090ES near 0, ownship at 33.5 N and 60 N on the
+    GDL90 grid) the representable position nearest inside is logged and the nearest outside is not."""
 
-    def test_limit(self):
-        for own_at in ((33.5, -112.0), (60.0, 10.0)):
-            for bearing in (0.0, 90.0, 225.0):
-                for nm, logged in ((9.98, True), (10.02, False)):
-                    for name in C.NAMES:
-                        b = C.new(name)
-                        C.feed(b, [C.own(*own_at)] + C.pair(0xA80001, *F.offset(own_at, bearing, nm), 7000), 10.0)
-                        b.tick(10.75)
-                        got = parse(points(b, 10.75))
-                        self.assertEqual(len(got["O"]), 1, (name, own_at))
-                        self.assertEqual(len(got["T"]), int(logged), (name, own_at, bearing, nm))
+    def test_nearest_inside_and_outside(self):
+        cases, left_out = C.boundaries(10.0)
+        self.assertEqual(len(cases), 8)
+        for bd in cases:
+            for side, logged in ((bd.below, True), (bd.above, False)):
+                for name in C.NAMES:
+                    b = C.new(name)
+                    dgs = [C.own(codes=bd.own_codes)] + side.datagrams(0xA80001, 7000)
+                    C.feed(b, dgs, 10.0)
+                    now = 10.0 + 0.25 * len(dgs)
+                    b.tick(now)
+                    got = parse(points(b, now))
+                    case = (name, bd.label, side.tech, f"{side.distance:.9f}")
+                    self.assertEqual(len(got["O"]), 1, case)
+                    self.assertEqual(len(got["T"]), int(logged), case)
 
 
 class TestOnlyReportedTraffic(unittest.TestCase):
-    """REQ-P4C-LOG-REPORTED: traffic lines are for targets sb_tick() reports. Boundary: last position exactly 15 s
-    old (logged) and 15.25 s (not); a lost target (a position implying over 900 kt) is not logged, the same
-    move 80 s later is."""
+    """REQ-P4C-LOG-REPORTED: traffic lines are for targets sb_tick() reports. Boundary: last position just under,
+    exactly and just over 15 s old (logged, logged, not); a lost target (a position implying over 900 kt) is not
+    logged, the same move 80 s later is."""
 
     def test_position_age(self):
-        for age, logged in ((15.0, True), (15.25, False)):
+        for now, logged in C.around(10.25 + 15.0):
             for name in C.NAMES:
                 b = C.new(name)
                 C.feed(b, C.pair(0xA80002, *F.offset(C.OWN, 45.0, 3.0)), 10.0)   # position at 10.25
-                now = 10.25 + age
-                C.feed(b, [C.own()], now)
+                C.feed(b, [C.own()], 25.0)
                 b.tick(now)
-                self.assertEqual(len(parse(points(b, now))["T"]), int(logged), (name, age))
+                self.assertEqual(len(parse(points(b, now))["T"]), int(logged), (name, repr(now)))
 
     def test_lost(self):
         for jump_at, logged in ((10.75, False), (90.0, True)):
@@ -124,29 +131,59 @@ class TestOnlyReportedTraffic(unittest.TestCase):
 
 
 class TestOwnshipFixAge(unittest.TestCase):
-    """REQ-P4C-LOG-FIX: the ownship line needs the Sentry's fix no older than 10 s, and nothing is written without
-    a fix. Boundary: 9.75 s (written), exactly 10 s (written: "no older than"), 10.25 s (nothing)."""
+    """REQ-P4C-LOG-FIX: the ownship line needs the Sentry's fix no older than 10 s (inclusive, SPECIFICATION-
+    DECISIONS.md section 6), and nothing is written without a fix. Boundary: fix age just under 10 s, exactly
+    10 s (written) and just over (nothing)."""
 
     def case(self, name, age):
         b = C.new(name)
         C.feed(b, [C.own()], 0.0)
-        C.feed(b, C.pair(0xA80004, *F.offset(C.OWN, 0.0, 2.0)), age - 1.0)
+        C.feed(b, C.pair(0xA80004, *F.offset(C.OWN, 0.0, 2.0)), 9.0)
         b.tick(age)
         return points(b, age)
 
     def test_age(self):
-        for name in C.NAMES:
-            got = parse(self.case(name, 9.75))
-            self.assertEqual((len(got["O"]), len(got["T"])), (1, 1), name)
-            self.assertEqual(self.case(name, 10.25), "", name)
+        # Exactly 10 s was a suspected defect found by this check (pass 4); fixed in both bridges (section 6).
+        for age, written in C.around(10.0):
+            for name in C.NAMES:
+                text = self.case(name, age)
+                if written:
+                    got = parse(text)
+                    self.assertEqual((len(got["O"]), len(got["T"])), (1, 1), (name, repr(age)))
+                else:
+                    self.assertEqual(text, "", (name, repr(age)))
 
-    def test_exactly_10_s(self):
-        # Found as a suspected defect by this check (pass 4); fixed in both bridges (SPECIFICATION-DECISIONS 6).
-        # SUSPECTED DEFECT: core/sbcore.h sb_flight_points "the Sentry's GPS fix, no older than 10 s": expected an
-        # O line with the fix exactly 10.0 s old; observed nothing in both bridges (applied as age < 10 s). Same
-        # boundary as sb_callouts (test_p4_callouts).
+
+class TestLatestAltitudeIsCurrent(unittest.TestCase):
+    """REQ-P4C-LATEST-STATE (SPECIFICATION-DECISIONS.md section 6 item 3) in the log: a traffic line's altitude is
+    blank as soon as the latest message marks the altitude unavailable, although the earlier altitude is only 1 s
+    old: 1090ES position pair with altitude field 0 after one with 7000 ft; UAT state vector with altitude code 0
+    after one with 5000 ft."""
+
+    def run_case(self, name, first, second):
+        b = C.new(name)
+        C.feed(b, [C.own()] + first, 10.0)
+        C.feed(b, [C.own()] + second, 11.0)
+        b.tick(12.0)
+        got = parse(points(b, 12.0))
+        self.assertEqual(len(got["T"]), 1, name)
+        return got["T"][0][5]
+
+    def test_1090(self):
+        near = F.offset(C.OWN, 30.0, 4.0)
         for name in C.NAMES:
-            self.assertEqual(len(parse(self.case(name, 10.0))["O"]), 1, name)
+            self.assertEqual(self.run_case(name, C.pair(0xA80070, *near, 7000), C.pair_without_altitude(0xA80070, *near)),
+                             "", name)
+
+    def test_uat(self):
+        # Found as a suspected defect by this check (pass 4); fixed in both bridges (SPECIFICATION-DECISIONS 6, item 3).
+        # SUSPECTED DEFECT: section 6 item 3. Expected a blank altitude after a UAT state vector with altitude code 0
+        # (dump978: altitude_type 0, test_p4_feeds); observed "5000" kept (both bridges). Same root as
+        # test_p4_feeds.TestFeedLatestMessageIsCurrent.test_uat_altitude_unavailable.
+        near = F.offset(C.OWN, 30.0, 4.0)
+        for name in C.NAMES:
+            self.assertEqual(self.run_case(name, [C.uat(0xA80071, *near)], [C.uat(0xA80071, *near, alt_raw=0)]), "",
+                             name)
 
 
 class TestLineFields(unittest.TestCase):
@@ -199,16 +236,18 @@ class TestLineFields(unittest.TestCase):
             self.assertEqual(got["O"][0][3], "4475", name)
 
     def test_utc_limits(self):
-        for utc, want in ((946684800.0, "946684800"), (946684799.5, None), (946684799.0, None),
-                          (32503679999.9, "32503679999"), (32503680000.0, None)):
+        # SB_FLIGHT_MIN_UTC is the first second of 2000 (inside), SB_FLIGHT_MAX_UTC the first second of 3000
+        # (outside: "to the end of 2999"); the doubles just below and at each.
+        for utc, want in ((946684800.0, "946684800"), (C.before(946684800.0), None), (946684799.0, None),
+                          (C.before(32503680000.0), "32503679999"), (32503680000.0, None)):
             for name in C.NAMES:
                 b = C.new(name)
                 C.feed(b, [C.own()], 10.0)
                 text = b.flight_points(10.5, utc)
                 if want is None:
-                    self.assertEqual(text, "", (name, utc))
+                    self.assertEqual(text, "", (name, repr(utc)))
                 else:
-                    self.assertEqual(parse(text)["O"][0][0], want, (name, utc))
+                    self.assertEqual(parse(text)["O"][0][0], want, (name, repr(utc)))
 
 
 class TestPointsBuffer(unittest.TestCase):

@@ -4,6 +4,9 @@ Drivers only: they call the production code through verification/harness.py and 
 compute expected values. Expected values come from verification/independent/p4c_formats.py and the checks.
 """
 import ctypes
+import math
+from dataclasses import dataclass
+from functools import lru_cache
 
 import harness
 from independent import adsb_builder as adsb
@@ -17,6 +20,68 @@ NAMES = ("python", "c")
 
 def new(name, **kw):
     return harness.python_bridge(**kw) if name == "python" else harness.c_bridge(**kw)
+
+
+def before(t):
+    """The double just below t: the nearest time a caller can pass on that side."""
+    return math.nextafter(t, -math.inf)
+
+
+def after(t):
+    return math.nextafter(t, math.inf)
+
+
+def around(t):
+    """(time, expected inside) for the nearest time below, exactly at and the nearest above a limit time t, for a
+    rule that includes its limit ("no older than", "within")."""
+    return [(before(t), True), (t, True), (after(t), False)]
+
+
+# ------------------------------------------------------------------ exact distance boundaries
+@dataclass
+class Side:
+    distance: float
+    tech: str          # "uat" (grid codes) or "1090" (CPR codes)
+    codes: tuple
+    point: tuple       # the position the codes decode to, from the specification
+
+    def datagrams(self, icao, feet=5000):
+        if self.tech == "uat":
+            return [uat(icao, codes=self.codes, alt_raw=(feet + 1000) // 25 + 1)]
+        return pair_codes(icao, self.codes, feet)
+
+
+@dataclass
+class Boundary:
+    label: str
+    own_codes: tuple
+    below: Side
+    above: Side
+
+
+@lru_cache(maxsize=None)
+def boundaries(limit_nm):
+    """For a distance limit: the representable target positions nearest below and nearest above it, measured with
+    the documented metric (SPECIFICATION-DECISIONS.md section 6) from an ownship position on the GDL90 grid. UAT
+    targets (the same exact grid) near bearings 0, 90 and 225 from ownship at 33.5 N and 60 N; 1090ES even/odd
+    pairs near bearing 0 (CPR grid). Returns (boundaries, candidates left out within 1e-9 NM of the limit)."""
+    out, left_out = [], 0
+    for own_at in ((33.5, -112.0), (60.0, 10.0)):
+        oc = (F.deg_code(own_at[0]), F.deg_code(own_at[1]))
+        for bearing in (0.0, 90.0, 225.0):
+            rows = max(10, min(200, int(0.05 * limit_nm / F.NM_PER_LAT_CODE)))
+            below, above, n = F.nearest_sides(oc, limit_nm, bearing, rows)
+            left_out += n
+            actual = F.bearing_deg(F.code_point(oc), F.code_point(below[0]))
+            out.append(Boundary(f"UAT at {actual:.1f} deg from {own_at}", oc,
+                                Side(below[1], "uat", below[0], F.code_point(below[0])),
+                                Side(above[1], "uat", above[0], F.code_point(above[0]))))
+            if bearing == 0.0:
+                below, above, n = F.cpr_nearest_sides(F.code_point(oc), F.code_point(below[0]), limit_nm)
+                left_out += n
+                out.append(Boundary(f"1090ES at {F.bearing_deg(F.code_point(oc), below[1]):.1f} deg from {own_at}", oc, Side(below[2], "1090", below[0], below[1]),
+                                    Side(above[2], "1090", above[0], above[1])))
+    return out, left_out
 
 
 def feed(b, datagrams, t, step=0.25):
@@ -55,10 +120,17 @@ def velocity(icao, north, east, vr=None):
     return modes(icao, F.velocity_me(north, east, vr))
 
 
-def uat(address, lat, lon, qualifier=0, alt_raw=241, callsign="UAT1", flight_id=True, **kw):
-    """UAT long ADS-B message (payload type 1) as a Sentry 0x24 datagram; field codes per uat_builder."""
-    fields = dict(mdb_type=1, qualifier=qualifier, address=address, lat_raw=round(lat * (1 << 24) / 360) & 0x7FFFFF,
-                  lon_raw=round(lon * (1 << 24) / 360) & 0xFFFFFF, alt_raw=alt_raw, nic=8, airground=0,
+def pair_codes(icao, codes, feet=5000):
+    """Even then odd airborne position with exact CPR codes ((yz0, xz0), (yz1, xz1))."""
+    return [modes(icao, F.airborne_me_codes(*codes[odd], odd, feet)) for odd in (0, 1)]
+
+
+def uat(address, lat=None, lon=None, qualifier=0, alt_raw=241, callsign="UAT1", flight_id=True, codes=None, **kw):
+    """UAT long ADS-B message (payload type 1) as a Sentry 0x24 datagram; field codes per uat_builder. codes: exact
+    signed (latitude, longitude) codes on the n * 360 / 2^24 grid instead of lat and lon."""
+    lat_code, lon_code = codes if codes is not None else (F.deg_code(lat), F.deg_code(lon))
+    fields = dict(mdb_type=1, qualifier=qualifier, address=address, lat_raw=lat_code & 0x7FFFFF,
+                  lon_raw=lon_code & 0xFFFFFF, alt_raw=alt_raw, nic=8, airground=0,
                   vel_a=signed11(100), vel_b=signed11(0), vv_raw=0, emitter=1, callsign=callsign, nacp=9,
                   capability_flags=0x02 if flight_id else 0x00)
     fields.update(kw)

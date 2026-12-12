@@ -11,11 +11,17 @@ Requirements (no protocol specification defines these; they are the documented p
 - SPECIFICATION-DECISIONS.md section 4: local CPR decoding against the target's own last position while
   now - pos_t < 60, "far inside the 170 NM local radius"; core/sbdecode.h: "the bridge trusts it to 170 NM".
 
-Expected positions come from the CPR oracle (verification/independent/cpr_reference.py); distances and offsets
-from test_features.py's spherical formulas (mean Earth radius 3440.065 NM). No document states the distance
-metric the product uses, so distance cases sit at least 1 percent inside or outside each limit.
+- SPECIFICATION-DECISIONS.md section 6: distance is haversine on a sphere of 3440.065 NM; "within" includes the
+  limit, "under" and "beyond" exclude it; the 10 s pair window, 60 s own-position window, 170, 60 and 300 NM
+  limits as stated there.
+
+Expected positions come from the CPR oracle (verification/independent/cpr_reference.py). Distance limits are
+tested at the CPR codes nearest below and nearest above each limit (verification/independent/p4a_boundary.py);
+no code lands exactly on an irrational limit, and none within 1e-9 NM of one was needed (asserted). Time limits
+are tested at exactly the limit and at the doubles (or 12 MHz ticks) either side.
 """
 import json
+import math
 import subprocess
 import unittest
 
@@ -23,6 +29,7 @@ import harness
 import test_features as tf
 from independent import adsb_builder as adsb
 from independent import cpr_reference as cpr
+from independent import p4a_boundary as pb
 
 HALF_CODE = 90.0 / (1 << 23) + 1e-12
 A = (40.0, -100.0)
@@ -67,6 +74,11 @@ def avr(msg, t=None):
     return (f"@{round(t * 12e6):012X}" if t is not None else "*") + msg.hex().upper() + ";"
 
 
+def avr_ticks(msg, ticks):
+    """AVR line with an explicit 12 MHz receive timestamp."""
+    return f"@{ticks:012X}" + msg.hex().upper() + ";"
+
+
 def last_pos(objs, icao):
     ps = [(o["lat"], o["lon"]) for o in objs if o.get("icao") == f"{icao:06X}" and "lat" in o]
     return ps[-1] if ps else None
@@ -74,129 +86,197 @@ def last_pos(objs, icao):
 
 class TestPairWindow(unittest.TestCase):
     """docs/Command-Line.md: an even and an odd message "within 10 seconds" give a position (no reference, no
-    earlier position). Below (9.99 s) placed, above (10.01 s) not. Exactly 10 s: the documentation does not say
-    whether "within" includes it, so it is not asserted."""
+    earlier position); "within" includes 10 s (SPECIFICATION-DECISIONS section 6). Second message at 0.5 s, the
+    double just below 10 s, exactly 10 s and the double just above (times are binary doubles: 100.0 and 110.0),
+    and 30 s. sbdecode: dump1090 12 MHz timestamps, exactly 120,000,000 ticks apart and one tick either side."""
+
+    TIMES = ((100.5, True), (math.nextafter(110.0, 0.0), True), (110.0, True), (math.nextafter(110.0, 200.0), False),
+             (130.0, False))
 
     def test_bridges(self):
-        for dt, placed in ((0.5, True), (9.99, True), (10.01, False), (30.0, False)):
+        for t2, placed in self.TIMES:
             for odd_first in (False, True):
                 for name, b in harness.both_bridges().items():
                     icao = 0x710001
                     feed(b, pos_msg(icao, A, int(odd_first)), 100.0)
-                    feed(b, pos_msg(icao, A, int(not odd_first)), 100.0 + dt)
-                    got = report(b, icao, 100.0 + dt)
+                    feed(b, pos_msg(icao, A, int(not odd_first)), t2)
+                    got = report(b, icao, t2)
                     want = coded(A, int(not odd_first))
-                    self.assertEqual(at(got, want), placed, (name, dt, odd_first, got))
+                    self.assertEqual(at(got, want), placed, (name, t2 - 100.0, odd_first, got))
                     if not placed:
-                        self.assertIsNone(got, (name, dt, odd_first))
+                        self.assertIsNone(got, (name, t2 - 100.0, odd_first))
 
     def test_sbdecode_with_receive_timestamps(self):
-        for dt, placed in ((9.99, True), (10.01, False)):
+        t0 = 1_200_000_000                                   # 100 s at 12 MHz
+        for ticks, placed in ((119_999_999, True), (120_000_000, True), (120_000_001, False)):
             icao = 0x710002
-            objs = sbdecode([avr(pos_msg(icao, A, 0), 100.0), avr(pos_msg(icao, A, 1), 100.0 + dt)])
+            objs = sbdecode([avr_ticks(pos_msg(icao, A, 0), t0), avr_ticks(pos_msg(icao, A, 1), t0 + ticks)])
             got = last_pos(objs, icao)
-            self.assertEqual(at(got, coded(A, 1)), placed, (dt, got))
+            self.assertEqual(at(got, coded(A, 1)), placed, (ticks, got))
             if not placed:
-                self.assertIsNone(got, dt)
+                self.assertIsNone(got, ticks)
 
 
 class TestOwnPositionWindow(unittest.TestCase):
-    """SPECIFICATION-DECISIONS section 4: a single message is decoded against the target's own last position
-    while now - pos_t < 60 s. The target is kept alive by identification messages (REQ-DROP-AFTER counts any
-    message); no reference and no recent pair, so only the own-position decode can place the new message.
-    Ages 59.99 (placed), exactly 60 (not), 60.01 (not); times are binary-exact so the age 60 is exact."""
+    """SPECIFICATION-DECISIONS sections 4 and 6: a single message is decoded against the target's own last
+    position while that position is under 60 s old (exactly 60 s: not used). The target is kept alive by
+    identification messages; no reference and no recent pair, so only the own-position decode can place the new
+    message. pos_t = 100.5; the message at 130.5, the double just below 160.5, exactly 160.5, the double just
+    above, and 160.51."""
 
     def test_age_boundary(self):
         B = tf.offset(A, 0.0, 1.0)
-        for age, placed in ((30.0, True), (59.99, True), (60.0, False), (60.01, False)):
+        for t, placed in ((130.5, True), (math.nextafter(160.5, 0.0), True), (160.5, False),
+                          (math.nextafter(160.5, 200.0), False), (160.51, False)):
             for name, b in harness.both_bridges().items():
                 icao = 0x720001
                 feed(b, pos_msg(icao, A, 0), 100.0)
                 feed(b, pos_msg(icao, A, 1), 100.5)          # pos_t = 100.5
                 self.assertTrue(at(report(b, icao, 100.5), coded(A, 1)), name)
-                t = 100.5 + age
                 for k in range(105, 161, 5):
                     if k < t:
                         feed(b, ident(icao), float(k))
                         b.tick(float(k))
                 feed(b, pos_msg(icao, B, 1), t)
                 got = report(b, icao, t)
-                self.assertEqual(at(got, coded(B, 1)), placed, (name, age, got))
+                self.assertEqual(at(got, coded(B, 1)), placed, (name, t - 100.5, got))
                 if not placed:
-                    self.assertIsNone(got, (name, age))
+                    self.assertIsNone(got, (name, t - 100.5))
+
+
+BEARINGS = tuple(float(b) for b in range(0, 360, 45))
 
 
 class TestOwnPositionRadius(unittest.TestCase):
-    """core/sbdecode.h ("the bridge trusts it to 170 NM") and SPECIFICATION-DECISIONS section 4 ("the 170 NM
-    local radius"): a single message decoded against the target's own last position is placed within 170 NM of
-    it. 45 s after the last position (past the 30 s position-jump window, inside the 60 s decode window): 168 NM
-    placed, 172 NM not (no reference, no pair)."""
+    """core/sbdecode.h and SPECIFICATION-DECISIONS section 6: a single message decoded against the target's own
+    position (under 60 s old) is accepted within 170 NM of it. 45 s after the pair (past the 30 s jump-gate
+    window): the even CPR codes whose decoded position is nearest below and nearest above 170 NM from the
+    target's position, on eight bearings (section 6 metric; p4a_boundary). Below: placed where it decodes.
+    Above: not placed (no reference, no pair)."""
 
     def test_radius(self):
-        for nm, placed in ((100.0, True), (168.0, True), (172.0, False)):
-            for bearing in (0.0, 90.0, 180.0, 270.0):
-                B = tf.offset(A, bearing, nm)
+        P = cpr.global_airborne(*adsb.cpr_airborne(*A, 0), *adsb.cpr_airborne(*A, 1), True)
+        bad, skipped = [], 0
+        for bearing in BEARINGS:
+            below, above, sk = pb.straddle(pb.cpr_local_cands(pb.offset(P, bearing, 170.0), 0, P), P, 170.0)
+            skipped += sk
+            for (codes, pos, d), placed in ((below, True), (above, False)):
                 for name, b in harness.both_bridges().items():
                     icao = 0x730001
                     feed(b, pos_msg(icao, A, 0), 100.0)
                     feed(b, pos_msg(icao, A, 1), 100.5)
                     for t in (110.0, 120.0, 130.0, 140.0):
                         feed(b, ident(icao), t)
-                    feed(b, pos_msg(icao, B, 0), 145.5)
+                    feed(b, pb.airborne_msg(icao, *codes, 0), 145.5)
                     got = report(b, icao, 145.5)
-                    self.assertEqual(at(got, coded(B, 0)), placed, (name, nm, bearing, got))
-                    if not placed:
-                        self.assertIsNone(got, (name, nm, bearing))
+                    if at(got, pos) != placed or (not placed and got is not None):
+                        bad.append((name, bearing, round(d, 9), got))
+        self.assertEqual(skipped, 0)
+        self.assertEqual(bad, [], "(impl, bearing, distance NM, reported)")
 
 
 class TestReferencePlacement(unittest.TestCase):
     """A single airborne message of a new target, placed against the fixed reference (--ref) or the Sentry's fix
-    (NIC 8): docs/Command-Line.md "a single message then places an aircraft within 60 NM of it". 59 NM placed at
-    the decoded position, 61 NM not placed; eight bearings, even and odd."""
+    (NIC 8): accepted within 60 NM of it (docs/Command-Line.md; SPECIFICATION-DECISIONS section 6). Exact
+    boundary: on eight bearings, even and odd, the CPR codes whose position decoded against the reference is
+    nearest below and nearest above 60 NM. The Sentry's fix is the reference as its GDL90 codes place it. Plus
+    1 and 30 NM (placed) and 100 NM (not)."""
 
-    CASES = ((1.0, True), (30.0, True), (59.0, True), (61.0, False), (100.0, False))
+    CASES = ((1.0, True), (30.0, True), (100.0, False))
+    REF_OWN = pb.gdl90_quantized(tf.OWN)
 
-    def run_case(self, name, nm, bearing, odd, use_ownship):
-        tgt = tf.offset(tf.OWN, bearing, nm)
-        b = harness.both_bridges(**({} if use_ownship else {"ref": tf.OWN}))[name]
-        icao = 0x740001
-        if use_ownship:
-            b.feed(tf.ownship(nic=8, nacp=9), harness.SENTRY, 10.0)
-        feed(b, pos_msg(icao, tgt, odd), 10.1)
-        return report(b, icao, 10.5), coded(tgt, odd)
+    def inputs(self, ref):
+        """(codes, odd, decoded position, distance, placed) for every case against ref."""
+        out, skipped = [], 0
+        for bearing in BEARINGS:
+            for odd in (0, 1):
+                for nm, placed in self.CASES:
+                    yz, xz = adsb.cpr_airborne(*pb.offset(ref, bearing, nm), odd)
+                    pos = cpr.local(yz, xz, odd, *ref)
+                    out.append(((yz, xz), odd, pos, pb.dist_nm(ref, pos), placed))
+                below, above, sk = pb.straddle(pb.cpr_local_cands(pb.offset(ref, bearing, 60.0), odd, ref), ref, 60.0)
+                skipped += sk
+                out += [(below[0], odd, below[1], below[2], True), (above[0], odd, above[1], above[2], False)]
+        self.assertEqual(skipped, 0)
+        return out
 
     def check(self, use_ownship):
         bad = []
-        for nm, placed in self.CASES:
-            for bearing in range(0, 360, 45):
-                for odd in (0, 1):
-                    for name in ("python", "c"):
-                        got, want = self.run_case(name, nm, float(bearing), odd, use_ownship)
-                        if (at(got, want) != placed) or (not placed and got is not None):
-                            bad.append((name, nm, bearing, odd, got))
+        ref = self.REF_OWN if use_ownship else tf.OWN
+        for codes, odd, pos, d, placed in self.inputs(ref):
+            for name in ("python", "c"):
+                b = harness.both_bridges(**({} if use_ownship else {"ref": tf.OWN}))[name]
+                if use_ownship:
+                    b.feed(tf.ownship(nic=8, nacp=9), harness.SENTRY, 10.0)
+                feed(b, pb.airborne_msg(0x740001, *codes, odd), 10.1)
+                got = report(b, 0x740001, 10.5)
+                if at(got, pos) != placed or (not placed and got is not None):
+                    bad.append((name, round(d, 9), odd, got))
         return bad
 
     def test_fixed_reference(self):
-        self.assertEqual(self.check(False), [])
+        self.assertEqual(self.check(False), [], "(impl, distance NM, odd, reported)")
 
     def test_ownship_fix(self):
-        self.assertEqual(self.check(True), [])
+        self.assertEqual(self.check(True), [], "(impl, distance NM, odd, reported)")
 
     def test_sbdecode_reference(self):
         bad = []
-        for nm, placed in self.CASES:
-            for bearing in range(0, 360, 45):
-                for odd in (0, 1):
-                    tgt = tf.offset(tf.OWN, float(bearing), nm)
-                    got = last_pos(sbdecode([avr(pos_msg(0x740002, tgt, odd))], ref=tf.OWN), 0x740002)
-                    if at(got, coded(tgt, odd)) != placed or (not placed and got is not None):
-                        bad.append((nm, bearing, odd, got))
-        self.assertEqual(bad, [])
+        for codes, odd, pos, d, placed in self.inputs(tf.OWN):
+            got = last_pos(sbdecode([avr(pb.airborne_msg(0x740002, *codes, odd))], ref=tf.OWN), 0x740002)
+            if at(got, pos) != placed or (not placed and got is not None):
+                bad.append((round(d, 9), odd, got))
+        self.assertEqual(bad, [], "(distance NM, odd, reported)")
+
+
+class TestGlobalRange(unittest.TestCase):
+    """A pair (global decoding) is rejected beyond 300 NM of the reference when one exists (docs/Command-Line.md
+    for sbdecode; SPECIFICATION-DECISIONS section 6 for the bridges, --ref or the Sentry's fix). Exact boundary:
+    on eight bearings, the even/odd code pairs whose decoded position (odd newest) is nearest below and nearest
+    above 300 NM. Below: reported there; above: not reported. Plus 150 NM (placed) and 600 NM (not)."""
+
+    def inputs(self, ref):
+        out, skipped = [], 0
+        for bearing in BEARINGS:
+            for nm, placed in ((150.0, True), (600.0, False)):
+                (e, o), pos = next(pb.cpr_pair_cands(pb.offset(ref, bearing, nm), span=0))
+                out.append((e, o, pos, pb.dist_nm(ref, pos), bearing, placed))
+            below, above, sk = pb.straddle(pb.cpr_pair_cands(pb.offset(ref, bearing, 300.0)), ref, 300.0)
+            skipped += sk
+            out += [(*below[0], below[1], below[2], bearing, True), (*above[0], above[1], above[2], bearing, False)]
+        self.assertEqual(skipped, 0)
+        return out
+
+    def test_bridges(self):
+        bad = []
+        for use_ownship in (False, True):
+            ref = pb.gdl90_quantized(tf.OWN) if use_ownship else tf.OWN
+            for e, o, pos, d, bearing, placed in self.inputs(ref):
+                for name in ("python", "c"):
+                    b = harness.both_bridges(**({} if use_ownship else {"ref": tf.OWN}))[name]
+                    if use_ownship:
+                        b.feed(tf.ownship(nic=8, nacp=9), harness.SENTRY, 10.0)
+                    feed(b, pb.airborne_msg(0x750003, *e, 0), 10.1)
+                    feed(b, pb.airborne_msg(0x750003, *o, 1), 10.3)
+                    got = report(b, 0x750003, 10.5)
+                    if at(got, pos) != placed or (not placed and got is not None):
+                        bad.append((name, use_ownship, bearing, round(d, 9), got))
+        self.assertEqual(bad, [], "(impl, ownship reference, bearing, distance NM, reported)")
+
+    def test_sbdecode(self):
+        """The output line of the second (odd) message: a position there only when the pair is accepted."""
+        bad = []
+        for e, o, pos, d, bearing, placed in self.inputs(tf.OWN):
+            objs = sbdecode([avr(pb.airborne_msg(0x750001, *e, 0)), avr(pb.airborne_msg(0x750001, *o, 1))], ref=tf.OWN)
+            last = objs[-1]
+            got = (last["lat"], last["lon"]) if "lat" in last else None
+            if at(got, pos) != placed or (not placed and got is not None):
+                bad.append((bearing, round(d, 9), got))
+        self.assertEqual(bad, [], "(bearing, distance NM, position on the odd message's line)")
 
 
 class TestSbdecodeGlobalRange(unittest.TestCase):
-    """docs/Command-Line.md, sbdecode --ref: "positions more than 300 NM from it are rejected". An even/odd pair
-    (globally decoded, no ambiguity) 298 NM away is placed, 302 NM away is not."""
+    """O2 (SPECIFICATION-DECISIONS section 6): sbdecode with --ref, a target 302 NM away."""
 
     def run_range(self, cases):
         bad = []
@@ -209,9 +289,6 @@ class TestSbdecodeGlobalRange(unittest.TestCase):
                 if at(got, coded(tgt, 1)) != placed or (not placed and got is not None):
                     bad.append((nm, bearing, got))
         return bad
-
-    def test_range(self):
-        self.assertEqual(self.run_range(((150.0, True), (298.0, True), (600.0, False))), [])
 
     @unittest.expectedFailure
     def test_just_beyond_300_nm(self):

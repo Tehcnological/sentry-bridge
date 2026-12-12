@@ -276,7 +276,7 @@ class TestPolar(unittest.TestCase):
         # (87, 87.00087] decodes with one longitude zone (even) and the straddling pair is rejected. Observed:
         # both implementations treat |lat| within 1e-8 + 1e-5 x 87 (0.00087 degree) of 87 as 87 (NL 2;
         # docs/Decoder-Spec.md NL step 2, also pyModeS's isclose), so these positions are placed in the wrong
-        # longitude zone (up to 180 degrees of longitude away, a few NM at that latitude) and the straddling
+        # longitude zone (tens of degrees of longitude away: up to about 280 NM at that latitude) and the straddling
         # pair is accepted. Example: even 87.0000458, true longitude -112.3, sbd_cpr_global gives -56.15 (about
         # 176 NM east); through both bridges an even-newest pair is reported there.
         (_, _, o_lo), (_, _, o_hi) = cpr.grid_neighbours(87.0, 1)

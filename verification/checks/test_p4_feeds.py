@@ -6,7 +6,8 @@ with the --stale rules; MSG,1 callsign when known, MSG,3 airborne position and a
 MSG,4 speed, track and vertical rate when known; the example line), core/sbcore.h sb_sbs_lines and
 sb_target_json (reported: positioned, not lost, position no older than stale_s; only fields no older than
 stale_s; CRLF-terminated lines; bounded output: length written, or 0 with an empty buf when cap is too small),
-SPECIFICATION-DECISIONS.md section 4 (15 s output staleness per field, reported at exactly 15 s),
+SPECIFICATION-DECISIONS.md section 4 (15 s output staleness per field, reported at exactly 15 s) and section 6
+("older than" exclusive; the latest message is the current state of a field),
 docs/Decoder-Spec.md "Identification" (invalid characters and spaces left out), docs/Sentry-Protocol.md (the UAT
 call sign field alternates between flight ID and squawk: keep the last flight ID), and dump1090's README-json.md
 (flightaware/dump1090: now, messages, hex with "~" for a non-ICAO address, type values, flight, alt_baro, gs,
@@ -14,7 +15,8 @@ track, baro_rate, lat, lon, seen_pos, seen; "Keys will be omitted if data is not
 
 Expected values: 1090ES messages built from the published field layouts (independent/p4c_formats.py,
 adsb_builder.py), CPR positions decoded with independent/cpr_reference.py, UAT fields from uat_builder.py codes
-whose meaning dump978 confirms in test_uat_oracle.py. Freshness times are multiples of 0.25 s, exact in binary.
+whose meaning dump978 confirms in test_uat_oracle.py. Freshness times are multiples of 0.25 s, exact in binary,
+and each time limit is checked with the doubles just below, exactly at and just above it (math.nextafter).
 """
 import json
 import math
@@ -32,6 +34,11 @@ import p4c_common as C
 from independent import adsb_builder as adsb
 from independent import cpr_reference as cpr
 from independent import p4c_formats as F
+from independent.uat_builder import Payload, pack, signed11
+
+PAYLOAD = dict(mdb_type=1, qualifier=0, address=0xA66002, lat_raw=F.deg_code(33.5) & 0x7FFFFF,
+               lon_raw=F.deg_code(-112.0) & 0xFFFFFF, alt_raw=241, nic=8, airground=0, emitter=1,
+               callsign="UAT1", nacp=9)
 
 
 def one(name, b, now, stale=None):
@@ -44,11 +51,12 @@ def one(name, b, now, stale=None):
 
 class TestFieldStaleness(unittest.TestCase):
     """REQ-P4C-FEED-FIELD-STALE: pressure altitude and the velocity fields (speed, track, vertical rate) each leave
-    the feeds 15 s after their own last update while the position stays fresh: present at exactly 15 s, absent
-    at 15.25 s. Pressure altitude last at 8.25 (TC 11 pair), velocity last at 9.0 (TC 19); positions continue
+    the feeds once older than 15 s, each on its own clock, while the position stays fresh (present at exactly
+    15 s). Pressure altitude last at 8.25 (TC 11 pair), velocity last at 9.0 (TC 19); positions continue
     every 2 s with GNSS height only (TC 20). MSG,4 is written only while a speed, track or vertical rate is
-    fresh. (Speed and vertical rate arrive in the same TC 19 message, so their clocks are not separated here: what
-    a later "vertical rate not available" message does to an earlier rate is not documented.)"""
+    fresh. Boundary times: the double just below, exactly at and just above 15 s for each clock (math.nextafter).
+    (Speed and vertical rate arrive in the same TC 19 message; a later message marking one of them unavailable
+    clears it at once, TestFeedLatestMessageIsCurrent.)"""
 
     ICAO = 0xA60001
 
@@ -60,9 +68,11 @@ class TestFieldStaleness(unittest.TestCase):
             ev += [(float(t), even), (t + 0.25, odd)]
         return sorted(ev, key=lambda e: e[0])
 
-    # now: (altitude, vertical rate, speed and track) present
-    CHECKS = [(23.0, (True, True, True)), (23.25, (True, True, True)), (23.5, (False, True, True)),
-              (24.0, (False, True, True)), (24.25, (False, False, False))]
+    ALT_T, VEL_T = 8.25, 9.0
+    # now: (altitude, vertical rate, speed and track) present, by the rule "no older than 15 s"
+    CHECKS = [(now, (alt, vel, vel)) for now, alt, vel in
+              [(C.before(23.25), True, True), (23.25, True, True), (C.after(23.25), False, True),
+               (C.before(24.0), False, True), (24.0, False, True), (C.after(24.0), False, False)]]
 
     def test_each_field_on_its_own_clock(self):
         for name in C.NAMES:
@@ -73,7 +83,8 @@ class TestFieldStaleness(unittest.TestCase):
                     i += 1
                 b.tick(now)
                 recs, js = one(name, b, now)
-                case = (name, now)
+                case = (name, repr(now))
+                self.assertEqual((now - self.ALT_T <= 15.0, now - self.VEL_T <= 15.0), (alt, vr), case)
                 self.assertEqual(recs[3][11], "5000" if alt else "", case)
                 self.assertEqual(js.get("alt_baro"), 5000 if alt else None, case)
                 self.assertEqual("alt_baro" in js, alt, case)
@@ -92,29 +103,111 @@ class TestFieldStaleness(unittest.TestCase):
                 self.assertIn("lat", js, case)
 
 
+class TestFeedLatestMessageIsCurrent(unittest.TestCase):
+    """REQ-P4C-LATEST-STATE (SPECIFICATION-DECISIONS.md section 6 item 3): a message that marks a field unavailable
+    clears the earlier, still fresh value at once; the other fields stay. 1090ES: TC 19 with vertical rate field 0
+    after one with a rate; TC 19 with both velocity fields 0 after one with a speed; a TC 11 position pair with
+    altitude field 0 after one with an altitude. UAT: the same state vector with altitude code 0, with both
+    velocity magnitudes 0, or with vertical rate magnitude 0 (docs/Decoder-Spec.md UAT fields). Checked 0.5 s
+    after the clearing message, in SBS (MSG,3 field 12, MSG,4 fields 13, 14 and 17) and JSON (keys omitted)."""
+
+    def check(self, name, first, clearing, gone, want):
+        b = C.new(name)
+        C.feed(b, first, 10.0)
+        C.feed(b, clearing, 11.0)
+        b.tick(11.75)
+        recs, js = one(name, b, 11.75)
+        sbs = {"alt": recs[3][11], "gs": recs.get(4, [""] * 22)[12], "trk": recs.get(4, [""] * 22)[13],
+               "vr": recs.get(4, [""] * 22)[16]}
+        keys = {"alt": "alt_baro", "gs": "gs", "trk": "track", "vr": "baro_rate"}
+        for field, value in want.items():
+            case = (name, gone, field)
+            if field in gone:
+                self.assertEqual(sbs[field], "", case)
+                self.assertNotIn(keys[field], js, case)
+            else:
+                self.assertEqual(sbs[field], value[0], case)
+                self.assertAlmostEqual(js[keys[field]], value[1], delta=0.05, msg=case)
+
+    BASE_1090 = {"alt": ("5000", 5000), "gs": ("500", 500), "trk": ("90", 90), "vr": ("640", 640)}
+    UAT_KW = dict(vel_a=signed11(300), vel_b=signed11(400), vv_raw=0x400 | 3)   # N 300, E 400 kt, up 128 fpm
+    BASE_UAT = {"alt": ("5000", 5000), "gs": ("500", 500),
+                "trk": (str(round(math.degrees(math.atan2(400, 300)))), math.degrees(math.atan2(400, 300))),
+                "vr": ("128", 128)}
+    UAT_CLEAR = {"alt": {"alt_raw": 0}, "velocity": {"vel_a": 0, "vel_b": 0}, "vr": {"vv_raw": 0x400}}
+
+    def run_1090(self, clearing, gone):
+        icao = 0xA66001
+        base = C.pair(icao, *C.OWN, 5000) + [C.velocity(icao, 0, 500, 640)]
+        msgs = {"vr": [C.velocity(icao, 0, 500, None)], "velocity": [C.velocity(icao, None, None, 640)],
+                "alt": C.pair_without_altitude(icao, *C.OWN)}
+        for name in C.NAMES:
+            self.check(name, base, msgs[clearing], gone, self.BASE_1090)
+
+    def run_uat(self, clearing, gone, want=None):
+        change = self.UAT_CLEAR[clearing]
+        second = pack(Payload(**dict(PAYLOAD, **dict(self.UAT_KW, **change))))
+        o, = harness.dump978([second])          # the oracle confirms what the clearing message marks unavailable
+        self.assertEqual({"alt": o["altitude_type"], "velocity": o["speed_valid"] + o["track_type"],
+                          "vr": o["vert_rate"]}[clearing], 0, clearing)
+        for name in C.NAMES:
+            self.check(name, [C.uat(0xA66002, *C.OWN, **self.UAT_KW)],
+                       [C.uat(0xA66002, *C.OWN, **dict(self.UAT_KW, **change))], gone, want or self.BASE_UAT)
+
+    def test_cleared_at_once(self):
+        self.run_1090("vr", {"vr"})
+        self.run_1090("alt", {"alt"})
+        self.run_uat("vr", {"vr"})
+        self.run_uat("velocity", {"gs"}, {k: v for k, v in self.BASE_UAT.items() if k != "trk"})
+
+    def test_1090_velocity_unavailable(self):
+        # Found as a suspected defect by this check (pass 4); fixed in both bridges (SPECIFICATION-DECISIONS 6, item 3).
+        # SUSPECTED DEFECT: SPECIFICATION-DECISIONS.md section 6 item 3 (latest message is the current state).
+        # A TC 19 subtype 1 message with both velocity fields 0 ("no velocity information", docs/Decoder-Spec.md:
+        # speed and track only when both are non-zero) after one with 500 kt / 90 deg: expected no speed or track
+        # (SBS MSG,4 fields 13-14 empty, no "gs"/"track"); observed "500" / "90" kept (both bridges), while the same
+        # message's vertical rate is taken.
+        self.run_1090("velocity", {"gs", "trk"})
+
+    def test_uat_altitude_unavailable(self):
+        # Found as a suspected defect by this check (pass 4); fixed in both bridges (SPECIFICATION-DECISIONS 6, item 3).
+        # SUSPECTED DEFECT: section 6 item 3. A UAT state vector with altitude code 0 (no altitude; dump978:
+        # altitude_type 0) after one with 5000 ft: expected no altitude (MSG,3 field 12 empty, no "alt_baro");
+        # observed 5000 kept (both bridges). The 1090ES equivalent (altitude field 0) clears it.
+        self.run_uat("alt", {"alt"})
+
+    def test_uat_velocity_unavailable_track(self):
+        # Found as a suspected defect by this check (pass 4); fixed in both bridges (SPECIFICATION-DECISIONS 6, item 3).
+        # SUSPECTED DEFECT: section 6 item 3. A UAT state vector with both velocity magnitudes 0 (dump978:
+        # speed_valid 0, track_type 0) after one with 300 kt N / 400 kt E: the speed is cleared but the track is
+        # not: expected no track (MSG,4 field 14 empty, no "track"); observed 53 / 53.1 kept (both bridges).
+        self.run_uat("velocity", {"gs", "trk"})
+
+
 class TestReportedTargets(unittest.TestCase):
     """REQ-P4C-FEED-REPORTED: the feeds carry only aircraft the bridge is reporting. Boundaries: last position
-    exactly stale_s old (written) and 0.25 s more (nothing written, neither SBS nor JSON), for the default 15 s
-    and a configured 5 s; the stale_s argument of the feed functions itself (same table entry, 15 and 5 s); a
-    target with an identification but no position; a lost target (a position implying over 900 kt)."""
+    just under, exactly and just over stale_s old (written, written, nothing written, neither SBS nor JSON), for
+    the default 15 s and a configured 5 s; the stale_s argument of the feed functions itself on a position exactly
+    10 s old (stale_s just above 10, exactly 10: written; just below 10: nothing); a target with an
+    identification but no position; a lost target (a position implying over 900 kt)."""
 
     def test_position_age(self):
         for stale in (15.0, 5.0):
-            for age, written in ((stale, True), (stale + 0.25, False)):
+            for now, written in C.around(10.25 + stale):
                 for name in C.NAMES:
                     b = C.new(name, stale_s=stale)
                     C.feed(b, C.pair(0xA60002, *C.OWN), 10.0)          # position at 10.25
-                    b.tick(10.25 + age)
-                    self.assertEqual(bool(C.outputs(name, b, 10.25 + age)), written, (name, stale, age))
+                    b.tick(now)
+                    self.assertEqual(bool(C.outputs(name, b, now)), written, (name, stale, repr(now)))
 
     def test_stale_argument(self):
         for name in C.NAMES:
             b = C.new(name)
             C.feed(b, C.pair(0xA60003, *C.OWN), 10.0)
             b.tick(20.25)
-            self.assertTrue(C.outputs(name, b, 20.25, stale=15.0), name)
+            self.assertTrue(C.outputs(name, b, 20.25, stale=C.after(10.0)), name)
             self.assertTrue(C.outputs(name, b, 20.25, stale=10.0), name)
-            self.assertEqual(C.outputs(name, b, 20.25, stale=9.75), [], name)
+            self.assertEqual(C.outputs(name, b, 20.25, stale=C.before(10.0)), [], name)
 
     def test_no_position(self):
         for name in C.NAMES:

@@ -1,156 +1,327 @@
 [
   {
     "id": "REQ-P4C-CALLOUT-ZONE",
-    "statement": "A reported, airborne target with a fresh altitude is called out when it is within 2 NM and within 1000 ft (inclusive) of ownship, measured as a distance in every direction and at any latitude; the spoken distance is the true distance to one decimal.",
-    "source": "core/sbcore.h sb_callouts (SB_CALLOUT_NM, SB_CALLOUT_FT); docs/GUI-Controls.md 'Traffic callouts'",
-    "boundaries": ["1.98 / 2.02 NM at 8 bearings, ownship at 33.5 N and 60 N", "975 / 1000 / 1025 ft above and below an ownship altitude of 2475 ft"],
-    "checks": ["test_p4_callouts.TestCalloutDistanceEveryBearing.test_limit_in_every_direction", "test_p4_callouts.TestCalloutAltitudeLimits.test_limit_above_and_below"]
+    "statement": "A reported, airborne target with a fresh altitude is called out when it is within 2 NM (haversine, 3440.065 NM sphere) and within 1000 ft of ownship, both inclusive, in every direction and at any latitude; the spoken distance is the true distance to one decimal.",
+    "source": "core/sbcore.h sb_callouts (SB_CALLOUT_NM, SB_CALLOUT_FT); docs/GUI-Controls.md 'Traffic callouts'; SPECIFICATION-DECISIONS.md section 6 (haversine on a 3440.065 NM sphere; 'within' inclusive)",
+    "boundaries": [
+      "representable target position nearest inside and nearest outside 2 NM: UAT near bearings 0, 90, 225 and 1090ES near 0, ownship at 33.5 N and 60 N on the GDL90 grid (margins 1.5e-7 to 1.4e-4 NM, none within 1e-9)",
+      "975 / 1000 / 1025 ft above and below an ownship altitude of 2475 ft"
+    ],
+    "checks": [
+      "test_p4_callouts.TestCalloutDistanceBoundary.test_nearest_inside_and_outside",
+      "test_p4_callouts.TestCalloutAltitudeLimits.test_limit_above_and_below"
+    ]
   },
   {
     "id": "REQ-P4C-CALLOUT-CLOCK",
     "statement": "The clock position is the bearing to the target relative to ownship's true track, rounded to the nearest 30 degrees (12 for 0), for tracks that are not whole degrees and across 360.",
     "source": "core/sbcore.h sb_callouts example; docs/GUI-Controls.md; GDL90 ICD Table 8 track resolution 360/256",
-    "boundaries": ["relative bearing 15 + 30k degrees, 1 degree below and above, k = 0..11", "track codes 1 and 129"],
-    "checks": ["test_p4_callouts.TestClockHourBoundaries.test_one_degree_either_side_of_every_boundary"]
+    "boundaries": [
+      "relative bearing 15 + 30k degrees, 1 degree below and above, k = 0..11",
+      "track codes 1 and 129"
+    ],
+    "checks": [
+      "test_p4_callouts.TestClockHourBoundaries.test_one_degree_either_side_of_every_boundary"
+    ]
   },
   {
     "id": "REQ-P4C-CALLOUT-CLEAR",
     "statement": "A called target is called again only after it has gone past 3 NM or 1500 ft, or stopped being reported (last position more than 15 s old).",
-    "source": "core/sbcore.h sb_callouts (SB_CALLOUT_CLEAR_NM, SB_CALLOUT_CLEAR_FT); SPECIFICATION-DECISIONS.md section 4",
-    "boundaries": ["2.98 / 3.02 NM at bearings 0 and 270", "1475 / 1500 / 1525 ft above and below", "position age 15.0 s (still reported) / 15.25 s (stopped)"],
-    "checks": ["test_p4_callouts.TestCalloutClearing.test_distance_clearing", "test_p4_callouts.TestCalloutClearing.test_altitude_clearing", "test_p4_callouts.TestCalloutStoppedBeingReported.test_called_again_only_after_it_stopped_being_reported"]
+    "source": "core/sbcore.h sb_callouts (SB_CALLOUT_CLEAR_NM, SB_CALLOUT_CLEAR_FT); SPECIFICATION-DECISIONS.md section 4; SPECIFICATION-DECISIONS.md section 6 (haversine on a 3440.065 NM sphere; 'past' exclusive)",
+    "boundaries": [
+      "representable position nearest inside / outside 3 NM (same 8 cases as the 2 NM zone)",
+      "1475 / 1500 / 1525 ft above and below",
+      "position age at the last sb_callouts call: the double just below 15 s, exactly 15 s (still reported), just above (stopped)"
+    ],
+    "checks": [
+      "test_p4_callouts.TestCalloutClearing.test_distance_clearing",
+      "test_p4_callouts.TestCalloutClearing.test_altitude_clearing",
+      "test_p4_callouts.TestCalloutStoppedBeingReported.test_called_again_only_after_it_stopped_being_reported"
+    ]
   },
   {
     "id": "REQ-P4C-CALLOUT-CONDITIONS",
     "statement": "Each condition of the callout rule matters on its own: ownship fix no older than 10 s, ownship altitude available, target reported (a lost target is not called).",
     "source": "core/sbcore.h sb_callouts and sb_target.lost; SPECIFICATION-DECISIONS.md sections 2 and 3",
-    "boundaries": ["fix age 9.75 / 10.0 / 10.25 s", "ownship altitude code valid / 0xFFF", "a 3.5 NM move after 0.5 s (rejected) / after 20 s (accepted)"],
-    "checks": ["test_p4_callouts.TestCalloutConditionsOneAtATime.test_ownship_fix_age", "test_p4_callouts.TestCalloutConditionsOneAtATime.test_ownship_fix_exactly_10_s_old", "test_p4_callouts.TestCalloutConditionsOneAtATime.test_ownship_altitude", "test_p4_callouts.TestCalloutConditionsOneAtATime.test_lost_target_is_not_called"]
+    "boundaries": [
+      "fix age: the double just below 10 s, exactly 10 s (used), just above (not used)",
+      "ownship altitude code valid / 0xFFF",
+      "a 3.5 NM move after 0.5 s (rejected) / after 20 s (accepted)"
+    ],
+    "checks": [
+      "test_p4_callouts.TestCalloutConditionsOneAtATime.test_ownship_fix_age",
+      "test_p4_callouts.TestCalloutConditionsOneAtATime.test_ownship_altitude",
+      "test_p4_callouts.TestCalloutConditionsOneAtATime.test_lost_target_is_not_called"
+    ]
   },
   {
     "id": "REQ-P4C-CALLOUT-OWN-TRANSPONDER",
-    "statement": "Without an Ownship ICAO, a target within 0.2 NM and 300 ft of ownship is skipped; with one configured the rule does not apply and the configured address is never called.",
-    "source": "core/sbcore.h sb_callouts; docs/Command-Line.md --ownship-icao",
-    "boundaries": ["0.18 / 0.22 NM", "275 / 300 / 325 ft above and below", "Ownship ICAO absent / other address / the target's address"],
-    "checks": ["test_p4_callouts.TestOwnTransponderSuppression.test_without_ownship_icao", "test_p4_callouts.TestOwnTransponderSuppression.test_without_ownship_icao_exactly_300_ft", "test_p4_callouts.TestOwnTransponderSuppression.test_with_ownship_icao"]
+    "statement": "Without an Ownship ICAO, a target within 0.2 NM and 300 ft of ownship (both inclusive) is skipped; with one configured the rule does not apply and the configured address is never called.",
+    "source": "core/sbcore.h sb_callouts; docs/Command-Line.md --ownship-icao; SPECIFICATION-DECISIONS.md section 6 (haversine on a 3440.065 NM sphere; 'within' inclusive)",
+    "boundaries": [
+      "representable position nearest inside / outside 0.2 NM (8 cases as for 2 NM)",
+      "275 / 300 / 325 ft above and below",
+      "Ownship ICAO absent / other address / the target's address"
+    ],
+    "checks": [
+      "test_p4_callouts.TestOwnTransponderSuppression.test_distance_boundary",
+      "test_p4_callouts.TestOwnTransponderSuppression.test_altitude_boundary",
+      "test_p4_callouts.TestOwnTransponderSuppression.test_with_ownship_icao"
+    ]
+  },
+  {
+    "id": "REQ-P4C-LATEST-STATE",
+    "statement": "The latest message is the current state of a field: a message that marks a field unavailable clears the earlier, still fresh value at once in the feeds, the flight log and callouts; a message without that field (TC 20 GNSS height for pressure altitude) clears nothing.",
+    "source": "SPECIFICATION-DECISIONS.md section 6 item 3; docs/Decoder-Spec.md (1090ES altitude and velocity fields, UAT state vector); dump978 for the UAT meaning",
+    "boundaries": [
+      "1090ES TC 19 vertical rate field 0",
+      "1090ES TC 19 both velocity fields 0",
+      "1090ES TC 11 altitude field 0 vs TC 20",
+      "UAT altitude code 0",
+      "UAT both velocity magnitudes 0",
+      "UAT vertical rate magnitude 0",
+      "ownship report with altitude 0xFFF or track type 0 after a valid one"
+    ],
+    "checks": [
+      "test_p4_feeds.TestFeedLatestMessageIsCurrent.test_cleared_at_once",
+      "test_p4_feeds.TestFeedLatestMessageIsCurrent.test_1090_velocity_unavailable",
+      "test_p4_feeds.TestFeedLatestMessageIsCurrent.test_uat_altitude_unavailable",
+      "test_p4_feeds.TestFeedLatestMessageIsCurrent.test_uat_velocity_unavailable_track",
+      "test_p4_flightlog.TestLatestAltitudeIsCurrent.test_1090",
+      "test_p4_flightlog.TestLatestAltitudeIsCurrent.test_uat",
+      "test_p4_callouts.TestCalloutLatestMessageIsCurrent.test_target_altitude",
+      "test_p4_callouts.TestCalloutLatestMessageIsCurrent.test_target_altitude_uat",
+      "test_p4_callouts.TestCalloutLatestMessageIsCurrent.test_ownship_report"
+    ]
   },
   {
     "id": "REQ-P4C-CALLOUT-BUFFER",
     "statement": "sb_callouts writes whole lines only, NUL-terminated within cap, returns the length written, never writes at or beyond cap; a target that does not fit is called on the next call, each target exactly once.",
     "source": "core/sbcore.h sb_callouts",
-    "boundaries": ["every cap from 0 to full length + 2"],
-    "checks": ["test_p4_callouts.TestCalloutBuffer.test_every_cap"]
+    "boundaries": [
+      "every cap from 0 to full length + 2"
+    ],
+    "checks": [
+      "test_p4_callouts.TestCalloutBuffer.test_every_cap"
+    ]
   },
   {
     "id": "REQ-P4C-FEED-FIELD-STALE",
     "statement": "Pressure altitude and the velocity fields each leave the SBS and aircraft.json output 15 s after their own last update while the position stays fresh; MSG,4 only while a speed, track or vertical rate is fresh; absent JSON fields are omitted.",
     "source": "docs/Command-Line.md --stale and 'Traffic feeds'; core/sbcore.h sb_sbs_lines / sb_target_json; SPECIFICATION-DECISIONS.md section 4; dump1090 README-json 'Keys will be omitted if data is not available'",
-    "boundaries": ["altitude age 15.0 / 15.25 s", "velocity age 15.0 / 15.25 s"],
-    "checks": ["test_p4_feeds.TestFieldStaleness.test_each_field_on_its_own_clock"]
+    "boundaries": [
+      "altitude age and velocity age: the double just below 15 s, exactly 15 s (present), just above (absent)"
+    ],
+    "checks": [
+      "test_p4_feeds.TestFieldStaleness.test_each_field_on_its_own_clock"
+    ]
   },
   {
     "id": "REQ-P4C-FEED-REPORTED",
     "statement": "The feeds write nothing for a target that is not reported: no position, lost, or last position older than stale_s (default 15 s, configurable, and the stale_s argument of the feed functions).",
     "source": "docs/Command-Line.md 'Traffic feeds'; core/sbcore.h sb_sbs_lines / sb_target_json",
-    "boundaries": ["position age stale_s / stale_s + 0.25 for 15 and 5 s", "stale_s argument 10.0 / 9.75 for a 10 s old position", "identification only", "lost after an implausible jump / accepted as new after expiry"],
-    "checks": ["test_p4_feeds.TestReportedTargets.test_position_age", "test_p4_feeds.TestReportedTargets.test_stale_argument", "test_p4_feeds.TestReportedTargets.test_no_position", "test_p4_feeds.TestReportedTargets.test_lost_target"]
+    "boundaries": [
+      "position age just below / exactly / just above stale_s (15 s default and 5 s configured)",
+      "stale_s argument just above / exactly / just below 10 s for a position exactly 10 s old",
+      "identification only",
+      "lost after an implausible jump / accepted as new after expiry"
+    ],
+    "checks": [
+      "test_p4_feeds.TestReportedTargets.test_position_age",
+      "test_p4_feeds.TestReportedTargets.test_stale_argument",
+      "test_p4_feeds.TestReportedTargets.test_no_position",
+      "test_p4_feeds.TestReportedTargets.test_lost_target"
+    ]
   },
   {
     "id": "REQ-P4C-SBS-FORMAT",
     "statement": "SBS-1 lines are CRLF-terminated with 22 fields; IDs 1 as in the documented example; address as six upper-case hex digits with leading zeros; date and time fields from the caller; latitude and longitude rounded to 5 decimals; altitude, speed, track and vertical rate as integers (track 0, not 360; signed vertical rate).",
     "source": "docs/Command-Line.md example line; core/sbcore.h sb_sbs_lines; SBS-1 BaseStation port 30003 format as served by dump1090",
-    "boundaries": ["negative and near-zero coordinates", "tracks 0, 90, 180, 270", "vertical rate -1280, 0, 64, unavailable", "altitude 4475"],
-    "checks": ["test_p4_feeds.TestSbsLineFormat.test_lines"]
+    "boundaries": [
+      "negative and near-zero coordinates",
+      "tracks 0, 90, 180, 270",
+      "vertical rate -1280, 0, 64, unavailable",
+      "altitude 4475"
+    ],
+    "checks": [
+      "test_p4_feeds.TestSbsLineFormat.test_lines"
+    ]
   },
   {
     "id": "REQ-P4C-FEED-CALLSIGN",
     "statement": "Feed call signs keep the valid 1090ES characters in order and leave out invalid values and spaces; no valid character means no MSG,1 and no 'flight'; a UAT squawk is never a call sign and the last flight ID is kept.",
     "source": "docs/Decoder-Spec.md 'Identification'; docs/Sentry-Protocol.md (UAT call sign field alternates); core/sbcore.h 'MSG,1 when there is a callsign'",
-    "boundaries": ["embedded space", "invalid codes 0, 27, 59, 47, 63", "8 characters", "all spaces", "flight ID then squawk", "squawk only"],
-    "checks": ["test_p4_feeds.TestCallsignCleaning.test_1090", "test_p4_feeds.TestCallsignCleaning.test_uat_flight_id_and_squawk"]
+    "boundaries": [
+      "embedded space",
+      "invalid codes 0, 27, 59, 47, 63",
+      "8 characters",
+      "all spaces",
+      "flight ID then squawk",
+      "squawk only"
+    ],
+    "checks": [
+      "test_p4_feeds.TestCallsignCleaning.test_1090",
+      "test_p4_feeds.TestCallsignCleaning.test_uat_flight_id_and_squawk"
+    ]
   },
   {
     "id": "REQ-P4C-JSON-FIELDS",
     "statement": "aircraft.json objects: hex as six lower-case hex digits with '~' for a non-ICAO address; type per README-json for DF17 and DF18 CF 0, 1 and 2; alt_baro, gs, track, baro_rate, lat, lon, seen_pos and seen with their decoded values.",
     "source": "docs/Command-Line.md 'Traffic feeds'; flightaware/dump1090 README-json.md; DO-260B DF18 control field",
-    "boundaries": ["leading-zero addresses", "DF18 CF 0 (adsb_icao_nt)", "altitude -1000 ft", "negative velocity components"],
-    "checks": ["test_p4_feeds.TestJsonFields.test_hex_and_type", "test_p4_feeds.TestJsonFields.test_df18_cf0_is_non_transponder", "test_p4_feeds.TestJsonFields.test_values"]
+    "boundaries": [
+      "leading-zero addresses",
+      "DF18 CF 0 (adsb_icao_nt)",
+      "altitude -1000 ft",
+      "negative velocity components"
+    ],
+    "checks": [
+      "test_p4_feeds.TestJsonFields.test_hex_and_type",
+      "test_p4_feeds.TestJsonFields.test_df18_cf0_is_non_transponder",
+      "test_p4_feeds.TestJsonFields.test_values"
+    ]
   },
   {
     "id": "REQ-P4C-FEED-BUFFER",
     "statement": "sb_sbs_lines and sb_target_json return the length written, NUL-terminated, or 0 with an empty buf when cap is too small, and never write at or beyond cap.",
     "source": "core/sbcore.h sb_sbs_lines / sb_target_json",
-    "boundaries": ["every cap from 0 to full length + 2"],
-    "checks": ["test_p4_feeds.TestFeedBufferCapacity.test_every_cap"]
+    "boundaries": [
+      "every cap from 0 to full length + 2"
+    ],
+    "checks": [
+      "test_p4_feeds.TestFeedBufferCapacity.test_every_cap"
+    ]
   },
   {
     "id": "REQ-P4C-CLI-FEEDS",
     "statement": "--json FILE writes a dump1090-style document with now (Unix seconds), messages (Mode S messages processed) and aircraft; --sbs PORT serves the SBS lines over TCP; neither needs --dest; native build and bridge.py alike.",
     "source": "docs/Command-Line.md 'Traffic feeds'; dump1090 README-json.md",
-    "boundaries": ["4 Mode S messages sent"],
-    "checks": ["test_p4_feeds.TestCommandLineFeeds.test_native", "test_p4_feeds.TestCommandLineFeeds.test_python"]
+    "boundaries": [
+      "4 Mode S messages sent"
+    ],
+    "checks": [
+      "test_p4_feeds.TestCommandLineFeeds.test_native",
+      "test_p4_feeds.TestCommandLineFeeds.test_python"
+    ]
   },
   {
     "id": "REQ-P4C-LOG-RADIUS",
-    "statement": "Reported traffic within 10 NM of ownship is logged, in every direction and at any latitude.",
-    "source": "core/sbcore.h SB_FLIGHT_NM; docs/GUI-Controls.md 'Save flight logs'",
-    "boundaries": ["9.98 / 10.02 NM at bearings 0, 90, 225, ownship at 33.5 N and 60 N"],
-    "checks": ["test_p4_flightlog.TestTrafficRadius.test_limit"]
+    "statement": "Reported traffic within 10 NM (inclusive, haversine on a 3440.065 NM sphere) of ownship is logged, in every direction and at any latitude.",
+    "source": "core/sbcore.h SB_FLIGHT_NM; docs/GUI-Controls.md 'Save flight logs'; SPECIFICATION-DECISIONS.md section 6 (haversine on a 3440.065 NM sphere; 'within' inclusive)",
+    "boundaries": [
+      "representable position nearest inside / outside 10 NM (8 cases: UAT near 0, 90, 225 deg and 1090ES near 0, ownship at 33.5 N and 60 N)"
+    ],
+    "checks": [
+      "test_p4_flightlog.TestTrafficRadius.test_nearest_inside_and_outside"
+    ]
   },
   {
     "id": "REQ-P4C-LOG-REPORTED",
     "statement": "Only targets sb_tick() reports are logged: not after the last position is more than 15 s old, not while lost.",
     "source": "core/sbcore.h sb_flight_points; SPECIFICATION-DECISIONS.md section 4",
-    "boundaries": ["position age 15.0 / 15.25 s", "lost / new"],
-    "checks": ["test_p4_flightlog.TestOnlyReportedTraffic.test_position_age", "test_p4_flightlog.TestOnlyReportedTraffic.test_lost"]
+    "boundaries": [
+      "position age just below / exactly / just above 15 s",
+      "lost / new"
+    ],
+    "checks": [
+      "test_p4_flightlog.TestOnlyReportedTraffic.test_position_age",
+      "test_p4_flightlog.TestOnlyReportedTraffic.test_lost"
+    ]
   },
   {
     "id": "REQ-P4C-LOG-FIX",
     "statement": "The log needs the Sentry's fix no older than 10 s; without it nothing is written.",
     "source": "core/sbcore.h sb_flight_points; SPECIFICATION-DECISIONS.md section 2",
-    "boundaries": ["fix age 9.75 / 10.0 / 10.25 s"],
-    "checks": ["test_p4_flightlog.TestOwnshipFixAge.test_age", "test_p4_flightlog.TestOwnshipFixAge.test_exactly_10_s"]
+    "boundaries": [
+      "fix age just below / exactly / just above 10 s"
+    ],
+    "checks": [
+      "test_p4_flightlog.TestOwnshipFixAge.test_age"
+    ]
   },
   {
     "id": "REQ-P4C-LOG-FIELDS",
-    "statement": "Log line fields: id six hex digits with '~' for a non-ICAO address, cleaned call sign (blank when unknown, never a squawk), pressure altitude in feet blank when unknown or on the ground, utc whole seconds within 2000-01-01 to the end of 2999.",
-    "source": "core/sbcore.h sb_flight_points, SB_FLIGHT_MIN_UTC, SB_FLIGHT_MAX_UTC; docs/Decoder-Spec.md; docs/Sentry-Protocol.md",
-    "boundaries": ["UAT qualifier 0/1, DF17, DF18 CF 1", "altitude code 0, UAT on ground, ownship 0xFFF, ownship on ground, -1000 ft", "utc 946684799.0 / 946684799.5 / 946684800 / 32503679999.9 / 32503680000"],
-    "checks": ["test_p4_flightlog.TestLineFields.test_traffic_fields", "test_p4_flightlog.TestLineFields.test_ownship_altitude", "test_p4_flightlog.TestLineFields.test_ownship_on_the_ground", "test_p4_flightlog.TestLineFields.test_utc_limits"]
+    "statement": "Log line fields: id six hex digits with '~' for a non-ICAO address, cleaned call sign (blank when unknown, never a squawk), pressure altitude in feet (traffic: blank when unknown or on the ground; ownship: kept on the ground), utc whole seconds from 2000-01-01 (inclusive) to the end of 2999.",
+    "source": "core/sbcore.h sb_flight_points, SB_FLIGHT_MIN_UTC, SB_FLIGHT_MAX_UTC; docs/Decoder-Spec.md; docs/Sentry-Protocol.md; SPECIFICATION-DECISIONS.md section 6 (ownship line altitude)",
+    "boundaries": [
+      "UAT qualifier 0/1, DF17, DF18 CF 1",
+      "altitude code 0, UAT on ground, ownship 0xFFF, ownship on ground, -1000 ft",
+      "utc: the double just below 946684800, 946684800, 946684799, the double just below 32503680000, 32503680000"
+    ],
+    "checks": [
+      "test_p4_flightlog.TestLineFields.test_traffic_fields",
+      "test_p4_flightlog.TestLineFields.test_ownship_altitude",
+      "test_p4_flightlog.TestLineFields.test_ownship_on_the_ground",
+      "test_p4_flightlog.TestLineFields.test_utc_limits"
+    ]
   },
   {
     "id": "REQ-P4C-LOG-BUFFER",
     "statement": "sb_flight_points writes whole lines only, as many as fit, in order, NUL-terminated, returns the length written and never writes at or beyond cap.",
     "source": "core/sbcore.h sb_flight_points",
-    "boundaries": ["every cap from 0 to full length + 2"],
-    "checks": ["test_p4_flightlog.TestPointsBuffer.test_every_cap"]
+    "boundaries": [
+      "every cap from 0 to full length + 2"
+    ],
+    "checks": [
+      "test_p4_flightlog.TestPointsBuffer.test_every_cap"
+    ]
   },
   {
     "id": "REQ-P4C-EXPORT-GPX",
     "statement": "A recorded log exports to a GPX 1.1 schema-valid document: ownship track then one per aircraft in the order first logged, positions as logged, elevation feet x 0.3048 (absent when blank), UTC ISO 8601 times; return value the number of tracks, first_utc the first ownship time.",
     "source": "core/sbcore.h sb_flight_export; docs/GUI-Controls.md; GPX 1.1 gpx.xsd",
-    "boundaries": ["logs written by both bridges, read by both exporters", "blank altitude", "-1000 / -975 ft"],
-    "checks": ["test_p4_flightlog.TestExportRoundTrip.test_gpx_and_kml", "test_p4_flightlog.TestExportEdges.test_negative_altitude"]
+    "boundaries": [
+      "logs written by both bridges, read by both exporters",
+      "blank altitude",
+      "-1000 / -975 ft"
+    ],
+    "checks": [
+      "test_p4_flightlog.TestExportRoundTrip.test_gpx_and_kml",
+      "test_p4_flightlog.TestExportEdges.test_negative_altitude"
+    ]
   },
   {
     "id": "REQ-P4C-EXPORT-KML",
     "statement": "The KML export is KML 2.2: coordinates lon,lat[,alt] in range, altitudes in metres, every logged point present, no LineString with fewer than two tuples.",
     "source": "core/sbcore.h sb_flight_export; OGC KML 2.2 (OGC 07-147r2)",
-    "boundaries": ["single-point ownship track", "single-point aircraft", "an aircraft split into single-point segments"],
-    "checks": ["test_p4_flightlog.TestExportRoundTrip.test_gpx_and_kml", "test_p4_flightlog.TestExportSchemaLimits.test_single_points_in_kml"]
+    "boundaries": [
+      "single-point ownship track",
+      "single-point aircraft",
+      "an aircraft split into single-point segments"
+    ],
+    "checks": [
+      "test_p4_flightlog.TestExportRoundTrip.test_gpx_and_kml",
+      "test_p4_flightlog.TestExportSchemaLimits.test_single_points_in_kml"
+    ]
   },
   {
     "id": "REQ-P4C-EXPORT-EDGES",
     "statement": "Export limits: traffic segments split only after a gap longer than 60 s; at most 256 aircraft, in the order first logged; an unterminated last line is skipped; no ownship point gives 0 and no output; first_utc is the first ownship time.",
     "source": "core/sbcore.h SB_FLIGHT_GAP_S, SB_FLIGHT_MAX_AIRCRAFT, sb_flight_export",
-    "boundaries": ["gap 60 / 61 s", "255 / 256 / 257 aircraft", "unterminated O and T lines", "T line before the first O line"],
-    "checks": ["test_p4_flightlog.TestExportEdges.test_traffic_gap", "test_p4_flightlog.TestExportEdges.test_max_aircraft", "test_p4_flightlog.TestExportEdges.test_unterminated_last_line", "test_p4_flightlog.TestExportEdges.test_no_ownship", "test_p4_flightlog.TestExportEdges.test_first_utc"]
+    "boundaries": [
+      "gap 60 / 61 s",
+      "255 / 256 / 257 aircraft",
+      "unterminated O and T lines",
+      "T line before the first O line"
+    ],
+    "checks": [
+      "test_p4_flightlog.TestExportEdges.test_traffic_gap",
+      "test_p4_flightlog.TestExportEdges.test_max_aircraft",
+      "test_p4_flightlog.TestExportEdges.test_unterminated_last_line",
+      "test_p4_flightlog.TestExportEdges.test_no_ownship",
+      "test_p4_flightlog.TestExportEdges.test_first_utc"
+    ]
   },
   {
     "id": "REQ-P4C-EXPORT-SCHEMA",
     "statement": "Exports stay schema-valid at the edges of the value space: GPX longitude -180 <= lon < 180 even for a target logged exactly on the antimeridian.",
     "source": "GPX 1.1 gpx.xsd longitudeType; docs/Decoder-Spec.md CPR longitude range",
-    "boundaries": ["179.99999, -179.99999, -180.0", "a target decoded at exactly 180.0"],
-    "checks": ["test_p4_flightlog.TestExportSchemaLimits.test_longitudes_near_180_in_gpx", "test_p4_flightlog.TestExportSchemaLimits.test_longitude_180_in_gpx"]
+    "boundaries": [
+      "179.99999, -179.99999, -180.0",
+      "a target decoded at exactly 180.0"
+    ],
+    "checks": [
+      "test_p4_flightlog.TestExportSchemaLimits.test_longitudes_near_180_in_gpx",
+      "test_p4_flightlog.TestExportSchemaLimits.test_longitude_180_in_gpx"
+    ]
   }
 ]

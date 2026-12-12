@@ -183,7 +183,10 @@ are listed as open.
    Code changed in pass 4: the ownship fix age (was strictly under 10 s), the ghost hint and the callout
    own-transponder rule (were strictly under 0.2 NM and 300 ft), in both bridges.
 3. **The latest message is the current state of a field**: a message that marks a field unavailable clears the
-   earlier value at once (as for ownship availability, section 2).
+   earlier value at once (as for ownship availability, section 2). Code changed in pass 4, both bridges: a 1090ES
+   velocity message with speed or track unavailable, and a UAT state vector with altitude (code 0) or track
+   unavailable, now clear the earlier value. A UAT geometric altitude alone does not clear the pressure altitude
+   (it is not a pressure altitude, and says nothing about one).
 4. **Time** passed to the core is monotonic (the `sb_feed` and `sb_tick` contract in `core/sbcore.h`; both bridges
    use a monotonic clock). Behaviour for a time earlier than the previous one is not specified and not checked.
 

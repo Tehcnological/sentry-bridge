@@ -13,15 +13,18 @@ Requirements:
   ownship's fix no older than 10 s; only without an Ownship ICAO. 12 to 15 (unused) count as 0 (unknown).
 
 Each condition of each compound decision is shown to matter on its own: a base case where every condition holds,
-and for each condition a case that differs only in it (MC/DC). Altitudes are 25 ft codes; NACp integer codes.
-No document states the distance metric, so the 0.2 NM limit is tested at 0.19 and 0.21 NM, and none says
-whether "for 10 s" counts 10 reports or 10 s between the first and the last, so 9 reports (8 s) and 11 reports
-(10 s) are tested, not 10. "Within 300 ft" is read as inclusive, as the callout limits are (core/sbcore.h).
+and for each condition a case that differs only in it (MC/DC). SPECIFICATION-DECISIONS section 6 fixes the
+boundaries: distance is haversine on a sphere of 3440.065 NM, "within" includes the limit, the hint needs 10
+consecutive one-second output ticks. Exact boundaries: altitudes in 25 ft codes (275, 300, 325 ft); the target
+positions (UAT 24-bit codes, 1090ES odd CPR codes) nearest below and nearest above 0.2 NM from ownship's fix as
+its GDL90 codes place it (verification/independent/p4a_boundary.py; none within 1e-9 NM of the limit, asserted);
+9, 10 and 11 ticks; NACp integer codes.
 """
 import unittest
 
 import harness
 import test_features as tf
+from independent import p4a_boundary as pb
 
 OWN_ALT = 5000
 X = 0xADF00E           # the target's address in the exclusion and hint cases
@@ -103,17 +106,45 @@ class TestOwnshipExclusion(unittest.TestCase):
 
 
 # ------------------------------------------------------------------ ghost hint
-def hints(impl, reports=11, nm=0.05, dfeet=0, nacp=9, own_icao=None, kind="df17", own_seconds=None, target_from=0):
+def hints(impl, reports=11, nm=0.05, dfeet=0, nacp=9, own_icao=None, kind="df17", own_seconds=None, target_from=0,
+          codes=None):
     """Each second t < reports: an ownship report (only while t < own_seconds, if given) and, from target_from, one
-    position of the target; a tick after each. Returns the hint lines that name the target's address."""
+    position of the target; a tick after each. codes, if given, fix the target's position exactly: UAT
+    (lat code, lon code), or 1090ES (even codes, odd codes): the pair in the first second, then the odd message
+    alone (decoded against the target's own position, so every tick sees the odd-grid position).
+    Returns the hint lines that name the target's address."""
     b, logs = bridge(impl, own_icao)
     pos = tf.offset(tf.OWN, 90.0, nm)
     for t in range(reports):
         own = [tf.ownship(nacp=nacp)] if own_seconds is None or t < own_seconds else []
-        tgt = target(kind, X, pos, OWN_ALT + dfeet) if t >= target_from else []
+        if t < target_from:
+            tgt = []
+        elif codes is None:
+            tgt = target(kind, X, pos, OWN_ALT + dfeet)
+        elif kind == "df17":
+            msgs = [pb.airborne_msg(X, *codes[0], 0, feet=OWN_ALT + dfeet)] if t == target_from else []
+            msgs.append(pb.airborne_msg(X, *codes[1], 1, feet=OWN_ALT + dfeet))
+            tgt = [harness.sentry_modes_datagram(m) for m in msgs]
+        else:
+            tgt = [tf.uat_datagram(X, *pb.code_pos(*codes), qualifier=int(kind[4:]), alt_raw=uat_alt_raw(OWN_ALT + dfeet))]
         tf.feed_all(b, own + tgt, 10.0 + t)
         b.tick(10.5 + t)
     return [m for m in logs if "HINT" in m and f"{X:06X}" in m.upper()]
+
+
+OWN_POS = pb.gdl90_quantized(tf.OWN)        # where ownship's fix is, as the Ownship Report codes it
+
+
+def ghost_boundary_cases():
+    """(kwargs, expected hints, distance) for the inputs nearest below and above 0.2 NM, five bearings."""
+    out, skipped = [], 0
+    for bearing in (0.0, 45.0, 90.0, 180.0, 270.0):
+        nominal = pb.offset(OWN_POS, bearing, 0.2)
+        for kind, cands in (("uatq0", pb.uat_cands(nominal)), ("df17", pb.cpr_pair_cands(nominal))):
+            below, above, sk = pb.straddle(cands, OWN_POS, 0.2)
+            skipped += sk
+            out += [({"kind": kind, "codes": below[0]}, 1, below[2]), ({"kind": kind, "codes": above[0]}, 0, above[2])]
+    return out, skipped
 
 
 class TestGhostHint(unittest.TestCase):
@@ -132,8 +163,11 @@ class TestGhostHint(unittest.TestCase):
         self.assert_cases([({}, 1), ({"kind": "uatq0"}, 1), ({"reports": 25}, 1)])
 
     def test_distance(self):
-        self.assert_cases([({"nm": 0.19}, 1), ({"nm": 0.21}, 0), ({"nm": 0.19, "kind": "uatq0"}, 1),
-                           ({"nm": 0.21, "kind": "uatq0"}, 0)])
+        """Within 0.2 NM (inclusive): the coded positions nearest below (hint) and nearest above (none)."""
+        cases, skipped = ghost_boundary_cases()
+        self.assertEqual(skipped, 0)
+        self.assertTrue(all(abs(d - 0.2) < 0.003 for _, _, d in cases))
+        self.assert_cases([(kw, want) for kw, want, _ in cases])
 
     def test_altitude(self):
         """275 and 325 ft above and below (25 ft codes): inside and outside 300 ft under any reading."""
@@ -141,16 +175,15 @@ class TestGhostHint(unittest.TestCase):
                            ({"dfeet": 275, "kind": "uatq0"}, 1), ({"dfeet": 325, "kind": "uatq0"}, 0)])
 
     def test_altitude_exactly_300_ft(self):
-        # Found as a suspected defect by this check (pass 4); fixed in both bridges (SPECIFICATION-DECISIONS 6).
-        # SUSPECTED DEFECT (or a documentation ambiguity): "within 0.2 NM and 300 ft" (SPECIFICATION-DECISIONS
-        # section 2, core/sbcore.h sb_callouts) read as inclusive, as "within SB_CALLOUT_FT" is for callouts
-        # (test_features.TestCalloutBoundaries: exactly 1000 ft is called). Expected: a hint at exactly 300 ft
-        # above or below. Observed in both bridges, 1090ES and UAT: no hint at exactly 300 ft (the limit is
-        # applied as strictly less than 300).
+        """Exactly 300 ft above and below: within 300 ft (inclusive, SPECIFICATION-DECISIONS section 6)."""
+        # Found as a suspected defect by this check in pass 4 (the limit was applied as strictly less than 300);
+        # fixed in both bridges.
         self.assert_cases([({"dfeet": 300}, 1), ({"dfeet": -300}, 1), ({"dfeet": 300, "kind": "uatq0"}, 1)])
 
     def test_duration(self):
-        self.assert_cases([({"reports": 9}, 0), ({"reports": 11}, 1)])
+        """10 consecutive one-second ticks (SPECIFICATION-DECISIONS section 6): 9 none, exactly 10 and 11 one."""
+        self.assert_cases([({"reports": 9}, 0), ({"reports": 10}, 1), ({"reports": 11}, 1),
+                           ({"reports": 9, "kind": "uatq0"}, 0), ({"reports": 10, "kind": "uatq0"}, 1)])
 
     def test_nacp(self):
         """NACp 6 / 7 (the documented threshold), 11 (best), 12 and 15 (unused: unknown)."""
