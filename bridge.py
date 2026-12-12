@@ -524,7 +524,7 @@ class Bridge:
                 self._surface(t, hexmsg, tc, now)
             elif 9 <= tc <= 18 or 20 <= tc <= 22:
                 self._airborne(t, hexmsg, tc, now)
-            elif tc == 19:
+            elif tc == 19 and 1 <= body[4] & 0x7 <= 4:   # subtypes 0 and 5-7 are reserved (DO-260B)
                 spd, ang, vr, kind = pms.adsb.velocity(hexmsg)
                 if spd is not None:
                     t.gs_kt, t.gs_t, t.spd_type = spd, now, {"IAS": 1, "TAS": 2}.get(kind, 0)

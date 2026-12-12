@@ -129,7 +129,8 @@ Start with every field zero. `sub` = ME bits 5..7.
   if ME bit 13 is 1 and `ns` if ME bit 24 is 1 (call them `we` and `sn`, as longs).
   `spd = (double)(long)sqrt((double)(sn * sn + we * we))` (truncated), `has_spd = 1`.
   `t = atan2((double)we, (double)sn) * DEG`; `trk = t >= 0 ? t : t + 360`, `has_trk = 1`.
-- Any other `sub` (airspeed): `gs_type = 0`. If ME bit 13 is 1: `trk = (ME bits 14..23)
+- `sub` 3 or 4 (airspeed; this function also treats 0 and 5..7 this way, but `sbd_decode_modes` and both
+  bridges ignore a type code 19 message whose `sub` is 0 or 5..7, which DO-260B reserves): `gs_type = 0`. If ME bit 13 is 1: `trk = (ME bits 14..23)
   / 1024.0 * 360.0`, `has_trk = 1`. `as` = ME bits 25..34; if non-zero: `as - 1`, times 4
   if `sub == 4`, as `spd` (double), `has_spd = 1`.
 - Vertical rate, for every `sub`: `vr` = ME bits 37..45; if non-zero:

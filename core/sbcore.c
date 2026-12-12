@@ -721,7 +721,7 @@ static void raw_modes(sb_bridge *b, const uint8_t *msg, size_t len, double now) 
             b->stats.modes_other++;
             logf_(b, "decode error %06X tc=%d: Incorrect or inconsistent message types", icao, tc);
         }
-    } else if (tc == 19) {
+    } else if (tc == 19 && ME(m, 5, 3) >= 1 && ME(m, 5, 3) <= 4) { /* subtypes 0 and 5-7 are reserved */
         sbd_velocity v;
         sbd_airborne_velocity(m, &v);
         if (v.has_spd) {
