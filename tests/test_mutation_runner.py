@@ -141,6 +141,40 @@ class Targeting(unittest.TestCase):
         self.assertEqual(mutation.in_lines(out, "1-6,10"), [])
 
 
+class Gates(unittest.TestCase):
+    """run_suite: existing tests, then (C files) the CI sanitizer gate, then the verification checks; first failure wins."""
+
+    def run_with(self, failing, **kw):
+        calls = []
+
+        def fake(argv, **_):
+            name = ("asan-verification" if "--verification" in argv else
+                    "sanitizers" if "tools/test_sanitizers.py" in argv else
+                    "verification" if "verification/run.py" in argv else "existing")
+            calls.append(name)
+            return type("R", (), {"returncode": 1 if name in failing else 0})()
+        real = mutation.subprocess.run
+        mutation.subprocess.run = fake
+        try:
+            status = mutation.run_suite(Path("."), {}, ["m"], True, **kw)
+        finally:
+            mutation.subprocess.run = real
+        return status, calls
+
+    def test_order_and_labels(self):
+        self.assertEqual(self.run_with(set(), sanitizers=True),
+                         ("survived", ["existing", "sanitizers", "verification", "asan-verification"]))
+        self.assertEqual(self.run_with({"asan-verification"}, sanitizers=True)[0], "killed:verification")
+        self.assertEqual(self.run_with({"existing"}, sanitizers=True), ("killed:existing", ["existing"]))
+        self.assertEqual(self.run_with({"sanitizers"}, sanitizers=True), ("killed:sanitizers", ["existing", "sanitizers"]))
+        self.assertEqual(self.run_with({"verification"}, sanitizers=True)[0], "killed:verification")
+        self.assertEqual(self.run_with({"sanitizers", "asan-verification"}),
+                         ("survived", ["existing", "verification"]))   # Python files: no sanitizer gates
+
+    def test_the_sanitizer_gate_is_in_the_fingerprint(self):
+        self.assertIn("tools/test_sanitizers.py", Path(mutation.__file__).read_text())
+
+
 class Scope(unittest.TestCase):
     """score.py: each mutant goes to its containing function, and scope.json decides critical or not."""
     SRC = "int crit(int a) {\n    return a < 1;\n}\nvoid logf_(int x) {\n    x = 2;\n}\n"

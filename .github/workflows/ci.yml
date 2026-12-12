@@ -205,6 +205,8 @@ jobs:
           SBCORE_LIB: build/v/libsbcore.so
           SBCORE256_LIB: build/v/libsbcore256.so
         run: python verification/run.py --report dist/verification-report.json
+      - name: Independent checks under ASan and UBSan (memory errors the checks' inputs reach)
+        run: python tools/test_sanitizers.py --verification
       - name: Test integrity against the base commit
         if: github.event_name == 'pull_request'
         env:

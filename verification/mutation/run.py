@@ -197,17 +197,29 @@ def resume_match(picked, previous_results, candidates=None):
     return out
 
 
-def run_suite(tree, env, modules, with_verification):
+def run_suite(tree, env, modules, with_verification, sanitizers=False):
+    """sanitizers: also run the existing CI gate tools/test_sanitizers.py (ASan and UBSan over the C core), as
+    the required CI check does, so a C mutant that only corrupts memory is judged as CI would judge it."""
     if modules:
         r = subprocess.run([sys.executable, "-m", "unittest", *modules], cwd=tree / "tests", env=env,
                            capture_output=True, text=True, timeout=600)
         if r.returncode:
             return "killed:existing"
+    if modules and sanitizers:
+        r = subprocess.run([sys.executable, "tools/test_sanitizers.py"], cwd=tree, capture_output=True, text=True,
+                           timeout=900)
+        if r.returncode:
+            return "killed:sanitizers"
     if with_verification:
         r = subprocess.run([sys.executable, "verification/run.py", "--report", str(tree / "dist" / "v.json")],
                            cwd=tree, env=env, capture_output=True, text=True, timeout=600)
         if r.returncode:
             return "killed:verification"
+        if sanitizers:   # the CI Verification job also runs the checks under ASan and UBSan
+            r = subprocess.run([sys.executable, "tools/test_sanitizers.py", "--verification"], cwd=tree,
+                               capture_output=True, text=True, timeout=900)
+            if r.returncode:
+                return "killed:verification"
     return "survived"
 
 
@@ -228,11 +240,13 @@ def _env(build):
                 SBDECODE_BIN=str(build / "sbdecode"), SENTRY_JNI_LIB=str(build / "libsbjni.so"))
 
 
-def baseline(workdir):
-    """The unmutated tree must pass both suites, or every mutant would count as killed."""
+def baseline(workdir, sanitizers=False):
+    """The unmutated tree must pass both suites (and the sanitizer gate for a C file), or every mutant would
+    count as killed."""
     tree = worker_tree(workdir, "base")
     env = _env(tree / "build" / "m")
-    return run_suite(tree, env, EXISTING, False) == "survived" and run_suite(tree, env, [], True) == "survived"
+    return (run_suite(tree, env, EXISTING, False, sanitizers) == "survived"
+            and run_suite(tree, env, [], True, sanitizers) == "survived")
 
 
 SLOTS = queue.Queue()
@@ -266,9 +280,11 @@ def _evaluate(job, n):
             entry["status"] = "stillborn"
         else:
             try:
-                existing = previous["existing"] if previous else run_suite(tree, env, EXISTING, False)
+                existing = previous["existing"] if previous else run_suite(tree, env, EXISTING, False,
+                                                                           rel.endswith((".c", ".h")))
                 entry["existing"] = existing
-                entry["status"] = existing if existing != "survived" else run_suite(tree, env, [], True)
+                entry["status"] = existing if existing != "survived" else run_suite(
+                    tree, env, [], True, rel.endswith((".c", ".h")))
             except subprocess.TimeoutExpired:
                 entry["status"] = entry["existing"] = "killed:timeout"
     finally:
@@ -280,7 +296,7 @@ def fingerprint():
     """SHA-256 over everything that decides a verdict: the production sources and both suites."""
     h = hashlib.sha256()
     for path in sorted(p for pattern in ("*.py", "core/*", "cli/*", "firmware/common/*", "tests/**/*", "verification/**/*",
-                                         "CMakeLists.txt")
+                                         "CMakeLists.txt", "tools/test_sanitizers.py")
                        for p in ROOT.glob(pattern)
                        if p.is_file() and "__pycache__" not in p.parts and p.suffix not in (".pyc",)):
         h.update(path.relative_to(ROOT).as_posix().encode() + b"\0" + path.read_bytes() + b"\0")
@@ -328,7 +344,7 @@ def main(argv=None):
     equivalent = {(e["file"], e["text"], e["op"]): e["reason"]
                   for e in json.loads((HERE / "equivalent.json").read_text())["equivalent"]}
     workdir = args.workdir or Path(tempfile.mkdtemp(prefix="sb-mut-"))
-    if not baseline(workdir):
+    if not baseline(workdir, rel.endswith((".c", ".h"))):
         print("The unmutated tree fails a suite; no score is valid", file=sys.stderr)
         return 1
     previous = json.loads(args.resume.read_text())["results"] if args.resume else []
