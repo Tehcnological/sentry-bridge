@@ -22,12 +22,15 @@ defaults:
     shell: bash
 
 env:
-  # The Sideload UI tests run in two shards. Shard 1 runs these slow ones; shard 2 runs all the others, so
-  # a new test always runs. Measured 2026-11/12: shard 2 takes 1.4 to 1.9 times shard 1 (up to 41 min of
-  # test time). Rebalance from the ios-ui-durations artifacts: python tools/ios_ui_shards.py <files>.
+  # The Sideload UI tests run in two shards. Shard 1 runs these; shard 2 runs all the others, so a new test
+  # always runs. Balanced 2026-12 on the median of two CI runs' per-test durations (predicted 14.0 and 13.9
+  # min of test time). Rebalance from the ios-ui-durations artifacts: python tools/ios_ui_shards.py <files>.
   UI_SHARD_1: >-
-    testCompatibilityNoticeBeforeStart testAlwaysLocationNoteHasOneVisibleContext testKeepRunningChooser
-    testThisDeviceSwitchAndEFBList
+    testAlwaysLocationNoteHasOneVisibleContext testCompatibilityNoticeBeforeStart
+    testFindEFBReceiveAndUseWhileStopped testLayoutsAndAccessibilityLabels testLicensesShowBundledTexts
+    testLocationGrantStartsAndRevocationStopsLiveCheck testLocationNoteAsksAgainWhenPromptWasDismissed
+    testLocationNoteNamesWhileUsing testRotationKeepsEditingFocus testRunningDiscoverySamplesCacheAfterDelayedObserver
+    testSavedRoutingSurvivesRelaunch testStartAsksForUndecidedLocation testSyntheticUDPRoundTrip
   # The Lite build differs only in keep-running modes, Bridge Session, intents, backgrounding and location.
   # It skips these tests of shared screens, which the Sideload build runs; a new test runs in both.
   UI_LITE_SKIP: >-
