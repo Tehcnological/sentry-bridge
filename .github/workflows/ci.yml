@@ -88,7 +88,12 @@ jobs:
           # Anything unclear (manual run, new or rewritten history, no files) runs everything.
           code=true; ios_ui=true
           if [ -n "$range" ] && files=$(git diff --name-only "$range") && [ -n "$files" ]; then
-            if ! printf '%s\n' "$files" | grep -qvE '^docs/|\.md$'; then code=false; fi
+            # Docs-only changes skip the code jobs, except protected documents (verification/policy.json), whose
+            # changes the Verification job's integrity step must see.
+            if ! printf '%s\n' "$files" | grep -qvE '^docs/|\.md$' &&
+               ! printf '%s\n' "$files" | grep -qE '^verification/|^docs/Decoder-Spec\.md$|^\.github/|^tests/|^ios/tests/'; then
+              code=false
+            fi
             # The ~30 min simulator UI tests run on a pull request only when the app or this workflow
             # changes; core changes still get the iOS build and adapter tests, and master runs them all.
             if [ "$EVENT" = pull_request ] && ! printf '%s\n' "$files" | grep -qE '^ios/|^\.github/workflows/ci\.yml$'; then
@@ -204,6 +209,8 @@ jobs:
         env:
           SBCORE_LIB: build/v/libsbcore.so
           SBCORE256_LIB: build/v/libsbcore256.so
+          SENTRY_BRIDGE_BIN: build/v/sentry-bridge
+          SBDECODE_BIN: build/v/sbdecode
         run: python verification/run.py --report dist/verification-report.json
       - name: Independent checks under ASan and UBSan (memory errors the checks' inputs reach)
         run: python tools/test_sanitizers.py --verification

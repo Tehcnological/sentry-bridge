@@ -263,16 +263,18 @@ def evaluate(job):
 
 def _evaluate(job, n):
     workdir, rel, lines, mutant, previous = job
-    tree = worker_tree(workdir, n)
-    path = tree / rel
-    original = path.read_bytes()
-    path.write_bytes(apply(lines, mutant).encode())
-    build = tree / "build" / "m"
-    env = _env(build)
     line, col, label = key(mutant)
     entry = {"line": line, "col": col, "op": label, "text": lines[mutant[0]].strip()}
     if previous and previous.get("existing", previous["status"]) != "survived":
         return dict(entry, status=previous["status"], existing=previous.get("existing", previous["status"]))
+    tree = worker_tree(workdir, n)
+    path = tree / rel
+    # The unmutated file comes from the source tree, not the worker tree, so a mutant left behind by an
+    # interrupted run in a reused workdir cannot carry over into later verdicts.
+    original = (ROOT / rel).read_bytes()
+    path.write_bytes(apply(lines, mutant).encode())
+    build = tree / "build" / "m"
+    env = _env(build)
     try:
         if rel.endswith((".c", ".h")) and subprocess.run(
                 ["cmake", "--build", str(build), "--parallel", "2", "--target", "sbcore_shared", "sbcore256_shared",

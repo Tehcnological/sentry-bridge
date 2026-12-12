@@ -171,6 +171,18 @@ class Gates(unittest.TestCase):
         self.assertEqual(self.run_with({"sanitizers", "asan-verification"}),
                          ("survived", ["existing", "verification"]))   # Python files: no sanitizer gates
 
+    def test_a_resumed_verdict_never_touches_a_worker_tree(self):
+        """A mutant whose earlier result already killed it returns before any tree is written (a mutant written
+        and not restored would pollute every later verdict in that tree)."""
+        real = mutation.worker_tree
+        mutation.worker_tree = lambda *a: self.fail("worker tree used for a resumed verdict")
+        try:
+            lines, out = mutation.sites(write(C_FIXTURE, ".c"))
+            got = mutation._evaluate((Path("."), "x.c", lines, out[0], {"status": "killed:existing"}), 0)
+        finally:
+            mutation.worker_tree = real
+        self.assertEqual(got["status"], "killed:existing")
+
     def test_the_sanitizer_gate_is_in_the_fingerprint(self):
         self.assertIn("tools/test_sanitizers.py", Path(mutation.__file__).read_text())
 
