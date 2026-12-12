@@ -5,6 +5,7 @@ Coverage is checked against oracles written independently of the runner's regula
 tokenize module, and a character-level C scanner below that knows comments, strings and character constants.
 """
 import io
+import json
 import re
 import sys
 import tempfile
@@ -150,6 +151,19 @@ class Resume(unittest.TestCase):
     def test_a_result_for_another_column_is_never_used(self):
         prev = [{"line": 21, "col": 99, "op": "const 0->1", "status": "killed:existing"}]
         self.assertEqual(mutation.resume_match(self.MUTANTS, prev), [None, None, None])
+
+
+class Checkpoint(unittest.TestCase):
+    def test_finished_results_are_reused_only_for_the_same_tree(self):
+        path = Path(tempfile.mkdtemp()) / "cp.jsonl"
+        row = {"line": 10, "col": 5, "op": "rel_boundary <-><=", "status": "killed:existing"}
+        path.write_text('{"fingerprint": "abc", "file": "x.c"}\n' + json.dumps(row) + "\n")
+        self.assertEqual(mutation.load_checkpoint(path, "abc"), {(10, 5, "rel_boundary <-><="): row})
+        self.assertEqual(mutation.load_checkpoint(path, "other tree"), {})
+        self.assertEqual(mutation.load_checkpoint(path.with_name("missing"), "abc"), {})
+
+    def test_fingerprint_is_a_sha256(self):
+        self.assertRegex(mutation.fingerprint(), r"^[0-9a-f]{64}$")
 
 
 class Coverage(unittest.TestCase):

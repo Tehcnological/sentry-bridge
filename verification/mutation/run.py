@@ -13,6 +13,7 @@ operator, with a written reason) is excluded from the score and reported separat
 """
 import argparse
 import concurrent.futures
+import hashlib
 import json
 import queue
 import os
@@ -22,6 +23,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -234,6 +236,7 @@ def baseline(workdir):
 
 
 SLOTS = queue.Queue()
+CHECKPOINT_LOCK = threading.Lock()
 
 
 def evaluate(job):
@@ -273,6 +276,27 @@ def _evaluate(job, n):
     return entry
 
 
+def fingerprint():
+    """SHA-256 over everything that decides a verdict: the production sources and both suites."""
+    h = hashlib.sha256()
+    for path in sorted(p for pattern in ("*.py", "core/*", "cli/*", "firmware/common/*", "tests/**/*", "verification/**/*",
+                                         "CMakeLists.txt")
+                       for p in ROOT.glob(pattern)
+                       if p.is_file() and "__pycache__" not in p.parts and p.suffix not in (".pyc",)):
+        h.update(path.relative_to(ROOT).as_posix().encode() + b"\0" + path.read_bytes() + b"\0")
+    return h.hexdigest()
+
+
+def load_checkpoint(path, fp):
+    """Finished results of an interrupted run of the same tree (same fingerprint), keyed by mutant identity."""
+    if not path or not path.exists():
+        return {}
+    rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    if not rows or rows[0].get("fingerprint") != fp:
+        return {}
+    return {(r["line"], r["col"], r["op"]): r for r in rows[1:]}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("file")
@@ -283,6 +307,8 @@ def main(argv=None):
     parser.add_argument("--report", type=Path)
     parser.add_argument("--workdir", type=Path)
     parser.add_argument("--resume", type=Path, help="earlier report: reuse its results for the existing suite")
+    parser.add_argument("--checkpoint", type=Path, help="append each finished result here; a rerun of the same tree "
+                                                        "(same fingerprint) skips mutants already finished")
     args = parser.parse_args(argv)
     rel = Path(args.file).as_posix()
     lines, cands = sites(ROOT / rel)
@@ -296,9 +322,23 @@ def main(argv=None):
     previous = json.loads(args.resume.read_text())["results"] if args.resume else []
     for n in range(args.jobs):
         SLOTS.put(n)
-    jobs = [(workdir, rel, lines, m, hit) for m, hit in zip(picked, resume_match(picked, previous, cands))]
+    fp = fingerprint()
+    done = load_checkpoint(args.checkpoint, fp)
+    if args.checkpoint and not done:
+        args.checkpoint.write_text(json.dumps({"fingerprint": fp, "file": rel}) + "\n")
+    todo = [(m, hit) for m, hit in zip(picked, resume_match(picked, previous, cands)) if key(m) not in done]
+    jobs = [(workdir, rel, lines, m, hit) for m, hit in todo]
+
+    def run_and_record(job):
+        entry = evaluate(job)
+        if args.checkpoint:
+            with CHECKPOINT_LOCK, args.checkpoint.open("a") as fh:
+                fh.write(json.dumps(entry) + "\n")
+        return entry
+
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        results = list(pool.map(evaluate, jobs))
+        fresh = {key(m): r for (m, _), r in zip(todo, pool.map(run_and_record, jobs))}
+    results = [done.get(key(m)) or fresh[key(m)] for m in picked]
     for r in results:
         reason = equivalent.get((rel, r["text"], r["op"]))
         if reason and r["status"] == "survived":
