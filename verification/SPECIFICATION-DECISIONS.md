@@ -218,3 +218,27 @@ are listed as open.
 | O5 | Surface NIC in version 2 ignores supplements A and C (reported NIC lower than true: conservative); version 3 to 7 handling | `test_p4_modes_typecodes` (expected failure) | Needs DO-260B; the supplement-C field is not decoded today |
 | O6 | UAT qualifier 6 is treated as an ICAO address for ownship exclusion; dump978 calls 6 reserved | `test_p4_ownship` (expected failure) | Needs DO-282B |
 | O7 | aircraft.json `type` for DF18 CF 0 is `adsb_icao`; dump1090's README-json gives `adsb_icao_nt` | `test_p4_feeds` (expected failure) | Low consequence (a label); track the DF per target if wanted |
+
+## 7. Target table: admission and eviction (pass 4, recorded from the design, proposed)
+
+No specification covers this; it is product design, recorded here from the design comments in `core/sbcore.c`
+and `bridge.py` so that it can be checked. Proposed for owner review; a check against it proves the design holds,
+not that it is the right design.
+
+The table holds `SB_MAX_TARGETS` targets (1024; 256 in microcontroller builds; the Python bridge 1024). A target
+silent for more than 60 s is removed. When a message arrives from an address not in the table:
+1. A free slot, if any, is used (the lowest).
+2. Otherwise a victim is chosen by this order (first that applies, ties to the lowest slot):
+   a. a target not being reported (lost, stale beyond the output staleness, or never positioned and first heard
+      more than 10 s ago), the one heard least recently;
+   b. when more than 32 targets are still collecting their first position (first heard under 10 s ago, no
+      position yet: "acquiring"), the acquiring target first heard earliest;
+   c. a positioned, reported target: the one farthest from the reference (ownship or `--ref`); without a reference,
+      the one heard least recently;
+   d. an acquiring target (when 32 or fewer are acquiring), the one first heard earliest.
+3. When the victim chosen under 2b was first heard under 2 s ago, the newcomer is refused instead (so newcomers
+   cannot evict each other faster than any can collect a pair), unless the newcomer's own message places it at
+   once (single-message placement against the reference, section 6; UAT always). After a refusal, newcomers that
+   cannot be placed at once are refused without a scan until that victim has had its 2 s.
+Boundaries: 32 and 33 acquiring targets; first heard 10 s ago (acquiring ends at 10 s); residence 2 s; 60 s silence;
+the output staleness; equal keys (lowest slot).
