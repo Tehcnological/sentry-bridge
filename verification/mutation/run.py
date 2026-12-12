@@ -27,7 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 EXISTING = ["test_core_parity", "test_traffic_semantics", "test_sbdecode", "test_uat", "test_bridge_uat",
-            "test_firmware_common", "test_bridge"]
+            "test_firmware_common", "test_bridge", "test_ownship_policy"]
 IGNORE = shutil.ignore_patterns(".git", "build", "dist", "__pycache__", ".venv", ".local-tools", "local-signing",
                                 ".claude", ".gradle")
 
