@@ -233,7 +233,7 @@ class Bridge:
     # ----------------------------------------------------------- reference position
     def own_for(self, now: float, min_nic: int = 0, min_nacp: int = 0) -> bool:
         """Ownship position fit for one use: available, under 10 s old, NIC and NACp at least these."""
-        return (self.own_lat is not None and now - self.own_t < 10
+        return (self.own_lat is not None and now - self.own_t <= 10
                 and self.own_nic >= min_nic and self.own_nacp >= min_nacp)
 
     def ref_position(self, now: float):
@@ -286,7 +286,7 @@ class Bridge:
                 t.called = False
                 continue
             if t.called or d > CALLOUT_NM or abs(dalt) > CALLOUT_FT or (
-                    self.ownship_icao is None and d < 0.2 and abs(dalt) < 300):
+                    self.ownship_icao is None and d <= 0.2 and abs(dalt) <= 300):
                 continue    # without an Ownship ICAO, inside 0.2 NM and 300 ft is ownship's own transponder
             clock = round(((bearing_deg(self.own_lat, self.own_lon, t.lat, t.lon) - self.own_trk) % 360.0) / 30) % 12
             h = round(dalt / 100) * 100
@@ -689,7 +689,7 @@ class Bridge:
         key = (t.addr_type, t.icao)
         if key in self._ghost_reported:
             return
-        close = dist_nm(self.own_lat, self.own_lon, t.lat, t.lon) < 0.2 and abs(t.alt_ft - self.own_alt) < 300
+        close = dist_nm(self.own_lat, self.own_lon, t.lat, t.lon) <= 0.2 and abs(t.alt_ft - self.own_alt) <= 300
         self._ghost_hits[key] = self._ghost_hits.get(key, 0) + 1 if close else 0
         if self._ghost_hits[key] >= 10:
             self._ghost_reported.add(key)
@@ -882,6 +882,7 @@ def flight_export(log: bytes, kml: bool) -> tuple[int, int, str]:
                 out.append("<trkseg>\n")
                 for utc, lat, lon, alt in seg:
                     ele = f"<ele>{alt * 0.3048:.1f}</ele>" if alt is not None else ""
+                    lon = lon - 360 if lon >= 180 else lon   # GPX 1.1 longitude is -180 <= lon < 180
                     out.append(f'<trkpt lat="{lat:.6f}" lon="{lon:.6f}">{ele}<time>{_iso_utc(utc)}</time></trkpt>\n')
                 out.append("</trkseg>\n")
         out.append("</MultiGeometry></Placemark>\n" if kml else "</trk>\n")

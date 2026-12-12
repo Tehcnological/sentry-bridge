@@ -478,7 +478,7 @@ static sb_target *find_target(sb_bridge *b, uint32_t icao, int addr_type) {
 /* Ownship position fit for one use: available, under 10 s old, and integrity (NIC) and accuracy (NACp) at
    least min_nic and min_nacp (ICD Table 10; 0 is unknown). verification/SPECIFICATION-DECISIONS.md section 2. */
 static int own_for(const sb_bridge *b, double now, int min_nic, int min_nacp) {
-    return b->has_own && now - b->own_t < 10 && b->own_nic >= min_nic && b->own_nacp >= min_nacp;
+    return b->has_own && now - b->own_t <= 10 && b->own_nic >= min_nic && b->own_nacp >= min_nacp;
 }
 #define OWN_REF_NIC 1      /* CPR reference and range plot: containment under 20 NM */
 #define OWN_CALLOUT_NIC 5  /* callouts: not degraded per the ICD's MFD recommendation (NIC or NACp 4 or lower) */
@@ -919,7 +919,7 @@ static void ghost_check(sb_bridge *b, sb_target *t, double now) {
     if ((t->addr_type != 0 && t->addr_type != 2) || b->cfg.ownship_icao >= 0 ||
         !own_for(b, now, 0, OWN_GHOST_NACP) || !t->has_alt || !b->has_own_alt) return;
     if (t->ghost_reported) return;
-    close = dist_nm(b->own_lat, b->own_lon, t->lat, t->lon) < 0.2 && abs(t->alt_ft - b->own_alt) < 300;
+    close = dist_nm(b->own_lat, b->own_lon, t->lat, t->lon) <= 0.2 && abs(t->alt_ft - b->own_alt) <= 300;
     t->ghost_hits = close ? (uint16_t)(t->ghost_hits + 1) : 0;
     if (t->ghost_hits >= 10) {
         t->ghost_reported = 1;
@@ -1297,6 +1297,7 @@ static void write_track(const flight_out *o, const char *log, size_t len, const 
             emitf(o, "%.6f,%.6f,%.1f\n", pt.lon, pt.lat, pt.has_alt ? pt.alt_ft * 0.3048 : 0.0);
         } else {
             iso_utc(pt.utc, when);
+            if (pt.lon >= 180) pt.lon -= 360; /* GPX 1.1 longitude is -180 <= lon < 180 */
             if (pt.has_alt) emitf(o, "<trkpt lat=\"%.6f\" lon=\"%.6f\"><ele>%.1f</ele><time>%s</time></trkpt>\n",
                                   pt.lat, pt.lon, pt.alt_ft * 0.3048, when);
             else emitf(o, "<trkpt lat=\"%.6f\" lon=\"%.6f\"><time>%s</time></trkpt>\n", pt.lat, pt.lon, when);
@@ -1500,7 +1501,7 @@ int sb_callouts(sb_bridge *b, double now, char *buf, size_t cap) {
         dalt = (long)t->alt_ft - b->own_alt;
         if (d > SB_CALLOUT_CLEAR_NM || labs(dalt) > SB_CALLOUT_CLEAR_FT) { t->called = 0; continue; }
         if (t->called || d > SB_CALLOUT_NM || labs(dalt) > SB_CALLOUT_FT ||
-            (b->cfg.ownship_icao < 0 && d < 0.2 && labs(dalt) < 300)) continue; /* without an Ownship ICAO: our own transponder */
+            (b->cfg.ownship_icao < 0 && d <= 0.2 && labs(dalt) <= 300)) continue; /* without an Ownship ICAO: our own transponder */
         clock = pyround(pymod_d(bearing_deg(b->own_lat, b->own_lon, t->lat, t->lon) - b->own_trk, 360.0) / 30) % 12;
         h = pyround(dalt / 100.0) * 100;
         if (h) snprintf(height, sizeof height, "%ld feet %s", labs(h), h > 0 ? "above" : "below");

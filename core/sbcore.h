@@ -172,7 +172,8 @@ void sb_range_reset(sb_bridge *b);
 /* Log lines, LF-terminated: "O,utc,lat,lon,alt" for ownship (the Sentry's GPS fix, no older than 10 s, any NIC), then
    "T,utc,id,callsign,lat,lon,alt" for each target sb_tick() reports within SB_FLIGHT_NM. utc: whole seconds
    from the utc argument; id: six hex digits, after "~" for an address that is not ICAO; alt: pressure altitude
-   in feet, blank when unknown or on the ground. Writes nothing without a fix or when utc is outside
+   in feet, blank when unknown (a traffic line also when the target is on the ground; the ownship line keeps the
+   ownship's altitude on the ground). Writes nothing without a fix or when utc is outside
    SB_FLIGHT_MIN_UTC to SB_FLIGHT_MAX_UTC (a clock that was never set). Whole lines only, as many as
    fit in cap (64 KiB holds a full table); returns the length written (NUL-terminated). */
 int sb_flight_points(const sb_bridge *b, double now, double utc, char *buf, size_t cap);

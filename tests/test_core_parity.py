@@ -224,7 +224,8 @@ class TestParity(unittest.TestCase):
         first_line = full.split("\n")[0] + "\n"
         self.assertEqual(c.flight_points(2_011.0, UTC0, cap=len(first_line) + 1), first_line)
         self.assertEqual(c.flight_points(2_011.0, UTC0, cap=len(first_line)), "")
-        self.assertEqual(c.flight_points(2_021.0, UTC0), "")   # fix older than 10 s
+        self.assertEqual(c.flight_points(2_021.25, UTC0), "")   # fix older than 10 s (exactly 10 s is still used)
+        self.assertTrue(c.flight_points(2_021.0, UTC0))
         self.assertEqual(sbcore_ffi.CBridge(LIB).flight_points(0.0, UTC0), "")
 
     def test_traffic_callouts(self):
