@@ -163,3 +163,55 @@ It is not a claim of conformance to DO-282B. Open questions:
 | UAT-GROUND-SPEED-SPARE-BIT | Ground speed magnitude code 0 with the spare bit set | No speed (dump978 reads 65535 kt; judged an oracle defect, unconfirmed) |
 | (no entry) | Emitter category coding, NIC from the UAT header, vertical-rate source bit, TIS-B and ADS-R qualifiers | Checked against dump978 only |
 | (no entry) | FIS-B uplink content (weather, NOTAMs) | Passed through, not decoded; Reed-Solomon only |
+
+## 6. Boundary conventions and documentation gaps (pass 4, proposed, awaiting owner review)
+
+The independent check authors of pass 4 worked from the documentation only and listed every value or rule they
+needed that no document stated. Each is decided here by a stated principle, not by reading the code; where the
+code disagreed, the code was changed. Items that need DO-260B or DO-282B (not in hand), or are product trade-offs,
+are listed as open.
+
+**General conventions.**
+1. **Distance** is the great-circle distance on a sphere of radius 3440.065 NM (6371 km, the conventional mean
+   Earth radius), by the haversine formula. **Bearing** is the initial great-circle bearing, 0 to 360 degrees
+   clockwise from true north. Every NM limit below uses this metric.
+2. **"Within X"** includes X; **"beyond X"**, **"more than X"** and **"older than X"** exclude it; **"under X"** and
+   **"less than X"** exclude X. Applied to: the jump gate (rejected beyond the limit), the 10 s even/odd pair window
+   (within), the ownship fix age (a fix no older than 10 s is used; exactly 10 s is used), the ownship-ghost hint
+   and the callout own-transponder rule (within 0.2 NM and 300 ft, both inclusive), callouts (within 2 NM and
+   1000 ft), output staleness (section 4).
+   Code changed in pass 4: the ownship fix age (was strictly under 10 s), the ghost hint and the callout
+   own-transponder rule (were strictly under 0.2 NM and 300 ft), in both bridges.
+3. **The latest message is the current state of a field**: a message that marks a field unavailable clears the
+   earlier value at once (as for ownship availability, section 2).
+4. **Time** passed to the core is monotonic (the `sb_feed` and `sb_tick` contract in `core/sbcore.h`; both bridges
+   use a monotonic clock). Behaviour for a time earlier than the previous one is not specified and not checked.
+
+**Specific values.**
+
+| Gap | Decision | Source of the value |
+|---|---|---|
+| Jump-gate window | The gate applies while the last accepted position is under 30 s old (exactly 30 s: not applied) | Section 3 wording; `requirements.json` REQ-SPEED-GATE `window_s` |
+| Local decode against the target's own position | Used while that position is under 60 s old, and accepted within 170 NM of it | Section 4; `core/sbdecode.h` (170 NM) |
+| Single-message airborne placement (`--ref` or ownship) | Accepted within 60 NM of the reference | `docs/Command-Line.md` (60 NM). Rests on the radio-range assumption in open item O2 |
+| Global (pair) fix range | Rejected beyond 300 NM of the reference when a reference exists | Code comment only until now; open item O2 |
+| Single-message surface placement | Currently: under 40 NM of the reference (the target's own recent position, ownship or `--ref`) | Recorded, not ratified: open item O1 |
+| Ownship-ghost hint duration | 10 consecutive output ticks (one per second) with the target within the limits; then once per target | "for 10 s" in section 2 |
+| Address types that can be ownship | GDL90 address types 0 (ADS-B ICAO) and 2 (TIS-B ICAO): the reports that carry an ICAO address | ICD 3.5.1.2 |
+| DF17 CA values 1 to 3 (reserved) | The message is decoded: CA describes the transponder, not the ME field | DO-260B ME formats do not depend on CA |
+| TC 28 and TC 29 | Not used (emergency comes only from UAT; NACp only from TC 31) | Product scope |
+| ADS-B version 3 to 7 in TC 31 | Open item O5 | DO-260B not in hand |
+| GPX longitude | Written as -180 <= lon < 180 (GPX 1.1 `longitudeType`); 180 is written as -180. Code changed in pass 4 | GPX 1.1 schema |
+| Ownship line altitude in the flight log | The ownship line carries the ownship's reported altitude whenever one is known, on the ground or not; "blank on the ground" applies to traffic lines | Clarification of `core/sbcore.h` |
+
+**Open items (owner decision or specification needed).**
+
+| Id | Question | Evidence | Recommendation |
+|---|---|---|---|
+| O1 | Surface targets are placed only from single messages, under 40 NM of a reference. One surface CPR zone is 90 NM, so a surface target heard beyond 50 NM is shown about 90 NM minus its distance from the reference, wrong by 35 NM or more. From an aircraft at altitude, surface traffic 55 NM away can be received | `test_p4_surface.TestSurfaceRange` (expected failures): 55 to 200 NM misplaced by 90 to 185 NM; pairs at 59 NM misplaced by 90 to 94 NM | Decode surface even/odd pairs (the pair resolves the zone with any reference within about 2,700 NM), and accept single-message placement only against the target's own recent position. Cost: a surface target appears after a pair instead of after one message |
+| O2 | Single-message airborne placement accepts 60 NM from the reference because a target beyond 300 NM is assumed out of radio range (60 + 300 = one zone, 360 NM). A target received from beyond 300 NM is shown about 360 NM from where it is | `test_p4_tracker.TestNoAliasPlacement` (expected failure): 302 to 418 NM shown 12 to 60 NM from the reference | Document the assumption for users, or require a pair before first placement (cost: a target appears after a pair) |
+| O3 | NL near 87 degrees: both bridges use NL 2 within 0.00087 degrees of 87 (pyModeS's tolerance, which the Python reference uses); DO-260B gives NL 1 above 87 | `test_p4_cpr.TestPolar.test_just_above_87` (expected failure) | Exact comparison in both bridges (Python would need its own NL instead of pyModeS's); exposure is a band about 0.05 NM wide at 87 degrees |
+| O4 | DF18 CF 2 (and CF 6) with IMF = 1: a track-file number is reported as an ICAO address | `test_p4_modes_typecodes` (expected failure); IMF position from secondary sources | Needs DO-260B |
+| O5 | Surface NIC in version 2 ignores supplements A and C (reported NIC lower than true: conservative); version 3 to 7 handling | `test_p4_modes_typecodes` (expected failure) | Needs DO-260B; the supplement-C field is not decoded today |
+| O6 | UAT qualifier 6 is treated as an ICAO address for ownship exclusion; dump978 calls 6 reserved | `test_p4_ownship` (expected failure) | Needs DO-282B |
+| O7 | aircraft.json `type` for DF18 CF 0 is `adsb_icao`; dump1090's README-json gives `adsb_icao_nt` | `test_p4_feeds` (expected failure) | Low consequence (a label); track the DF per target if wanted |
