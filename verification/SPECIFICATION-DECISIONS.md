@@ -218,6 +218,9 @@ are listed as open.
 | O5 | Surface NIC in version 2 ignores supplements A and C (reported NIC lower than true: conservative); version 3 to 7 handling | `test_p4_modes_typecodes` (expected failure) | Needs DO-260B; the supplement-C field is not decoded today |
 | O6 | UAT qualifier 6 is treated as an ICAO address for ownship exclusion; dump978 calls 6 reserved | `test_p4_ownship` (expected failure) | Needs DO-282B |
 | O7 | aircraft.json `type` for DF18 CF 0 is `adsb_icao`; dump1090's README-json gives `adsb_icao_nt` | `test_p4_feeds` (expected failure) | Low consequence (a label); track the DF per target if wanted |
+| O8 | EFB announcement app label: an incomplete `\u` escape at the end of the label drops what follows it (`"X\u12"` gives `X`); the proposed rule keeps the characters after it (`X12`) | `test_p4_gaps_f` (expected failure; proposed requirement only) | Ratify either reading; display text only |
+| O9 | EFB announcement parsing differs between the bridges: the Python bridge rejects announcements that are not valid JSON (for example `\uZZZZ`) and truncated settings, the C core accepts them | Author F, pass 4 (not checked) | Decide whether the bridges must agree here; EFB discovery only |
+| O10 | `"port":0004000` in an EFB announcement is read as port 400 (an unquoted number is cut after 6 digits) | Survivor analysis, pass 4 (confirmed on the build) | Reject numbers with leading zeros (not valid JSON) or longer than 5 digits |
 
 ## 7. Target table: admission and eviction (pass 4, recorded from the design, proposed)
 
