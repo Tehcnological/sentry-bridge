@@ -175,6 +175,11 @@ def cpr_pair(even: str, odd: str, t_even: float, t_odd: float, ref=None):
     return lat, out
 
 
+def odd_time(t, hexmsg: str) -> float:
+    """The odd half's time for the pair decode (sbcore.c odd_time): on a tie the message just received is newer."""
+    return t.odd[1] - 1 if t.even[1] == t.odd[1] and not _cpr_fields(hexmsg)[0] else t.odd[1]
+
+
 def cpr_local(hexmsg: str, span: float, lat_ref: float, lon_ref: float):
     """(lat, lon) of one message near a reference (sbd_cpr_local): span 360 airborne, 90 surface."""
     f, yz, xz = _cpr_fields(hexmsg)
@@ -681,7 +686,7 @@ class Bridge:
             tc0, tc1 = int(t.even[0][8:10], 16) >> 3, int(t.odd[0][8:10], 16) >> 3
             if not (9 <= tc0 <= 18 and 9 <= tc1 <= 18 or 20 <= tc0 <= 22 and 20 <= tc1 <= 22):
                 raise RuntimeError("Incorrect or inconsistent message types")
-            pos = cpr_pair(t.even[0], t.odd[0], t.even[1], t.odd[1])
+            pos = cpr_pair(t.even[0], t.odd[0], t.even[1], odd_time(t, hexmsg))
             if pos is not None:
                 # 170 NM is the local-CPR ambiguity radius; a global fix only has to be in radio range.
                 lat, lon = pos
@@ -710,7 +715,7 @@ class Bridge:
             if ref is None:
                 return
             if t.even and t.odd and abs(t.even[1] - t.odd[1]) <= GLOBAL_PAIR_WINDOW_S:
-                pos = cpr_pair(t.even[0], t.odd[0], t.even[1], t.odd[1], ref)
+                pos = cpr_pair(t.even[0], t.odd[0], t.even[1], odd_time(t, hexmsg), ref)
                 if pos is not None:
                     if self._accept(t, pos[0], pos[1], now, ref, MAX_GLOBAL_REF_NM):
                         self._set_pos(t, pos[0], pos[1], tc, hexmsg, now)

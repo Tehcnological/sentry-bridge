@@ -11,7 +11,7 @@
  *   8D4840D6202CC371C32CE0576098       bare hex
  *   -0B28...;rs=1;                     UAT downlink, dump978 format (corrected payload or raw FEC block)
  * Other lines (short Mode S, UAT uplinks, junk) are skipped. Positions come from the same tracker
- * the bridge uses, so a 1090ES target gets "lat"/"lon" once it has a CPR pair or, with --ref, at once.
+ * the bridge uses, so a 1090ES target gets "lat"/"lon" once it has a CPR pair (a surface pair needs --ref).
  * --sbs-out prints the tracked target as SBS (BaseStation) lines instead, once it has a position.
  */
 #if !defined(_WIN32)

@@ -237,6 +237,27 @@ class TestSurfacePairDecoder(unittest.TestCase):
             self.check(pos, ref, bad)
         self.assertEqual(bad[:10], [], f"{len(bad)} wrong")
 
+    def test_pairs_straddling_an_nl_transition_are_rejected(self):
+        """Even and odd surface positions on opposite sides of a longitude-zone transition latitude (NL differs):
+        no position, as the exact oracle says, in both hemispheres and both message orders (Riddle: a pair whose
+        latitudes have different NL cannot be decoded)."""
+        bad = []
+        for n in (59, 45, 30, 10, 3, 2):
+            t = cpr.transition_lat(n)
+            for sign in (1, -1):
+                for de, do in ((-0.002, 0.002), (0.002, -0.002)):
+                    pe, po = (sign * (t + de), 20.0), (sign * (t + do), 20.0)
+                    ye, xe = adsb.cpr_surface(*pe, 0)
+                    yo, xo = adsb.cpr_surface(*po, 1)
+                    e = adsb.df17(0x840002, adsb.surface_position_me(*pe, 0))
+                    o = adsb.df17(0x840002, adsb.surface_position_me(*po, 1))
+                    for newest_odd in (False, True):
+                        want = cpr.global_surface(ye, xe, yo, xo, newest_odd, pe[0], 20.0)
+                        got = c_surface(e, o, float(not newest_odd), float(newest_odd), (pe[0], 20.0))
+                        if want is not None or got is not None:
+                            bad.append((n, sign, de, newest_odd, want, got))
+        self.assertEqual(bad, [])
+
     def test_equator_and_antimeridian(self):
         bad = []
         for pos, ref in (((0.5, 30.0), (-0.1, 30.0)), ((-0.5, 30.0), (0.1, 30.0)), ((0.2, 30.0), (0.0, 30.0)),
@@ -244,6 +265,52 @@ class TestSurfacePairDecoder(unittest.TestCase):
                          ((10.0, 179.8), (10.0, -179.9)), ((10.0, -179.8), (10.0, 179.9)),
                          ((-40.0, 179.99), (-40.0, -179.5)), ((-40.0, -179.99), (-40.0, 179.5))):
             self.check(pos, ref, bad)
+        self.assertEqual(bad, [])
+
+
+class TestSurfaceOwnPosition(unittest.TestCase):
+    """SPECIFICATION-DECISIONS section 6, surface placement: after a pair places a target, a later single message is
+    decoded against the target's own position (under 60 s old) and accepted under 40 NM of it. 35 s later (past
+    the 30 s speed-check window), a message coding a position 38 NM away moves the target there; one coding 42 NM
+    away is rejected: no report there (the first position, 35 s old, is past the output staleness). Both bridges,
+    --ref."""
+
+    def test_40_nm_from_its_own_position(self):
+        bad = []
+        start = tf.offset(tf.OWN, 90.0, 20.0)
+        for nm, moves in ((38.0, True), (42.0, False)):
+            for bearing in (0.0, 180.0):
+                to = tf.offset(start, bearing, nm)
+                for name in ("python", "c"):
+                    b = harness.both_bridges(ref=tf.OWN)[name]
+                    for i, odd in enumerate((1, 0)):
+                        b.feed(harness.sentry_modes_datagram(surf(0x850001, start, odd)), harness.SENTRY, 10.0 + 0.2 * i)
+                    b.feed(harness.sentry_modes_datagram(surf(0x850001, to, 1)), harness.SENTRY, 45.2)
+                    rs = [r for r in harness.reports(b.tick(45.3)) if r.address == 0x850001]
+                    ok = (rs and at(rs[0], coded(to, 1))) if moves else (not rs or at(rs[0], coded(start, 0)))
+                    if not ok:
+                        bad.append((name, nm, bearing, rs and (rs[0].lat, rs[0].lon)))
+        self.assertEqual(bad, [])
+
+
+class TestPairsNeverMix(unittest.TestCase):
+    """A CPR pair is two surface or two airborne messages (Riddle: surface and airborne positions use different zone
+    sizes). An airborne odd followed within 10 s by a surface even of the same target places nothing (no reference
+    hemisphere or zone can make them a pair), and nor does a surface odd followed by an airborne even."""
+
+    def test_surface_after_airborne_and_back(self):
+        bad = []
+        pos = (33.43, -112.01)
+        for first, second in (("air", "surf"), ("surf", "air")):
+            for name in ("python", "c"):
+                b = harness.both_bridges(ref=(33.4, -112.0))[name]
+                for i, (kind, odd) in enumerate(((first, 1), (second, 0))):
+                    m = surf(0x860001, pos, odd) if kind == "surf" else \
+                        adsb.df17(0x860001, adsb.airborne_position_me(*pos, 3000, odd))
+                    b.feed(harness.sentry_modes_datagram(m), harness.SENTRY, 10.0 + 0.2 * i)
+                rs = [r for r in harness.reports(b.tick(10.5)) if r.address == 0x860001]
+                if rs:
+                    bad.append((name, first, second, rs[0].lat, rs[0].lon))
         self.assertEqual(bad, [])
 
 

@@ -522,6 +522,42 @@ class TestParity(unittest.TestCase):
         self.assertEqual(c.feeds(0, 1.0, when, cap=40), ("", ""))
         self.assertTrue(all(c.feeds(0, 1.0, when)))
 
+    def test_cpr_decoders_bit_identical(self):
+        """bridge.py's own CPR decoding (cpr_pair, cpr_local) gives the C entry points' doubles bit for bit: random
+        codes, pairs and references, including latitudes near 0 and +-87 and references beyond +-180."""
+        dbl = sbcore_ffi.ctypes.c_double
+        P = sbcore_ffi.ctypes.POINTER(dbl)
+        LIB.sbd_cpr_global.argtypes = [sbcore_ffi.ctypes.c_char_p] * 2 + [dbl] * 2 + [P, P]
+        LIB.sbd_cpr_surface.argtypes = [sbcore_ffi.ctypes.c_char_p] * 2 + [dbl] * 4 + [P, P]
+        LIB.sbd_cpr_local.argtypes = [sbcore_ffi.ctypes.c_char_p] + [dbl] * 3 + [P, P]
+        LIB.sbd_cpr_global.restype = LIB.sbd_cpr_surface.restype = sbcore_ffi.ctypes.c_int
+        LIB.sbd_cpr_local.restype = None
+        rng = random.Random(87)
+
+        def msg(odd, yz, xz, tc):
+            return sim.df17(0xABCDEF, (tc << 51) | (odd << 34) | (yz << 17) | xz)
+
+        def code(lat):   # a 17-bit latitude code near lat in a 6-degree even zone
+            return int((lat % 6.0) / 6.0 * 131072) & 0x1FFFF
+        for i in range(20000):
+            special = rng.choice((None, 0.0, 87.0, -87.0, 86.99, 87.001))
+            y0 = code(special) if special is not None else rng.randrange(131072)
+            y1, x0, x1 = rng.randrange(131072), rng.randrange(131072), rng.randrange(131072)
+            ref = (rng.uniform(-90, 90), rng.uniform(-400, 400))
+            te, to = rng.choice(((1.0, 2.0), (2.0, 1.0)))
+            for tc, span in ((11, 360.0), (7, 90.0)):
+                e, o = msg(0, y0, x0, tc), msg(1, y1, x1, tc)
+                lat, lon = dbl(), dbl()
+                if span == 360.0:
+                    ok = LIB.sbd_cpr_global(e, o, te, to, lat, lon)
+                    py = bridge.cpr_pair(e.hex(), o.hex(), te, to)
+                else:
+                    ok = LIB.sbd_cpr_surface(e, o, te, to, ref[0], ref[1], lat, lon)
+                    py = bridge.cpr_pair(e.hex(), o.hex(), te, to, ref)
+                self.assertEqual(py, (lat.value, lon.value) if ok else None, (i, tc, y0, x0, y1, x1, ref))
+                LIB.sbd_cpr_local(e, span, ref[0], ref[1], lat, lon)
+                self.assertEqual(bridge.cpr_local(e.hex(), span, *ref), (lat.value, lon.value), (i, tc, y0, x0, ref))
+
     def test_helpers(self):
         for data in (b'{"App":"ForeFlight","GDL90":{"port":4000}}', b"i-want-to-play-ffm-udp",
                      b'{"GDL90":{"port":"x"}}', b'{"GDL90":{"port":4001}}', b'{"App":"X","GDL90":{"port":0}}',

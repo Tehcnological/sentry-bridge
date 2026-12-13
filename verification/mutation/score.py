@@ -46,7 +46,9 @@ def function_hash(path, name):
     path = Path(path)
     fn = functions(path)
     lines = path.read_text(encoding="utf-8").split("\n")
-    return hashlib.sha256("\n".join(l for i, l in enumerate(lines, 1) if fn[i] == name).encode()).hexdigest()
+    body = [l for i, l in enumerate(lines, 1) if fn[i] == name]
+    # no line belongs to name (misspelt, or a Python method, which belongs to its top-level class): never valid
+    return hashlib.sha256("\n".join(body).encode()).hexdigest() if body else None
 
 
 def equivalence_valid(entry, root=ROOT):
@@ -54,7 +56,7 @@ def equivalence_valid(entry, root=ROOT):
     depends_on hash as when it was approved."""
     path = root / entry["file"]
     bound = {entry["function"]: entry["function_sha256"], **entry.get("depends_on", {})}
-    return all(function_hash(path, name) == h for name, h in bound.items())
+    return all(h is not None and function_hash(path, name) == h for name, h in bound.items())
 
 
 def tally(reports, proposed=frozenset(), root=ROOT):

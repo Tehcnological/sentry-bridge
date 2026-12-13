@@ -624,6 +624,12 @@ static void store_cpr(sb_target *t, const uint8_t *m, double now) {
     else { memcpy(t->even, m, 14); t->even_t = now; t->has_even = 1; }
 }
 
+/* The odd half's time for the pair decode, which places the newer half: on a tie (both halves in one
+   datagram) the message just received (m) is the newer. */
+static double odd_time(const sb_target *t, const uint8_t *m) {
+    return t->even_t == t->odd_t && !sbd_cpr_odd(m) ? t->odd_t - 1 : t->odd_t;
+}
+
 /* returns 0, or -1 when the reference rejects the CPR pair (counted as modes_other by the caller) */
 static int do_airborne(sb_bridge *b, sb_target *t, const uint8_t *m, int tc, double now) {
     double lat = 0, lon = 0, rlat = 0, rlon = 0;
@@ -647,7 +653,7 @@ static int do_airborne(sb_bridge *b, sb_target *t, const uint8_t *m, int tc, dou
         int tc0 = sbd_typecode(t->even), tc1 = sbd_typecode(t->odd);
         int ok = (tc0 >= 9 && tc0 <= 18 && tc1 >= 9 && tc1 <= 18) || (tc0 >= 20 && tc0 <= 22 && tc1 >= 20 && tc1 <= 22);
         if (!ok) return -1;
-        if (sbd_cpr_global(t->even, t->odd, t->even_t, t->odd_t, &lat, &lon)) {
+        if (sbd_cpr_global(t->even, t->odd, t->even_t, odd_time(t, m), &lat, &lon)) {
             /* 170 NM is the local-CPR ambiguity radius; a global fix only has to be in radio range. */
             int hr = ref_position(b, now, &rlat, &rlon);
             if (accept_pos(b, t, lat, lon, now, hr, rlat, rlon, MAX_GLOBAL_REF_NM)) { set_pos(b, t, lat, lon, m, tc, now); return 0; }
@@ -676,7 +682,7 @@ static void do_surface(sb_bridge *b, sb_target *t, const uint8_t *m, int tc, dou
     } else if (!ref_position(b, now, &rlat, &rlon)) {
         return;
     } else if (t->has_even && t->has_odd && fabs(t->even_t - t->odd_t) <= GLOBAL_PAIR_WINDOW_S &&
-               sbd_cpr_surface(t->even, t->odd, t->even_t, t->odd_t, rlat, rlon, &lat, &lon)) {
+               sbd_cpr_surface(t->even, t->odd, t->even_t, odd_time(t, m), rlat, rlon, &lat, &lon)) {
         if (accept_pos(b, t, lat, lon, now, 1, rlat, rlon, MAX_GLOBAL_REF_NM)) set_pos(b, t, lat, lon, m, tc, now);
         else b->stats.pos_rejected++;
     }
@@ -1408,6 +1414,7 @@ int sb_parse_announce(const char *data, size_t len, char *app, size_t app_cap) {
     if (*v == '"') { quoted = 1; v++; }
     /* every digit counts: a port has at most 5 ("port":0004000 is not 400; JSON has no leading zeros) */
     while (v < e && *v >= '0' && *v <= '9') { if (++digits > 5) return -1; port = port * 10 + (*v - '0'); v++; }
+    if (digits > 1 && v[-digits] == '0') return -1;
     if (!digits || (quoted && (v >= e || *v != '"'))) return -1;
     if (port <= 0 || port >= 65536) return -1;
     if (app && app_cap) {

@@ -13,7 +13,8 @@ message from an address not in the table:
       the one heard least recently;
    d. an acquiring target (32 or fewer acquiring), the one first heard earliest;
 3. when the 2b victim was first heard under 2 s ago the newcomer is refused instead, unless its own message places
-   it at once (section 6: 1090ES airborne within 60 NM of the reference, surface under 40 NM, UAT always); after a
+   it at once (UAT only since the closure phase, open items O1 and O2; before: 1090ES airborne within 60 NM of the
+   reference, surface under 40 NM); after a
    refusal, newcomers that cannot be placed at once are refused without a scan until that victim has had its 2 s.
 Section 4: a target is reported while its last position is at most the output staleness (--stale, 15 s) old.
 Section 2: the eviction reference is the Sentry's fix with NIC 1 to 11, used while no older than 10 s (exactly 10 s

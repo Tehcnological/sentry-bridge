@@ -349,7 +349,7 @@ def main(argv=None):
     if args.lines:
         cands = in_lines(cands, args.lines)
     picked = cands if args.all or args.lines else random.Random(args.seed).sample(cands, min(args.sample, len(cands)))
-    equivalent = {(e["file"], e["text"], e["op"], e["col"]): e
+    equivalent = {(e["file"], e["function"], e["text"], e["op"], e["col"]): e
                   for e in json.loads((HERE / "equivalent.json").read_text())["equivalent"]}
     workdir = args.workdir or Path(tempfile.mkdtemp(prefix="sb-mut-"))
     if not baseline(workdir, rel.endswith((".c", ".h"))):
@@ -375,8 +375,9 @@ def main(argv=None):
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
         fresh = {key(m): r for (m, _), r in zip(todo, pool.map(run_and_record, jobs))}
     results = [done.get(key(m)) or fresh[key(m)] for m in picked]
+    owner = score.functions(ROOT / rel)   # the same line text in another function is a different mutant
     for r in results:
-        entry = equivalent.get((rel, r["text"], r["op"], r.get("col")))
+        entry = equivalent.get((rel, owner.get(r["line"]), r["text"], r["op"], r.get("col")))
         if entry and r["status"] == "survived":
             if score.equivalence_valid(entry, ROOT):
                 r["status"], r["equivalent_reason"] = "equivalent", entry["reason"]

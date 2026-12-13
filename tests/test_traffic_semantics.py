@@ -201,6 +201,24 @@ class TrafficSemantics:
                 b.feed(position(), SENTRY, 1)
                 self.assertEqual(self.reports(b, 2)[0].nacp, expected)
 
+    def test_takeoff_and_landing_never_pair_surface_with_airborne(self):
+        """A CPR pair is two surface or two airborne messages: at takeoff (surface even, then airborne odd and even)
+        and at landing (airborne odd, then surface even and odd) no mixed pair is decoded or counted as a decode
+        error, and the matching pair places the target."""
+        for first in ("surface", "airborne"):
+            with self.subTest(first=first):
+                b = self.make_bridge(ref=sim.ORIGIN)
+                surf = lambda odd: modes(surface_me(*sim.ORIGIN, odd=odd, tc=7))   # noqa: E731
+                air = lambda odd: position(odd=odd)                                # noqa: E731
+                a, z = (surf, air) if first == "surface" else (air, surf)
+                b.feed(a(0 if first == "surface" else 1), SENTRY, 0.0)
+                b.feed(z(1 if first == "surface" else 0), SENTRY, 0.5)
+                self.assertEqual((b.stats.modes_other, b.stats.pos_rejected, b.stats.pos_decoded), (0, 0, 0))
+                b.feed(z(0 if first == "surface" else 1), SENTRY, 1.0)
+                self.assertEqual((b.stats.modes_other, b.stats.pos_rejected, b.stats.pos_decoded), (0, 0, 1))
+                r, = self.reports(b, 1.5)
+                self.assertAlmostEqual(r.lat, sim.ORIGIN[0], places=3)
+
     def test_surface_operational_status_and_reserved_subtypes(self):
         b = self.make_bridge(ref=sim.ORIGIN)
         b.feed(position(odd=1), SENTRY, 0)   # an even/odd pair places a new target

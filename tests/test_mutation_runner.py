@@ -229,6 +229,8 @@ class Scope(unittest.TestCase):
         self.assertFalse(score.equivalence_valid(entry, root))
         src.write_text("/* moved */\n" + self.SRC)                   # only line numbers move: still valid
         self.assertTrue(score.equivalence_valid(entry, root))
+        self.assertFalse(score.equivalence_valid(dict(entry, function="nosuch", function_sha256=score.function_hash(
+            src, "nosuch")), root))                                    # a name with no lines never binds
 
     def test_every_equivalent_entry_is_bound(self):
         """Every approved equivalence names its column and function hash, and still matches the source."""

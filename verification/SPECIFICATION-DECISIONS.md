@@ -68,7 +68,7 @@ the fix was invalid. NACp was ignored. The ownship-ghost hint used the last posi
 
 | Use | Needs | Why |
 |---|---|---|
-| CPR reference for single-message decoding, global-fix range check, eviction ranking, range plot | NIC 1 to 11 | A reference wrong by more than about 120 NM decodes traffic in the wrong CPR zone, a displaced (misleading) position; NIC 1 bounds containment under 20 NM. With unknown integrity the fixed reference (`--ref`) is used if given |
+| CPR reference for surface pairs (hemisphere and quadrant), global-fix range check, eviction ranking, range plot | NIC 1 to 11 | A reference wrong by more than about 120 NM decodes traffic in the wrong CPR zone, a displaced (misleading) position; NIC 1 bounds containment under 20 NM. With unknown integrity the fixed reference (`--ref`) is used if given |
 | Flight log (ownship track and traffic within 10 NM) | Available | A record of what the GPS reported; integrity affects the record, not safety |
 | Traffic callouts (distance and clock position, within 2 NM) | NIC 5 and NACp 5 or better | The ICD's own threshold for a degraded position; an error of 0.5 NM or more is a quarter of the callout radius and can move the clock position by an hour |
 | Ownship-ghost hint (a log line when a target sits within 0.2 NM and 300 ft of ownship for 10 s) | NACp 7 or better | The 0.2 NM test is meaningless with an uncertainty of 0.1 NM or more |
@@ -242,7 +242,7 @@ silent for more than 60 s is removed. When a message arrives from an address not
    d. an acquiring target (when 32 or fewer are acquiring), the one first heard earliest.
 3. When the victim chosen under 2b was first heard under 2 s ago, the newcomer is refused instead (so newcomers
    cannot evict each other faster than any can collect a pair), unless the newcomer's own message places it at
-   once (single-message placement against the reference, section 6; UAT always). After a refusal, newcomers that
+   once (only UAT since the closure phase: a 1090ES newcomer needs an even/odd pair, section 6). After a refusal, newcomers that
    cannot be placed at once are refused without a scan until that victim has had its 2 s.
 The newcomer takes the victim's slot. "Lost" applies to 1090ES only (`core/sbcore.h`); a rejected UAT position
 is dropped and the target keeps its last one. Removal after 60 s of silence happens at the output tick.

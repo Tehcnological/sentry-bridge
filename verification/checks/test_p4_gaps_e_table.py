@@ -154,7 +154,9 @@ class TestModesPositionTypeCodes(unittest.TestCase):
     def test_not_placeable_at_admission(self):
         """Crowded table, victim first heard 1 s ago (rule 3), --ref: a TC 23 newcomer whose bits would decode 10 NM
         from the reference is refused; the same bits as TC 11 are admitted (control). Changed in the closure phase
-        (open item O2): one TC 11 message no longer places a newcomer against the reference, so it is refused too."""
+        (open item O2): one TC 11 message no longer places a newcomer against the reference, so it is refused too;
+        the type-code control is now an uncrowded table, where a TC 11 even/odd pair is placed and a TC 23 pair
+        (the same bits) is not."""
         Q = pb.offset(REF, 45.0, 10.0)
         bad = []
         for impl in IMPLS:
@@ -165,6 +167,15 @@ class TestModesPositionTypeCodes(unittest.TestCase):
                 nc = Newcomer(NEW, harness.sentry_modes_datagram(adsb.df17(NEW, position_bits(tc, Q, 0))), "1090",
                               pos if placed else None)
                 bad += [(tc,) + e for e in rig.event(1099.0, nc, ACQ if placed else None)]
+        for impl in ("python", "c"):
+            for tc in (23, 11):
+                b = harness.both_bridges(ref=REF)[impl]
+                for i, odd in enumerate((1, 0)):
+                    b.feed(harness.sentry_modes_datagram(adsb.df17(0xAB0300 + tc, position_bits(tc, Q, odd))),
+                           harness.SENTRY, 10.0 + 0.25 * i)
+                got = report_pos(b, 0xAB0300 + tc, 11.0)
+                if (got is not None) != (tc == 11):
+                    bad.append(("uncrowded pair", impl, tc, got))
         self.assertEqual(bad, [])
 
 
