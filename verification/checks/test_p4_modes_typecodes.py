@@ -481,6 +481,36 @@ class TestNicFromTypeCode(unittest.TestCase):
                 bad.append(self.check(name, 7, icao, [status] + pos + [status] + pos, want))
         self.assertEqual([b for b in bad if b], [])
 
+    def test_supplement_c_source_and_unknown_versions(self):
+        """Added after the closure phase (O5). ICAO Doc 9871 Table C-24: supplement-C is ME bit 20 of the surface
+        (subtype 1) operational status of version 2; bit 20 of an airborne status (its capability class) and
+        bit 21 of a surface status are not it, so TC 8 with supplement-A 1 stays NIC 6. Versions 3 to 7 are
+        reserved (Table C-27): they keep the lower NIC (TC 7 and TC 11 with every supplement set: NIC 8)."""
+        cases = [(put(opstatus_me(0, 2, 1, 9), 19, 19, 1), 8, 6), (put(opstatus_me(1, 2, 1, 9), 20, 20, 1), 8, 6),
+                 (opstatus_me(1, 3, 1, 9, nic_c=0), 7, 8), (opstatus_me(0, 3, 1, 9), 11, 8)]
+        bad = []
+        for name in ("python", "c"):
+            for k, (status_me, tc, want) in enumerate(cases):
+                icao = 0xB40000 + k
+                status = message(status_me, icao=icao)
+                pos = self.positions(tc, icao, flag48=1)
+                bad.append(self.check(name, tc, icao, [status] + pos + [status] + pos, want))
+        self.assertEqual([b for b in bad if b], [])
+
+    def test_adsr_status_and_supplement_b(self):
+        """Added after the closure phase (O4). DF18 CF 6 with IMF 1 (ME bit 56 of the operational status, Doc 9871
+        C.4.4.7): the status belongs to the anonymous ADS-R target, whose report carries its NACp 9. ME bit 8 of an
+        ADS-R position is the IMF, not NIC supplement-B (C.4.4.1), so TC 11 with supplement-A stays NIC 8 (ADS-R
+        sends supplement-B in its operational status, which is not read: the lower value). Control: DF18 CF 1 reads
+        ME bit 8 as supplement-B (NIC 9)."""
+        for name in ("python", "c"):
+            for ca, icao, status_me, want in ((6, 0xB50001, put(opstatus_me(0, 2, 1, 9), 55, 55, 1), (1, 9, 8)),
+                                              (1, 0xB50101, opstatus_me(0, 2, 1, 9), (1, 9, 9))):
+                status = message(status_me, icao=icao, df=18, ca=ca)
+                pos = airborne_pair(*ORIGIN, 4500, tc=11, flag48=1, icao=icao, df=18, ca=ca)
+                reps = bridge_reports(name, [status] + pos + [status] + pos, icao)
+                self.assertEqual([(r.address_type, r.nacp, r.nic) for r in reps], [want], (name, ca))
+
 
 # ------------------------------------------------------------------ downlink format, CA, CF, address type
 class TestDownlinkFormatAndAddressType(unittest.TestCase):
@@ -539,6 +569,26 @@ class TestDownlinkFormatAndAddressType(unittest.TestCase):
             self.assertTrue(r is not None and r.addr_type == want, (imf, r and r.addr_type))
             for name in ("python", "c"):
                 self.assertEqual(self.reported_type(name, icao, msgs), want, (name, imf))
+
+    def test_df18_tisb_imf_in_surface_and_velocity(self):
+        """Added after the closure phase (O4). Doc 9871: the IMF of a fine TIS-B surface position is ME bit 21
+        (C.3.4.2.1.2), TC 8 included, and of a velocity ME bit 9 (C.3.4.4.2). A track-file target (IMF 1) gets the
+        velocity sent with IMF 1, and its surface positions are reported as address type 3."""
+        for tc in (7, 8):
+            for imf, want in ((0, 2), (1, 3)):
+                icao = 0xC37000 + tc * 2 + imf
+                msgs = [message(put(int.from_bytes(adsb.surface_position_me(*SURFACE, odd, 10.0, 45.0, tc=tc), "big"),
+                                    20, 20, imf), icao=icao, df=18, ca=2) for odd in (0, 1)]
+                self.assertEqual(harness.c_decode_modes(msgs[0]).addr_type, want, (tc, imf))
+                for name in ("python", "c"):
+                    reps = bridge_reports(name, msgs, icao, ref=SURFACE_REF)
+                    self.assertEqual([r.address_type for r in reps], [want], (name, tc, imf))
+        icao = 0xC37101
+        msgs = airborne_pair(*ORIGIN, 4500, icao=icao, df=18, ca=2, flag48=1)
+        msgs.append(message(put(velocity_me(1, ew=1, ns=201), 8, 8, 1), icao=icao, df=18, ca=2))
+        for name in ("python", "c"):
+            reps = bridge_reports(name, msgs, icao)
+            self.assertEqual([(r.address_type, r.hvel_code) for r in reps], [(3, 200)], name)
 
     def test_df18_anonymous_tisb_is_never_adsb_or_icao(self):
         """CF 5 relays traffic under an anonymous address: if reported at all, as TIS-B other (3)."""

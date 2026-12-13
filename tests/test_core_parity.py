@@ -289,6 +289,11 @@ class TestParity(unittest.TestCase):
         s = sim.SimSentry(gps_fix=False)
         dg = [(1_700_000_000.0 + t, d) for t in range(60) for d in s.datagrams(t)]
         self.replay(dg)
+        # Without a fix the simulated ownship report claims no accuracy: gdl90.Report defaults to the ICD's unknown
+        # NIC 0, NACp 0 and emitter category 0 (decided after the closure phase, G5)
+        own = [gdl90.decode_report(f.msg) for _, d in dg[:4] for f in gdl90.parse(d) if f.msg_id == gdl90.MSG_OWNSHIP]
+        self.assertTrue(own)
+        self.assertEqual({(r.nic, r.nacp, r.emitter) for r in own}, {(0, 0, 0)})
 
     def test_busy_traffic_global_decode(self):
         ticks, reports, py = self.replay(busy_traffic())

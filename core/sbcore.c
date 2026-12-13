@@ -291,15 +291,14 @@ static int nic_for(int tc, int version, int sup_a, int sup_b, int sup_c) {
 
 /* ICAO/Mode A flag (IMF) of a TIS-B or ADS-R message: 1 when the AA field is not an ICAO address (Doc 9871
    C.3.4, C.4.4). Its bit depends on the message: ME bit 8 of an airborne position, 21 of a surface position, 9 of a
-   velocity, 56 of an ADS-R status or operational status and 51 of an ADS-R target state. Identification messages
-   have none: they are sent for ICAO addresses only. */
+   velocity and 56 of an ADS-R operational status. Identification messages have none: they are sent for ICAO
+   addresses only. ADS-R status and target state (TC 28, 29) carry it too, but are not decoded. */
 static int modes_imf(const uint8_t *m) {
     int tc = m[4] >> 3, adsr = (m[0] & 7) == 6;
     if (tc >= 5 && tc <= 8) return (int)ME(m, 20, 1);
     if ((tc >= 9 && tc <= 18) || (tc >= 20 && tc <= 22)) return m[4] & 1;
     if (tc == 19) return (int)ME(m, 8, 1);
-    if (adsr && (tc == 28 || tc == 31)) return (int)ME(m, 55, 1);
-    if (adsr && tc == 29) return (int)ME(m, 50, 1);
+    if (adsr && tc == 31) return (int)ME(m, 55, 1);
     return 0;
 }
 

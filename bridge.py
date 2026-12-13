@@ -128,11 +128,11 @@ def nic_for(tc: int, version: int, sup_a: bool, sup_b: bool, sup_c: bool = False
 def modes_imf(body: bytes) -> int:
     """ICAO/Mode A flag of a TIS-B or ADS-R message (Doc 9871 C.3.4, C.4.4), as the C core's modes_imf: 1 when
     the AA field is not an ICAO address. ME bit 8 of an airborne position, 21 of a surface position, 9 of a
-    velocity, 56 of an ADS-R status or operational status, 51 of an ADS-R target state; none in identification."""
+    velocity, 56 of an ADS-R operational status; none in identification (ADS-R TC 28 and 29 are not decoded)."""
     me = int.from_bytes(body[4:11], "big")
     tc, adsr = body[4] >> 3, body[0] & 7 == 6
     bit = (21 if 5 <= tc <= 8 else 8 if 9 <= tc <= 18 or 20 <= tc <= 22 else 9 if tc == 19
-           else 56 if adsr and tc in (28, 31) else 51 if adsr and tc == 29 else 0)
+           else 56 if adsr and tc == 31 else 0)
     return (me >> (56 - bit)) & 1 if bit else 0
 
 
