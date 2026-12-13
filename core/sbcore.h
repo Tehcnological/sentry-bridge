@@ -86,6 +86,7 @@ typedef struct {
     uint16_t ghost_hits;
     uint8_t ghost_reported;
     uint8_t called; /* sb_callouts announced it and it has not left the callout zone since */
+    uint8_t nic_sup_c; /* NIC supplement-C (surface, version 2), from operational status */
 } sb_target;
 
 typedef struct {

@@ -276,20 +276,47 @@ static int nic_for_tc(int tc) {
     }
 }
 
-/* TC 11 is NIC 9 and TC 16 NIC 3 when the supplements say so: version 2 needs supplement-A (operational
-   status) and supplement-B (ME bit 8 of the position), version 1 has only the one supplement (bridge.py nic_for) */
-static int nic_for(int tc, int version, int sup_a, int sup_b) {
+/* NIC of a position message with the supplements of the operational status (ICAO Doc 9871 B.2.3.10.6 and Table C-28,
+   bridge.py nic_for). TC 11 is NIC 9 and TC 16 NIC 3 when the supplements say so: version 2 needs supplement-A
+   and supplement-B (ME bit 8 of the position), version 1 has only the one supplement. On the surface, TC 7 with
+   supplement-A is NIC 9 (version 2: with supplement-C 0), and version 2 gives TC 8 NIC 7, 6, 6 or 0 by
+   supplements A and C. An unknown version, or a combination no table lists, keeps the lower value. */
+static int nic_for(int tc, int version, int sup_a, int sup_b, int sup_c) {
     int nic = nic_for_tc(tc);
     if ((tc == 11 || tc == 16) && sup_a && (version == 1 || (version == 2 && sup_b))) nic++;
+    if (tc == 7 && sup_a && (version == 1 || (version == 2 && !sup_c))) nic = 9;
+    if (tc == 8 && version == 2) nic = sup_a ? (sup_c ? 7 : 6) : (sup_c ? 6 : 0);
     return nic;
 }
 
-/* GDL90 address type of a DF17/18 message, or -1 for a DF18 control field with no ADS-B payload */
+/* ICAO/Mode A flag (IMF) of a TIS-B or ADS-R message: 1 when the AA field is not an ICAO address (Doc 9871
+   C.3.4, C.4.4). Its bit depends on the message: ME bit 8 of an airborne position, 21 of a surface position, 9 of a
+   velocity, 56 of an ADS-R status or operational status and 51 of an ADS-R target state. Identification messages
+   have none: they are sent for ICAO addresses only. */
+static int modes_imf(const uint8_t *m) {
+    int tc = m[4] >> 3, adsr = (m[0] & 7) == 6;
+    if (tc >= 5 && tc <= 8) return (int)ME(m, 20, 1);
+    if ((tc >= 9 && tc <= 18) || (tc >= 20 && tc <= 22)) return m[4] & 1;
+    if (tc == 19) return (int)ME(m, 8, 1);
+    if (adsr && (tc == 28 || tc == 31)) return (int)ME(m, 55, 1);
+    if (adsr && tc == 29) return (int)ME(m, 50, 1);
+    return 0;
+}
+
+/* GDL90 address type of a DF17/18 message, or -1 for one that is not decoded (Doc 9871 Table C-37): DF18 CF 2 fine
+   TIS-B (IMF 1: a Mode A code and track file number), CF 5 TIS-B with a non-ICAO address (IMF 1 reserved), CF 6
+   ADS-R (IMF 1: an anonymous or ground vehicle address); coarse TIS-B, management and reserved are not decoded */
 static int modes_addr_type(const uint8_t *m) {
     int cf = m[0] & 7;
     if ((m[0] >> 3) != 18) return 0;
-    if (cf == 3 || cf == 4 || cf == 7) return -1;
-    return (cf == 1) ? 1 : (cf == 2) ? 2 : (cf == 5) ? 3 : 0;
+    switch (cf) {
+    case 0: return 0;
+    case 1: return 1;
+    case 2: return modes_imf(m) ? 3 : 2;
+    case 5: return modes_imf(m) ? -1 : 3;
+    case 6: return modes_imf(m) ? 1 : 0;
+    default: return -1;
+    }
 }
 
 int sbd_decode_modes(const uint8_t m[14], sbd_modes *r) {
@@ -609,7 +636,10 @@ static void set_pos(sb_bridge *b, sb_target *t, double lat, double lon, const ui
     t->pos_t = now;
     t->pos_hb = b->heartbeats;
     t->ref_gen = 0;
-    t->nic = (uint8_t)nic_for(tc, t->adsb_version, t->nic_sup_a, m[4] & 1); /* ME bit 8: supplement-B */
+    /* ME bit 8 is supplement-B in ADS-B; in TIS-B and ADS-R it is the IMF (ADS-R sends supplement-B in its
+       operational status, which is not read: the lower NIC) */
+    t->nic = (uint8_t)nic_for(tc, t->adsb_version, t->nic_sup_a,
+                              ((m[0] >> 3) == 17 || (m[0] & 7) <= 1) && (m[4] & 1), t->nic_sup_c);
     b->stats.pos_decoded++;
     if ((m[0] >> 3) == 17 || (m[0] & 7) <= 1) note_range(b, 0, lat, lon, now);
 }
@@ -750,6 +780,7 @@ static void raw_modes(sb_bridge *b, const uint8_t *msg, size_t len, double now) 
             t->nic_sup_a = (uint8_t)ME(m, 43, 1);
             t->nacp = (uint8_t)ME(m, 44, 4);
         }
+        if (t->adsb_version == 2 && ME(m, 5, 3) == 1) t->nic_sup_c = (uint8_t)ME(m, 19, 1); /* surface CC, ME bit 20 */
     }
 }
 

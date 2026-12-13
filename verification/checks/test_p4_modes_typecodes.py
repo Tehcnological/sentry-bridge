@@ -459,20 +459,26 @@ class TestNicFromTypeCode(unittest.TestCase):
                     bad.append(self.check(name, tc, icao, [status] + pos + [status] + pos, want))
         self.assertEqual([b for b in bad if b], [])
 
-    @unittest.expectedFailure
     def test_version_2_surface_supplement_a(self):
-        """Surface operational status (TC 31 subtype 1, version 2) with NIC supplement-A, then surface positions."""
-        # SUSPECTED DEFECT: DO-260B surface NIC table (pyModeS TC_NICv2_lookup agrees): TC 7 with supplement-A 1
-        # (supplement-C 0) is NIC 9, TC 8 is NIC 6. Observed NIC 8 and 0 in both bridges (supplement-A not applied
-        # to surface positions); the airborne supplements (test_version_2_supplements_a_and_b) are applied.
+        """Surface operational status (TC 31 subtype 1, version 2) with NIC supplements A and C, then surface
+        positions. Changed after the closure phase (open item O5, resolved by ICAO Doc 9871, 2nd edition with
+        Amendment 1, Table C-28): this was an expected failure (supplement-A not applied on the surface); it now also
+        checks supplement-C, which the table needs for TC 8: A1 C1 is NIC 7, A1 C0 and A0 C1 are NIC 6, A0 C0 NIC 0;
+        TC 7 A1 C0 is NIC 9. The version 1 table (Doc 9871 B.2.3.10.6) gives TC 7 with its supplement NIC 9."""
+        surface_v2 = {7: {(0, 0): 8, (1, 0): 9}, 8: {(0, 0): 0, (1, 0): 6, (0, 1): 6, (1, 1): 7}}
         bad = []
         for name in ("python", "c"):
-            for tc, by in NIC_V2_SURFACE.items():
-                for sup_a, want in by.items():
-                    icao = 0xB30000 + tc * 4 + sup_a
-                    status = message(opstatus_me(1, 2, sup_a, 9, nic_c=0), icao=icao)
+            for tc, by in surface_v2.items():
+                for (sup_a, sup_c), want in by.items():
+                    icao = 0xB30000 + tc * 4 + sup_a * 2 + sup_c
+                    status = message(opstatus_me(1, 2, sup_a, 9, nic_c=sup_c), icao=icao)
                     pos = self.positions(tc, icao)
                     bad.append(self.check(name, tc, icao, [status] + pos + [status] + pos, want))
+            for sup, want in ((0, 8), (1, 9)):
+                icao = 0xB38000 + sup
+                status = message(opstatus_me(1, 1, sup, 9), icao=icao)
+                pos = self.positions(7, icao)
+                bad.append(self.check(name, 7, icao, [status] + pos + [status] + pos, want))
         self.assertEqual([b for b in bad if b], [])
 
 
@@ -514,12 +520,18 @@ class TestDownlinkFormatAndAddressType(unittest.TestCase):
         for name in ("python", "c"):
             self.assertEqual(self.reported_type(name, icao, msgs), 2, name)
 
-    @unittest.expectedFailure
     def test_df18_fine_tisb_imf(self):
-        """IMF = 1 in a fine TIS-B airborne position: the AA field is not an ICAO address (TIS-B track file)."""
-        # SUSPECTED DEFECT: DO-260B fine TIS-B airborne position, ME bit 8 (1-based) IMF = 1 means a non-ICAO
-        # address; GDL90 ICD 3.5.1.2 address type 3 (TIS-B with track file ID). Expected 3, observed 2 in
-        # sbd_decode_modes and both bridges: the address is presented to the EFB as an ICAO address.
+        """IMF = 1 in a fine TIS-B airborne position: the AA field is not an ICAO address (TIS-B track file).
+        Changed after the closure phase (open item O4, resolved by ICAO Doc 9871, 2nd edition with Amendment 1,
+        Table C-37 and C.3.4.1.1: CF 2 with IMF 1 is a 12-bit Mode A code and a 12-bit track file number; GDL90 ICD
+        3.5.1.2 address type 3). This was an expected failure; it now also covers ADS-R (CF 6: IMF 1 is an anonymous
+        or ground vehicle address, address type 1, C.4.4.1)."""
+        for imf, want in ((0, 0), (1, 1)):
+            icao = 0xC36000 + imf
+            msgs = airborne_pair(*ORIGIN, 4500, icao=icao, df=18, ca=6, flag48=imf)
+            self.assertEqual(harness.c_decode_modes(msgs[0]).addr_type, want, ("ADS-R", imf))
+            for name in ("python", "c"):
+                self.assertEqual(self.reported_type(name, icao, msgs), want, (name, "ADS-R", imf))
         for imf, want in ((0, 2), (1, 3)):
             icao = 0xC30000 + imf
             msgs = airborne_pair(*ORIGIN, 4500, icao=icao, df=18, ca=2, flag48=imf)

@@ -104,19 +104,36 @@ _EMITTER = {
     (2, 1): 17, (2, 2): 18, (2, 3): 19, (2, 4): 20, (2, 5): 21,
 }
 # NIC implied by position typecode when the integrity supplements are 0 (DO-260B 2.2.3.2.3.1.3).
-# Only TC 11 and 16 change with supplements (nic_for); surface TC 7-8 keep this conservative value.
+# TC 11, 16, 7 and 8 change with the supplements (nic_for).
 _NIC_BY_TC = {9: 11, 10: 10, 11: 8, 12: 7, 13: 6, 14: 5, 15: 4, 16: 2, 17: 1, 18: 0,
               20: 11, 21: 10, 22: 0, 5: 11, 6: 10, 7: 8, 8: 0}
 
 
-def nic_for(tc: int, version: int, sup_a: bool, sup_b: bool) -> int:
-    """NIC of a position message. TC 11 is NIC 9 instead of 8, and TC 16 NIC 3 instead of 2, when the
-    supplements say so: version 2 needs supplement-A (operational status) and supplement-B (ME bit 8 of
-    the position), version 1 has only the one supplement. Unknown version: the lower value."""
+def nic_for(tc: int, version: int, sup_a: bool, sup_b: bool, sup_c: bool = False) -> int:
+    """NIC of a position message (ICAO Doc 9871 B.2.3.10.6 and Table C-28). TC 11 is NIC 9 instead of 8, and
+    TC 16 NIC 3 instead of 2, when the supplements say so: version 2 needs supplement-A (operational status) and
+    supplement-B (ME bit 8 of the position), version 1 has only the one supplement. On the surface, TC 7 with
+    supplement-A is NIC 9 (version 2: with supplement-C 0), and version 2 gives TC 8 NIC 7, 6, 6 or 0 by
+    supplements A and C. An unknown version, or a combination no table lists, keeps the lower value."""
     nic = _NIC_BY_TC.get(tc, 8)
     if tc in (11, 16) and sup_a and (version == 1 or (version == 2 and sup_b)):
         nic += 1
+    if tc == 7 and sup_a and (version == 1 or (version == 2 and not sup_c)):
+        nic = 9
+    if tc == 8 and version == 2:
+        nic = (7 if sup_c else 6) if sup_a else (6 if sup_c else 0)
     return nic
+
+
+def modes_imf(body: bytes) -> int:
+    """ICAO/Mode A flag of a TIS-B or ADS-R message (Doc 9871 C.3.4, C.4.4), as the C core's modes_imf: 1 when
+    the AA field is not an ICAO address. ME bit 8 of an airborne position, 21 of a surface position, 9 of a
+    velocity, 56 of an ADS-R status or operational status, 51 of an ADS-R target state; none in identification."""
+    me = int.from_bytes(body[4:11], "big")
+    tc, adsr = body[4] >> 3, body[0] & 7 == 6
+    bit = (21 if 5 <= tc <= 8 else 8 if 9 <= tc <= 18 or 20 <= tc <= 22 else 9 if tc == 19
+           else 56 if adsr and tc in (28, 31) else 51 if adsr and tc == 29 else 0)
+    return (me >> (56 - bit)) & 1 if bit else 0
 
 
 def cpr_nl(lat: float) -> int:
@@ -229,6 +246,7 @@ class Target:
     vs_t: float = 0.0
     adsb_version: int = -1      # from operational status; -1 until one arrives
     nic_sup_a: bool = False     # NIC supplement-A, from operational status
+    nic_sup_c: bool = False     # NIC supplement-C (surface, version 2), from operational status
     last_seen: float = 0.0
     first_seen: float = 0.0     # when this table entry was created
     ref_nm: float = 0.0         # distance from the reference, cached for eviction scans; valid while
@@ -576,7 +594,13 @@ class Bridge:
             if cf in (3, 4, 7):        # coarse TIS-B, management, reserved: not decoded
                 self.stats.modes_other += 1
                 return
-            addr_type = {0: 0, 1: 1, 2: 2, 5: 3, 6: 0}[cf]
+            # Doc 9871 Table C-37: IMF 1 is a Mode A code and track file number (CF 2), reserved (CF 5), or
+            # an anonymous or ground vehicle address (CF 6 ADS-R)
+            imf = modes_imf(body)
+            if cf == 5 and imf:
+                self.stats.modes_other += 1
+                return
+            addr_type = {0: 0, 1: 1, 2: 3 if imf else 2, 5: 3, 6: 1 if imf else 0}[cf]
         icao = int.from_bytes(body[1:4], "big")
         if addr_type in (0, 2) and self.ownship_icao is not None and icao == self.ownship_icao:
             return
@@ -619,6 +643,8 @@ class Bridge:
                     if version >= 1:
                         t.nic_sup_a = bool((me >> 12) & 1)
                         t.nacp = (me >> 8) & 0xF
+                    if version == 2 and subtype == 1:
+                        t.nic_sup_c = bool((me >> 36) & 1)   # surface capability class, ME bit 20
         except Exception as e:  # malformed or unexpected message: count and move on
             self.stats.modes_other += 1
             self.log(f"decode error {icao:06X} tc={tc}: {e}")
@@ -642,10 +668,12 @@ class Bridge:
 
     def _set_pos(self, t: Target, lat, lon, tc, hexmsg, now):
         t.lat, t.lon, t.pos_t, t.lost, t.ref_gen, t.pos_hb = lat, lon, now, False, 0, self.heartbeats
-        sup_b = bool(int(hexmsg[9], 16) & 1)   # ME bit 8: NIC supplement-B in an airborne position
-        t.nic = nic_for(tc, t.adsb_version, t.nic_sup_a, sup_b)
-        self.stats.pos_decoded += 1
+        # ME bit 8 is NIC supplement-B in ADS-B; in TIS-B and ADS-R it is the IMF (ADS-R sends supplement-B in its
+        # operational status, which is not read: the lower NIC)
         b0 = int(hexmsg[:2], 16)
+        sup_b = (b0 >> 3 == 17 or b0 & 7 <= 1) and bool(int(hexmsg[9], 16) & 1)
+        t.nic = nic_for(tc, t.adsb_version, t.nic_sup_a, sup_b, t.nic_sup_c)
+        self.stats.pos_decoded += 1
         if b0 >> 3 == 17 or b0 & 7 <= 1:
             self._note_range(0, lat, lon, now)
 

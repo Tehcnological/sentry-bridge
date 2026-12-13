@@ -144,7 +144,8 @@ class Target(ctypes.Structure):
         + [("adsb_version", ctypes.c_int8), ("nic_sup_a", ctypes.c_uint8), ("even", ctypes.c_uint8 * 14),
            ("odd", ctypes.c_uint8 * 14), ("even_t", ctypes.c_double), ("odd_t", ctypes.c_double),
            ("msgs", ctypes.c_uint32), ("ghost_hits", ctypes.c_uint16), ("ghost_reported", ctypes.c_uint8),
-           ("called", ctypes.c_uint8)])
+           ("called", ctypes.c_uint8), ("nic_sup_c", ctypes.c_uint8)])   # nic_sup_c: added after the closure
+                                                                            # phase (O5), following the header
 
 
 _LIBS = {}
