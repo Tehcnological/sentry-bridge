@@ -369,6 +369,35 @@ class TestParity(unittest.TestCase):
             self.assertGreater(py.stats.pos_decoded, 50)
             self.assertGreater(reports, 50)
 
+    def test_structured_fuzz_pairs_in_every_namespace(self):
+        """As the structured fuzz, but every aircraft is first placed by an even/odd pair in its own namespace
+        (DF17, DF18 CF 0, 1, 2 and 5): since a new target needs a pair, TIS-B and ADS-R targets are otherwise
+        rarely positioned, and their feed and flight-log output would go uncompared."""
+        rng = random.Random(78)
+        icaos = [0xA00001, 0xA12345, 0xAB761C, 0xC0FFEE, 0x0D0FF3]
+        dfs = [0x8D, 0x90, 0x91, 0x92, 0x95]
+        tcs = list(range(1, 23)) + [19, 19, 19, 11, 11, 12, 20, 5, 6]
+        seq, t = [], 1_700_000_000.0
+        own = gdl90.Report(address=0, lat=REF[0], lon=REF[1], alt_ft=4500, nic=8, nacp=9)
+        for i in range(3000):
+            if i % 40 == 0:
+                seq.append((t, gdl90.encode_report(own, gdl90.MSG_OWNSHIP)))
+            k, dfb = rng.randrange(len(icaos)), rng.choice(dfs)
+            if i % 7 == 0:
+                for odd in (0, 1):
+                    me = sim.me_airborne_position(REF[0] + 0.01 * k, REF[1], 3000, odd)
+                    seq.append((t, gdl90.frame(b"\x21\xff\xff\xff" + sim.df17(icaos[k], me, ca=dfb & 7, df=dfb >> 3))))
+                    t += 0.05
+                continue
+            tc = rng.choice(tcs)
+            first11 = bytes([dfb]) + icaos[k].to_bytes(3, "big") + bytes([(tc << 3) | rng.randrange(8)]) + \
+                bytes(rng.randrange(256) for _ in range(6))
+            seq.append((t, gdl90.frame(b"\x21\xff\xff\xff" + first11 + sim.modes_parity(int.from_bytes(first11, "big")).to_bytes(3, "big"))))
+            t += rng.choice([0.05, 0.2, 0.5, 1.0])
+        ticks, reports, py = self.replay(seq, ref=REF)
+        self.assertGreater(py.stats.pos_decoded, 50)
+        self.assertGreater(reports, 50)
+
     def test_crowded_sky_eviction(self):
         """More aircraft than table slots, reception falling with range: the eviction order (and
         everything downstream of it) must match, with ownship as the reference and without one."""
@@ -482,9 +511,15 @@ class TestParity(unittest.TestCase):
                 heading.append((t, modes(sim.me_airborne_position(REF[0] + 0.05, REF[1], 7000, sec % 2), addr=addr)))
                 heading.append((t + 0.2, modes((19 << 51) | (3 << 48) | (1 << 42) | (round(250 / 360 * 1024) << 32)
                                                | (tas << 31) | ((140 + 1) << 21), addr=addr)))
+        # Ground speed due north (east-west component 0): the track is exactly 0, not 360.
+        north = []
+        for sec in range(20):
+            t = 1_700_000_000.0 + sec
+            north.append((t, modes(sim.me_airborne_position(REF[0] + 0.07, REF[1], 6000, sec % 2), addr=0xC00003)))
+            north.append((t + 0.2, modes((19 << 51) | (1 << 48) | (1 << 32) | (201 << 21), addr=0xC00003)))
         seen = ""
         for name, seq, kw in (("busy", busy_traffic(), {"stale_s": 5.0}), ("uat", uat_datagrams()[0], {}),
-                              ("heading", heading, {"ref": REF}),
+                              ("heading", heading, {"ref": REF}), ("north", north, {"ref": REF}),
                               ("fix", fix, {}), ("mixed", mixed, {"ref": REF}),
                               ("recording", recording(), {"ref": REF})):
             py, c = self.pair(**kw)

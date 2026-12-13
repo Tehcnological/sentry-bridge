@@ -18,6 +18,7 @@ Expected positions: verification/independent/cpr_reference.py (local decoding wi
 reference gives where a message built for that position decodes). Both bridges, end to end.
 """
 import ctypes
+import math
 import random
 import unittest
 
@@ -290,6 +291,39 @@ class TestSurfaceOwnPosition(unittest.TestCase):
                     ok = (rs and at(rs[0], coded(to, 1))) if moves else (not rs or at(rs[0], coded(start, 0)))
                     if not ok:
                         bad.append((name, nm, bearing, rs and (rs[0].lat, rs[0].lon)))
+        self.assertEqual(bad, [])
+
+
+class TestSurfacePairTiming(unittest.TestCase):
+    """SPECIFICATION-DECISIONS section 6: the two halves of a pair arrive within 10 s (inclusive). A surface pair 10 s
+    apart is placed and one 10 s plus one ulp apart is not. Both halves in one datagram (the same receive time):
+    the message received last is the newer, so its own coded position is reported (even last or odd last)."""
+
+    def test_window(self):
+        bad, pos = [], (33.43, -112.01)
+        for t1, placed in ((110.0, True), (math.nextafter(110.0, 111.0), False)):   # 110 - 100 = 10 exactly
+            for name in ("python", "c"):
+                b = harness.both_bridges(ref=(33.4, -112.0))[name]
+                b.feed(harness.sentry_modes_datagram(surf(0x870001, pos, 1)), harness.SENTRY, 100.0)
+                b.feed(harness.sentry_modes_datagram(surf(0x870001, pos, 0)), harness.SENTRY, t1)
+                rs = [r for r in harness.reports(b.tick(t1 + 0.1)) if r.address == 0x870001]
+                gap = t1 - 100.0
+                if bool(rs) != placed:
+                    bad.append((name, gap, rs and (rs[0].lat, rs[0].lon)))
+        self.assertEqual(bad, [])
+
+    def test_same_datagram_last_is_newer(self):
+        bad = []
+        pos = (51.47, -0.45)
+        for last in (0, 1):
+            for name in ("python", "c"):
+                b = harness.both_bridges(ref=(51.4, -0.4))[name]
+                data = harness.sentry_modes_datagram(surf(0x870002, pos, 1 - last)) + \
+                    harness.sentry_modes_datagram(surf(0x870002, pos, last))
+                b.feed(data, harness.SENTRY, 10.0)
+                rs = [r for r in harness.reports(b.tick(10.1)) if r.address == 0x870002]
+                if not rs or not at(rs[0], coded(pos, last)):
+                    bad.append((name, last, rs and (rs[0].lat, rs[0].lon)))
         self.assertEqual(bad, [])
 
 

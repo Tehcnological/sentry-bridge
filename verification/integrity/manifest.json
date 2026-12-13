@@ -3480,6 +3480,8 @@
   "test_p4_surface.TestSurfacePairDecoder.test_equator_and_antimeridian",
   "test_p4_surface.TestSurfacePairDecoder.test_pairs_straddling_an_nl_transition_are_rejected",
   "test_p4_surface.TestSurfacePairDecoder.test_random",
+  "test_p4_surface.TestSurfacePairTiming.test_same_datagram_last_is_newer",
+  "test_p4_surface.TestSurfacePairTiming.test_window",
   "test_p4_surface.TestSurfaceQuadrants.test_equator_with_reference_across",
   "test_p4_surface.TestSurfaceQuadrants.test_quadrants",
   "test_p4_surface.TestSurfaceRange.test_just_inside_45_nm",
