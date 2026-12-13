@@ -11,6 +11,7 @@ non-critical. Scores, each over scored mutants (stillborn excluded):
 Targets: 95% for critical code, 90% overall (policy.json thresholds are separate and only rise).
 """
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -37,6 +38,23 @@ def functions(path):
                 cur = m.group(1)
         out[i] = cur
     return out
+
+
+def function_hash(path, name):
+    """SHA-256 of the lines functions() attributes to name. An approved equivalence is bound to it (and to the
+    functions its argument depends on): any edit there retires the approval until it is reviewed again."""
+    path = Path(path)
+    fn = functions(path)
+    lines = path.read_text(encoding="utf-8").split("\n")
+    return hashlib.sha256("\n".join(l for i, l in enumerate(lines, 1) if fn[i] == name).encode()).hexdigest()
+
+
+def equivalence_valid(entry, root=ROOT):
+    """Whether an equivalent.json entry still describes the code: its function and every function in
+    depends_on hash as when it was approved."""
+    path = root / entry["file"]
+    bound = {entry["function"]: entry["function_sha256"], **entry.get("depends_on", {})}
+    return all(function_hash(path, name) == h for name, h in bound.items())
 
 
 def tally(reports, proposed=frozenset(), root=ROOT):

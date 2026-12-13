@@ -103,12 +103,12 @@
  },
  {
   "id": "REQ-P4D-TABLE-REFUSAL-PLACEABLE",
-  "statement": "A newcomer whose own message places it at once is admitted (the 2b victim evicted) even when that victim was first heard under 2 s ago: UAT always, 1090ES airborne within 60 NM of the reference, surface under 40 NM.",
-  "source": "SPECIFICATION-DECISIONS.md section 7 rule 3; section 6 (single-message airborne placement within 60 NM, docs/Command-Line.md; surface under 40 NM, recorded, open item O1); p4a_boundary metric",
+  "statement": "A newcomer whose own message places it at once is admitted (the 2b victim evicted) even when that victim was first heard under 2 s ago: only UAT. A single 1090ES message never places a new target (closure phase: surface, open item O1; airborne, open item O2), so a 1090ES newcomer is refused on both sides of the former 60 NM airborne and 40 NM surface limits.",
+  "source": "SPECIFICATION-DECISIONS.md section 7 rule 3; section 6 (single-message placement, removed in the closure phase, open items O1 and O2; docs/Command-Line.md); p4a_boundary metric",
   "boundaries": [
-   "UAT newcomer",
-   "airborne codes decoding nearest below and nearest above 60 NM, --ref bearings 0, 90, 225 and the Sentry fix bearings 0, 225, even and odd (none within 1e-9 NM)",
-   "surface codes nearest below and above 40 NM, --ref, bearings 0, 90, 225, even and odd"
+   "UAT newcomer (admitted)",
+   "airborne codes decoding nearest below and nearest above 60 NM, --ref bearings 0, 90, 225 and the Sentry fix bearings 0, 225, even and odd (none within 1e-9 NM): refused on both sides",
+   "surface codes nearest below and above 40 NM, --ref, bearings 0, 90, 225, even and odd: refused on both sides"
   ],
   "checks": [
    "test_p4_table.TestRefusal.test_uat_newcomer_is_admitted",

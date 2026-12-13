@@ -212,6 +212,32 @@ class Scope(unittest.TestCase):
         self.assertEqual((acc["non-critical"]["scored"], acc["non-critical"]["killed"]), (1, 0))   # logf_ is listed
         self.assertEqual(acc["core/sbcore.c:crit"]["scored"], 3)
 
+    def test_an_equivalence_is_retired_by_an_edit_to_its_function_or_dependencies(self):
+        """equivalent.json binding: valid while its function and every depends_on function hash as approved."""
+        sys.path.insert(0, str(ROOT / "verification" / "mutation"))
+        import score
+        root = Path(tempfile.mkdtemp())
+        (root / "core").mkdir()
+        src = root / "core" / "sbcore.c"
+        src.write_text(self.SRC)
+        entry = {"file": "core/sbcore.c", "function": "crit", "function_sha256": score.function_hash(src, "crit"),
+                 "depends_on": {"logf_": score.function_hash(src, "logf_")}}
+        self.assertTrue(score.equivalence_valid(entry, root))
+        src.write_text(self.SRC.replace("x = 2", "x = 3"))           # a dependency changes
+        self.assertFalse(score.equivalence_valid(entry, root))
+        src.write_text(self.SRC.replace("a < 1", "a < 2"))           # its own function changes
+        self.assertFalse(score.equivalence_valid(entry, root))
+        src.write_text("/* moved */\n" + self.SRC)                   # only line numbers move: still valid
+        self.assertTrue(score.equivalence_valid(entry, root))
+
+    def test_every_equivalent_entry_is_bound(self):
+        """Every approved equivalence names its column and function hash, and still matches the source."""
+        sys.path.insert(0, str(ROOT / "verification" / "mutation"))
+        import score
+        for e in json.loads((ROOT / "verification" / "mutation" / "equivalent.json").read_text())["equivalent"]:
+            self.assertTrue({"file", "function", "text", "col", "op", "function_sha256", "reason"} <= set(e), e)
+            self.assertTrue(score.equivalence_valid(e, ROOT), f"stale: {e['file']} {e['function']} {e['text']}")
+
     def test_every_non_critical_name_exists(self):
         """A listed name that matches no function would silently exclude nothing (or a future function)."""
         sys.path.insert(0, str(ROOT / "verification" / "mutation"))

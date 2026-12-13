@@ -91,18 +91,18 @@ class TestOwnshipPolicy(unittest.TestCase):
     recommendation calls 4 or lower degraded)."""
 
     def test_reference_needs_known_integrity(self):
-        # One odd message 25 NM away is placed only against a reference (a single CPR message is ambiguous).
+        """Changed in the closure phase (open item O2): one message is no longer placed against any reference, so
+        an even/odd pair 25 NM away places the target in every case, and the range plot, measured from the
+        reference, shows whether ownship was used as one."""
         tgt = offset(OWN, 0.0, 25.0)
-        msg = harness.sentry_modes_datagram(adsb.df17(0xA55555, adsb.airborne_position_me(*tgt, 7000, 1)))
-        for nic, placed in ((0, False), (1, True), (11, True), (12, False), (15, False)):
+        for nic, used in ((0, False), (1, True), (11, True), (12, False), (15, False)):
             for name, b in bridges():
-                feed_all(b, [ownship(nic=nic, nacp=9), msg], 10.0)
+                feed_all(b, [ownship(nic=nic, nacp=9)] + modes_pair(0xA55555, *tgt, 7000), 10.0)
                 rs = harness.reports(b.tick(10.5))
-                self.assertEqual(len(rs), int(placed), (name, nic))
-                if placed:
-                    self.assertLess(dist_nm((rs[0].lat, rs[0].lon), tgt), 0.01, (name, nic))
-                    plot = b.range_nm() if callable(b.range_nm) else b.range_nm   # C wrapper: a method
-                    self.assertAlmostEqual(max(plot[0]), 25.0, delta=0.05, msg=(name, nic))
+                self.assertEqual(len(rs), 1, (name, nic))
+                self.assertLess(dist_nm((rs[0].lat, rs[0].lon), tgt), 0.01, (name, nic))
+                plot = b.range_nm() if callable(b.range_nm) else b.range_nm   # C wrapper: a method
+                self.assertAlmostEqual(max(plot[0]), 25.0 if used else 0.0, delta=0.05, msg=(name, nic))
 
     def test_any_available_position_is_logged(self):
         for nic, nacp, logged in ((0, 0, True), (0, 9, True), (13, 14, True), (8, 9, True)):

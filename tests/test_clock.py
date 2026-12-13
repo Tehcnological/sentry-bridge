@@ -25,7 +25,8 @@ class TestClockCorrections(unittest.TestCase):
             with self.subTest(jump=jump):
                 current = {"mono": 0.0}
                 times = iter((1.0, 10.0, 17.0, 21.0, 22.0, 41.0))
-                packet = position() + gdl90.frame(b"\x26\x00" + bytes(18))
+                # an even/odd pair in the datagram: since O2 only a pair places a new 1090ES target
+                packet = position(odd=1) + position() + gdl90.frame(b"\x26\x00" + bytes(18))
                 b = bridge.Bridge(ref=(40.0, -100.0), log=lambda m: None)
                 rx, tx = MagicMock(), MagicMock()
                 rx.recvfrom.return_value = (packet, (SENTRY, 4000))

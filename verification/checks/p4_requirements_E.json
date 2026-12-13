@@ -209,7 +209,7 @@
    "TC 0, 19, 23, 24-27, 30 with valid position bits",
    "new target with and without --ref",
    "tracked target: TC 23, 0, 24 1 NM away",
-   "crowded-table newcomer TC 23 refused, TC 11 control admitted"
+   "crowded-table newcomer TC 23 refused; TC 11 refused too since the closure phase (open item O2: one message never places a new target)"
   ],
   "checks": [
    "test_p4_gaps_e_table.TestModesPositionTypeCodes.test_decoder_and_oracle",
@@ -220,14 +220,14 @@
  },
  {
   "id": "POSITION-COORDINATE-RANGE",
-  "statement": "A decoded position is valid with latitude in -90..90 and longitude in -180..180, ends included; outside is rejected, on the position-acceptance path and in the admission placement test.",
+  "statement": "A decoded position is valid with latitude in -90..90 and longitude in -180..180, ends included; outside is rejected, on the position-acceptance path. Since the closure phase (open item O2) a single message is never placed against --ref nor admits a crowded-table newcomer, whatever its coordinates.",
   "source": "SPECIFICATION-DECISIONS.md section 6; GDL90 ICD 3.5.1.3",
   "evidence": "documented requirement",
   "boundaries": [
    "exactly 90, -90, -180, 180 (accepted)",
    "89.5, -89.5, 179.5, -179.5 (accepted)",
    "90.5 and -90.6 (rejected, reference at the pole, inside the distance limit)",
-   "single message vs --ref, crowded-table newcomer, tracked target decoded against its own position"
+   "single message vs --ref and crowded-table newcomer (never placed, open item O2), tracked target decoded against its own position"
   ],
   "checks": [
    "test_p4_gaps_e_table.TestPositionCoordinateRange.test_oracle_self_check",
@@ -238,7 +238,7 @@
  },
  {
   "id": "DISTANCE-LIMIT-EQUALITY",
-  "statement": "At a computed distance exactly equal to a limit: 60 NM and 170 NM accept, 300 NM and the jump gate accept, 40 NM (surface) rejects.",
+  "statement": "At a computed distance exactly equal to a limit: 170 NM and 300 NM and the jump gate accept, 40 NM (surface, against the target's own position since the closure phase) rejects. The 60 NM single-message limit was removed in the closure phase (O2).",
   "source": "SPECIFICATION-DECISIONS.md section 6; requirements.json REQ-SPEED-GATE",
   "evidence": "documented requirement",
   "boundaries": [
@@ -285,15 +285,15 @@
  },
  {
   "id": "ADMISSION-SINGLE-MESSAGE-PLACEMENT",
-  "statement": "A newcomer a crowded table would refuse is admitted when its own message places it: surface TC 5-8 with the surface zone under 40 NM, airborne TC 9-18 and 20-22 within 60 NM; otherwise refused.",
+  "statement": "A 1090ES newcomer a crowded table would refuse is refused at every distance: one message never places a new target, surface TC 5-8 (closure phase, open item O1) or airborne TC 9-18 and 20-22 (closure phase, open item O2; before, within 60 NM placed it).",
   "source": "SPECIFICATION-DECISIONS.md section 7 step 3 and section 6",
   "evidence": "documented requirement",
   "boundaries": [
    "surface TC 5, 6, 7, 8 at 20 NM",
-   "surface TC 5 and 8 at 39.9 (admitted) and 40.5 NM (refused), even and odd",
+   "surface TC 5 and 8 at 39.9 and 40.5 NM, even and odd: refused",
    "surface TC 8 at 45 NM refused",
-   "airborne TC 9, 18, 20, 22 at 45 NM admitted; TC 9 and 22 at 59.5 (admitted) and 60.5 NM (refused)",
-   "position of the admitted newcomer; Python, C 256, C 1024"
+   "airborne TC 9, 18, 20, 22 at 45 NM; TC 9 and 22 at 59.5 and 60.5 NM: refused",
+   "no position reported for the newcomer; Python, C 256, C 1024"
   ],
   "checks": [
    "test_p4_gaps_e_table.TestAdmissionSingleMessagePlacement.test_placement"

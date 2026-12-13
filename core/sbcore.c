@@ -1406,7 +1406,8 @@ int sb_parse_announce(const char *data, size_t len, char *app, size_t app_cap) {
     v = find_key(v, e, "port");
     if (!v) return -1;
     if (*v == '"') { quoted = 1; v++; }
-    while (v < e && *v >= '0' && *v <= '9' && digits < 6) { port = port * 10 + (*v - '0'); v++; digits++; }
+    /* every digit counts: a port has at most 5 ("port":0004000 is not 400; JSON has no leading zeros) */
+    while (v < e && *v >= '0' && *v <= '9') { if (++digits > 5) return -1; port = port * 10 + (*v - '0'); v++; }
     if (!digits || (quoted && (v >= e || *v != '"'))) return -1;
     if (port <= 0 || port >= 65536) return -1;
     if (app && app_cap) {

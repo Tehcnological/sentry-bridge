@@ -111,11 +111,11 @@
   },
   {
     "id": "REQ-TRK-REF-PLACEMENT",
-    "statement": "A single airborne message of a new target is placed against the reference (--ref, or the Sentry's fix with NIC 1 to 11) within 60 NM of it, not beyond.",
-    "source": "docs/Command-Line.md, sbdecode ('a single message then places an aircraft within 60 NM of it'); SPECIFICATION-DECISIONS.md section 2; SPECIFICATION-DECISIONS.md section 6 (haversine, sphere of 3440.065 NM; 'within' inclusive, 'under' and 'beyond' exclusive)",
+    "statement": "A single airborne message of a new target is never placed against the reference (--ref, or the Sentry's fix with NIC 1 to 11), at any distance; the even/odd pair it starts is placed where the pair decodes, within the 300 NM global limit (closure phase, open item O2; before, a single message was placed within 60 NM).",
+    "source": "docs/Command-Line.md, sbdecode ('A single message never places a new aircraft'); SPECIFICATION-DECISIONS.md section 2; SPECIFICATION-DECISIONS.md section 6 (haversine, sphere of 3440.065 NM; 'within' inclusive, 'under' and 'beyond' exclusive)",
     "boundaries": [
-      "the CPR codes decoding nearest below 60 NM (placed) and nearest above (not), eight bearings, even and odd; fixed reference, ownship fix (at its GDL90-coded position), sbdecode --ref; none within 1e-9 NM",
-      "1 and 30 NM placed, 100 NM not"
+      "the CPR codes decoding nearest below and nearest above the former 60 NM limit (single message not placed, pair placed), eight bearings, even and odd; fixed reference, ownship fix (at its GDL90-coded position), sbdecode --ref; none within 1e-9 NM",
+      "1, 30 and 100 NM: single message not placed, pair placed"
     ],
     "checks": [
       "test_p4_tracker.TestReferencePlacement.test_fixed_reference",

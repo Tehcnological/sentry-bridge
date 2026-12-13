@@ -320,14 +320,17 @@ class TestBridgeFieldLimitsEndToEnd(unittest.TestCase):
                 self.assertEqual(f"{r.hvel_code:03X}", want, (name, north, east, kt))
 
     def test_unavailable_callsign_characters_never_reach_the_efb(self):
+        """Changed in the closure phase (open item O2): the target is placed by an even/odd position pair, since
+        one position message no longer places a new 1090ES target against a reference."""
         for i, cs in enumerate(("AB#CD#12", "#N825V##", "########", "A1B2C3D4")):
             want = "".join(c for c in cs if c.isalnum())
             for name, b in harness.both_bridges(ref=(44.9, -123.0)).items():
                 icao = 0xD30000 + i
                 ident = harness.sentry_modes_datagram(adsb.df17(icao, adsb.identification_me(4, 1, cs)))
-                pos = harness.sentry_modes_datagram(adsb.df17(icao, adsb.airborne_position_me(44.9, -123.0, 5000, 0)))
                 b.feed(ident, harness.SENTRY, 10.0)
-                b.feed(pos, harness.SENTRY, 10.1)
+                for odd in (1, 0):
+                    pos = harness.sentry_modes_datagram(adsb.df17(icao, adsb.airborne_position_me(44.9, -123.0, 5000, odd)))
+                    b.feed(pos, harness.SENTRY, 10.1)
                 r, = [r for r in harness.reports(b.tick(10.5)) if r.address == icao]
                 self.assertTrue(icd.callsign_is_valid(r.callsign_raw), (name, cs, r.callsign_raw))
                 self.assertEqual(r.callsign_raw.decode().rstrip(" "), want, (name, cs))

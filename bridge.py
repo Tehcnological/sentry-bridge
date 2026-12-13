@@ -66,8 +66,6 @@ CALLOUT_NM, CALLOUT_FT = 2.0, 1000             # traffic callouts (sb_callouts):
 CALLOUT_CLEAR_NM, CALLOUT_CLEAR_FT = 3.0, 1500  # ...and again only after going past these
 MAX_LOCAL_REF_NM = 170.0       # airborne local CPR decode is valid within ~180 NM of ref
 MAX_GLOBAL_REF_NM = 300.0      # beyond 1090 radio range: a global fix farther from ownship is bad data
-# A one-message decode against ownship is ambiguous: an aircraft d NM away (180 < d <= 300) lands about
-# 360 - d NM away in the wrong zone, so only results this close can be trusted.
 MAX_TARGET_KT = 900.0          # sanity limit between successive positions
 JUMP_SLACK_NM = 0.1            # ...plus this much, for CPR rounding and arrival jitter
 HEARTBEAT_S = 1.0              # GDL90 ICD 3.1: the heartbeat is sent once per second

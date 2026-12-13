@@ -345,6 +345,13 @@ class TestParity(unittest.TestCase):
                     own = gdl90.Report(address=0, lat=REF[0] + rng.uniform(-0.2, 0.2), lon=REF[1] + rng.uniform(-0.2, 0.2),
                                        alt_ft=rng.choice([None, 1300, 4500]), nic=rng.choice([0, 8, 9]))
                     seq.append((t, gdl90.encode_report(own, gdl90.MSG_OWNSHIP)))
+                if rng.random() < 0.1:   # an even/odd pair at the aircraft's own spot (since O2 only a pair places it)
+                    k, first = rng.randrange(len(icaos)), rng.randrange(2)
+                    for odd in (first, 1 - first):
+                        me = sim.me_airborne_position(REF[0] + 0.05 * k, REF[1], 3000, odd)
+                        seq.append((t, gdl90.frame(b"\x21\xff\xff\xff" + sim.df17(icaos[k], me))))
+                        t += 0.05
+                    continue
                 tc = rng.choice(tcs)
                 me0 = (tc << 3) | rng.randrange(8)
                 if tc == 19 and rng.random() < 0.5:

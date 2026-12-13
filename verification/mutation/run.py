@@ -8,8 +8,11 @@ constants or C preprocessor lines. tests/test_mutation_runner.py holds the known
 C file, and run against two suites:
   existing      the production modules that exercise the protocol code (tests/)
   verification  existing + the independent checks (verification/run.py)
-so the report shows what the new verification adds. A mutant listed in equivalent.json (file, line text and
-operator, with a written reason) is excluded from the score and reported separately; nothing else is.
+so the report shows what the new verification adds. A mutant listed in equivalent.json (file, function, line
+text, column and operator, with a written reason, bound to the SHA-256 of its function and of the functions its
+argument depends on) is reported as equivalent; nothing else is. An entry whose function or dependencies have
+changed is stale: the mutant counts as a survivor and is flagged for review. The summary gives the raw score
+(equivalents counted as survivors) and the approved score (approved equivalents excluded).
 """
 import argparse
 import concurrent.futures
@@ -25,6 +28,9 @@ import sys
 import tempfile
 import threading
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import score  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
@@ -343,7 +349,7 @@ def main(argv=None):
     if args.lines:
         cands = in_lines(cands, args.lines)
     picked = cands if args.all or args.lines else random.Random(args.seed).sample(cands, min(args.sample, len(cands)))
-    equivalent = {(e["file"], e["text"], e["op"]): e["reason"]
+    equivalent = {(e["file"], e["text"], e["op"], e["col"]): e
                   for e in json.loads((HERE / "equivalent.json").read_text())["equivalent"]}
     workdir = args.workdir or Path(tempfile.mkdtemp(prefix="sb-mut-"))
     if not baseline(workdir, rel.endswith((".c", ".h"))):
@@ -370,24 +376,30 @@ def main(argv=None):
         fresh = {key(m): r for (m, _), r in zip(todo, pool.map(run_and_record, jobs))}
     results = [done.get(key(m)) or fresh[key(m)] for m in picked]
     for r in results:
-        reason = equivalent.get((rel, r["text"], r["op"]))
-        if reason and r["status"] == "survived":
-            r["status"], r["equivalent_reason"] = "equivalent", reason
+        entry = equivalent.get((rel, r["text"], r["op"], r.get("col")))
+        if entry and r["status"] == "survived":
+            if score.equivalence_valid(entry, ROOT):
+                r["status"], r["equivalent_reason"] = "equivalent", entry["reason"]
+            else:
+                r["stale_equivalent"] = entry["reason"]
     scored = [r for r in results if r["status"] not in ("stillborn", "equivalent")]
+    n_eq = sum(r["status"] == "equivalent" for r in results)
     killed_after = sum(r["status"].startswith("killed") for r in scored)
     killed_before = sum(r.get("existing", "").startswith("killed") for r in scored)
     summary = {"file": rel, "sites": len(cands), "sampled": len(picked), "seed": None if args.all else args.seed,
                "scored": len(scored), "stillborn": sum(r["status"] == "stillborn" for r in results),
-               "equivalent": sum(r["status"] == "equivalent" for r in results),
+               "equivalent": n_eq, "stale_equivalent": sum("stale_equivalent" in r for r in results),
                "score_existing": round(killed_before / len(scored), 3) if scored else None,
-               "score_with_verification": round(killed_after / len(scored), 3) if scored else None}
+               "score_with_verification": round(killed_after / len(scored), 3) if scored else None,
+               "score_raw": round(killed_after / (len(scored) + n_eq), 3) if scored or n_eq else None}
     report = args.report or ROOT / "dist" / f"mutation-{Path(rel).name}.json"
     report.parent.mkdir(parents=True, exist_ok=True)
     report.write_text(json.dumps({"summary": summary, "results": results}, indent=1) + "\n")
     print(json.dumps(summary))
     for r in results:
         if r["status"] == "survived":
-            print(f"  survived {rel}:{r['line']}:{r.get('col', '?')} {r['op']}: {r['text']}")
+            stale = " (stale equivalence: its code changed, review again)" if "stale_equivalent" in r else ""
+            print(f"  survived{stale} {rel}:{r['line']}:{r.get('col', '?')} {r['op']}: {r['text']}")
     return 0
 
 

@@ -227,9 +227,12 @@ class TestSbdecodeCli(unittest.TestCase):
         self.assertFalse(any("lat" in o for o in out if "cpr" not in o))
 
     def test_ref_places_a_single_message(self):
+        """Changed in the closure phase (open item O2): with --ref a single airborne message is no longer placed
+        (docs/Command-Line.md); only an even/odd pair places a new aircraft."""
         code, out, _ = self.run_cli(EVEN.hex() + "\n", "--ref=52.2,3.9")
         self.assertEqual(code, 0)
-        self.assertAlmostEqual(out[0]["lat"], 52.2572, places=3)
+        self.assertEqual(len(out), 1)
+        self.assertNotIn("lat", out[0])
 
     def test_sbs_out(self):
         payload = sim.uat_payload(0xA1B2C3, 33.4, -112.1, 4500, 120, 270, -500, callsign="N12345")

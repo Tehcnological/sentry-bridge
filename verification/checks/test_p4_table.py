@@ -761,9 +761,10 @@ class TestRefusal(unittest.TestCase):
                 bad += [case + e for e in rig.probes(1099.0, [(ACQ, not placed)])]
 
     def test_airborne_within_60_nm(self):
-        """The newcomer's single airborne message decodes nearest below 60 NM from the reference (placed:
-        admitted, A0 evicted) or nearest above (refused). --ref, bearings 0, 90, 225, even and odd; and the
-        Sentry's fix (NIC 8) as the reference, bearings 0 and 225."""
+        """The newcomer's single airborne message decodes nearest below 60 NM from the reference or nearest above.
+        --ref, bearings 0, 90, 225, even and odd; and the Sentry's fix (NIC 8) as the reference, bearings 0 and 225.
+        Changed in the closure phase (open item O2): a single airborne message never places a new target against
+        the reference, so the newcomer is refused on both sides of the old 60 NM limit, as on the surface."""
         bad, skipped = [], 0
         for label, ref, bearings, kw in (("ref", REF, (0.0, 90.0, 225.0), {"ref": REF}),
                                          ("own", pb.gdl90_quantized(REF), (0.0, 225.0), {})):
@@ -773,7 +774,7 @@ class TestRefusal(unittest.TestCase):
                     below, above, sk = pb.straddle(pb.cpr_local_cands(pb.offset(ref, bearing, AIR_NM), odd, ref),
                                                    ref, AIR_NM)
                     skipped += sk
-                    sides += [(below, True, odd), (above, False, odd)]
+                    sides += [(below, False, odd), (above, False, odd)]
             self.boundary(sides, bad, dg_airborne, label, **kw)
         self.assertEqual(skipped, 0)
         self.assertEqual(bad, [])

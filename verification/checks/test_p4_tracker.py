@@ -4,7 +4,8 @@ Requirements (no protocol specification defines these; they are the documented p
 - docs/Command-Line.md, sbdecode: "a 1090ES target gets lat and lon once an even and an odd position message
   arrive within 10 seconds. --ref LAT,LON gives the receiver's position ...: a single message then places an
   aircraft within 60 NM of it, and positions more than 300 NM from it are rejected" ("Positions use the bridge's
-  tracker").
+  tracker"). Changed in the closure phase (open item O2), docs/Command-Line.md now: "positions more than 300 NM
+  from it are rejected ... A single message never places a new aircraft".
 - SPECIFICATION-DECISIONS.md section 2: the Sentry's fix is the CPR reference for single-message decoding with
   NIC 1 to 11, else the fixed reference; "a reference wrong by more than about 120 NM decodes traffic in the wrong
   CPR zone" (180 NM half zone less the 60 NM placement radius).
@@ -180,7 +181,11 @@ class TestReferencePlacement(unittest.TestCase):
     (NIC 8): accepted within 60 NM of it (docs/Command-Line.md; SPECIFICATION-DECISIONS section 6). Exact
     boundary: on eight bearings, even and odd, the CPR codes whose position decoded against the reference is
     nearest below and nearest above 60 NM. The Sentry's fix is the reference as its GDL90 codes place it. Plus
-    1 and 30 NM (placed) and 100 NM (not)."""
+    1 and 30 NM (placed) and 100 NM (not).
+
+    Changed in the closure phase (open item O2): the reference no longer places a single message, at any of these
+    distances. The opposite-parity message at the decoded position then completes a pair, which is placed where
+    the pair decodes (newest message), since every case is within the 300 NM global limit."""
 
     CASES = ((1.0, True), (30.0, True), (100.0, False))
     REF_OWN = pb.gdl90_quantized(tf.OWN)
@@ -200,33 +205,51 @@ class TestReferencePlacement(unittest.TestCase):
         self.assertEqual(skipped, 0)
         return out
 
+    @staticmethod
+    def partner(codes, odd, pos):
+        """The opposite-parity codes at pos, and where the pair decodes with them as the newest message."""
+        other = adsb.cpr_airborne(*pos, 1 - odd)
+        even, odd_codes = (codes, other) if odd == 0 else (other, codes)
+        return other, cpr.global_airborne(*even, *odd_codes, odd == 0)
+
     def check(self, use_ownship):
         bad = []
         ref = self.REF_OWN if use_ownship else tf.OWN
-        for codes, odd, pos, d, placed in self.inputs(ref):
+        for codes, odd, pos, d, _ in self.inputs(ref):
+            other, want = self.partner(codes, odd, pos)
+            self.assertIsNotNone(want, (round(d, 9), odd))
             for name in ("python", "c"):
                 b = harness.both_bridges(**({} if use_ownship else {"ref": tf.OWN}))[name]
                 if use_ownship:
                     b.feed(tf.ownship(nic=8, nacp=9), harness.SENTRY, 10.0)
                 feed(b, pb.airborne_msg(0x740001, *codes, odd), 10.1)
                 got = report(b, 0x740001, 10.5)
-                if at(got, pos) != placed or (not placed and got is not None):
-                    bad.append((name, round(d, 9), odd, got))
+                if got is not None:
+                    bad.append((name, round(d, 9), odd, "single", got))
+                feed(b, pb.airborne_msg(0x740001, *other, 1 - odd), 10.6)
+                got = report(b, 0x740001, 11.0)
+                if not at(got, want):
+                    bad.append((name, round(d, 9), odd, "pair", got))
         return bad
 
     def test_fixed_reference(self):
-        self.assertEqual(self.check(False), [], "(impl, distance NM, odd, reported)")
+        self.assertEqual(self.check(False), [], "(impl, distance NM, odd, message, reported)")
 
     def test_ownship_fix(self):
-        self.assertEqual(self.check(True), [], "(impl, distance NM, odd, reported)")
+        self.assertEqual(self.check(True), [], "(impl, distance NM, odd, message, reported)")
 
     def test_sbdecode_reference(self):
         bad = []
-        for codes, odd, pos, d, placed in self.inputs(tf.OWN):
-            got = last_pos(sbdecode([avr(pb.airborne_msg(0x740002, *codes, odd))], ref=tf.OWN), 0x740002)
-            if at(got, pos) != placed or (not placed and got is not None):
-                bad.append((round(d, 9), odd, got))
-        self.assertEqual(bad, [], "(distance NM, odd, reported)")
+        for codes, odd, pos, d, _ in self.inputs(tf.OWN):
+            other, want = self.partner(codes, odd, pos)
+            single = avr(pb.airborne_msg(0x740002, *codes, odd))
+            got = last_pos(sbdecode([single], ref=tf.OWN), 0x740002)
+            if got is not None:
+                bad.append((round(d, 9), odd, "single", got))
+            got = last_pos(sbdecode([single, avr(pb.airborne_msg(0x740002, *other, 1 - odd))], ref=tf.OWN), 0x740002)
+            if not at(got, want):
+                bad.append((round(d, 9), odd, "pair", got))
+        self.assertEqual(bad, [], "(distance NM, odd, message, reported)")
 
 
 class TestGlobalRange(unittest.TestCase):
@@ -290,9 +313,9 @@ class TestSbdecodeGlobalRange(unittest.TestCase):
                     bad.append((nm, bearing, got))
         return bad
 
-    @unittest.expectedFailure
     def test_just_beyond_300_nm(self):
-        # SUSPECTED DEFECT: docs/Command-Line.md says positions more than 300 NM from --ref are rejected. Observed:
+        # Fixed in the closure phase (open item O2): one message no longer places a new target.
+        # Former suspected defect: docs/Command-Line.md says positions more than 300 NM from --ref are rejected. Observed:
         # at 302 NM east or west the first (even) message is placed alone against the reference, in the CPR zone
         # next to the true one, about 59.5 NM from the reference and 361 NM from the aircraft (see
         # TestNoAliasPlacement).
@@ -325,9 +348,9 @@ class TestNoAliasPlacement(unittest.TestCase):
                         bad.append(("sbdecode", True, nm, bearing, odd, round(tf.dist_nm(got, tgt), 1)))
         return bad
 
-    @unittest.expectedFailure
     def test_single_message_beyond_half_zone(self):
-        # SUSPECTED DEFECT: DO-260B / Riddle local decoding is valid only within half a zone of the reference;
+        # Fixed in the closure phase (open item O2): one message no longer places a new target.
+        # Former suspected defect: DO-260B / Riddle local decoding is valid only within half a zone of the reference;
         # expected: no report (or the true position). Observed in both bridges (fixed reference and ownship fix)
         # and sbdecode: the aircraft is reported 12 to 60 NM from the reference, 361 to 369 NM from where it is,
         # until a pair arrives (a pair is then rejected by the global range check). The 60 NM radius plus the

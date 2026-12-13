@@ -153,11 +153,12 @@ class TestModesPositionTypeCodes(unittest.TestCase):
 
     def test_not_placeable_at_admission(self):
         """Crowded table, victim first heard 1 s ago (rule 3), --ref: a TC 23 newcomer whose bits would decode 10 NM
-        from the reference is refused; the same bits as TC 11 are admitted (control)."""
+        from the reference is refused; the same bits as TC 11 are admitted (control). Changed in the closure phase
+        (open item O2): one TC 11 message no longer places a newcomer against the reference, so it is refused too."""
         Q = pb.offset(REF, 45.0, 10.0)
         bad = []
         for impl in IMPLS:
-            for tc, placed in ((23, False), (11, True)):
+            for tc, placed in ((23, False), (11, False)):
                 rig = crowded(impl, ref=REF)
                 yz, xz = adsb.cpr_airborne(*Q, 0)
                 pos = spec_local(yz, xz, 0, *REF)
@@ -213,26 +214,28 @@ class TestPositionCoordinateRange(unittest.TestCase):
                           exact["lon exactly 180"][1]], [90.0, -90.0, -180.0, 180.0])
 
     def test_single_message_against_ref(self):
+        """Changed in the closure phase (open item O2): a single message is never placed against --ref, so no case
+        is reported, whatever its coordinates."""
         bad = []
         for label, odd, yz, xz, ref, own, ok in COORD_CASES:
-            want = spec_local(yz, xz, odd, *ref)
             for name in ("python", "c"):
                 b = harness.both_bridges(ref=ref)[name]
                 b.feed(msg_airborne(0xAC0001, yz, xz, odd), harness.SENTRY, 10.0)
                 got = report_pos(b, 0xAC0001, 10.5)
-                if not (at(got, want) if ok else got is None):
+                if got is not None:
                     bad.append((name, label, got))
         self.assertEqual(bad, [])
 
     def test_crowded_newcomer(self):
+        """Changed in the closure phase (open item O2): a single 1090ES message never places a crowded-table
+        newcomer, so every case is refused, whatever its coordinates."""
         bad = []
         for label, odd, yz, xz, ref, own, ok in COORD_CASES:
-            want = spec_local(yz, xz, odd, *ref)
             for impl in IMPLS:
                 rig = crowded(impl, fill_pos=pb.offset(ref, 180.0 if ref[0] > 0 else 0.0, 2.0), ref=ref)
-                nc = Newcomer(NEW, msg_airborne(NEW, yz, xz, odd), "1090", want if ok else None)
-                bad += [(label,) + e for e in rig.event(1099.0, nc, ACQ if ok else None)]
-                if ok and not at(report_pos(rig.b, NEW, 1099.0), want):
+                nc = Newcomer(NEW, msg_airborne(NEW, yz, xz, odd), "1090")
+                bad += [(label,) + e for e in rig.event(1099.0, nc, None)]
+                if report_pos(rig.b, NEW, 1099.0) is not None:
                     bad.append((impl, label, "position", report_pos(rig.b, NEW, 1099.0)))
         self.assertEqual(bad, [])
 
@@ -369,7 +372,11 @@ class TestAdmissionSingleMessagePlacement(unittest.TestCase):
     9-18 and 20-22 with the 360-degree zone within 60 NM; airborne beyond 60 NM is refused. Surface type codes 5-8
     are refused at every distance (open item O1, closure phase: one surface message never places a new target;
     before, under 40 NM placed it). Distances are those of the decoded positions (section 6 metric), asserted on
-    the stated side of each airborne limit."""
+    the stated side of each airborne limit.
+
+    Changed in the closure phase (open item O2): one airborne message never places a new target either, so airborne
+    newcomers are refused at every distance, like surface ones; the last field of each case now says only on which
+    side of the old 60 NM limit its decoded position lies."""
 
     def cases(self):
         out = []
@@ -388,7 +395,7 @@ class TestAdmissionSingleMessagePlacement(unittest.TestCase):
 
     def test_placement(self):
         bad = []
-        for label, kind, tc, nm, bearing, odd, ok in self.cases():
+        for label, kind, tc, nm, bearing, odd, below in self.cases():
             nominal = pb.offset(REF, bearing, nm)
             span = 90.0 if kind == "s" else 360.0
             yz, xz = (adsb.cpr_surface if kind == "s" else adsb.cpr_airborne)(*nominal, odd)
@@ -396,13 +403,12 @@ class TestAdmissionSingleMessagePlacement(unittest.TestCase):
             d = pb.dist_nm(REF, want)
             limit = 40.0 if kind == "s" else 60.0
             if kind == "a":
-                self.assertTrue(d <= limit if ok else d > limit, (label, d))
+                self.assertTrue(d <= limit if below else d > limit, (label, d))
             data = msg_surface(NEW, yz, xz, odd, tc=tc) if kind == "s" else msg_airborne(NEW, yz, xz, odd, tc=tc)
             for impl in IMPLS:
                 rig = crowded(impl, ref=REF)
-                bad += [(label,) + e for e in rig.event(1099.0, Newcomer(NEW, data, "1090", want if ok else None),
-                                                        ACQ if ok else None)]
-                if ok and not at(report_pos(rig.b, NEW, 1099.0), want):
+                bad += [(label,) + e for e in rig.event(1099.0, Newcomer(NEW, data, "1090"), None)]
+                if report_pos(rig.b, NEW, 1099.0) is not None:
                     bad.append((impl, label, "position", report_pos(rig.b, NEW, 1099.0), want))
         self.assertEqual(bad, [])
 

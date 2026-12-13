@@ -18,6 +18,7 @@ import bridge
 import gdl90
 import sbcore_ffi
 import sim
+from test_traffic_semantics import surface_me
 
 SENTRY = "192.168.4.1"
 LIB = sbcore_ffi.load()
@@ -41,6 +42,17 @@ def traffic(pos, alt=3000, odd=0, addr=0xA12345):
     return gdl90.frame(b"\x21\xff\xff\xff" + sim.df17(addr, sim.me_airborne_position(*pos, alt, odd)))
 
 
+def pair(pos, alt=3000):
+    """An airborne even/odd pair in one datagram: since O2 only a pair places a new 1090ES target."""
+    return traffic(pos, alt, 1) + traffic(pos, alt, 0)
+
+
+def surface_pair(pos, addr=0xA12345):
+    """A surface even/odd pair in one datagram: it is placed only with a reference, which picks the hemisphere
+    and the longitude quadrant."""
+    return b"".join(gdl90.frame(b"\x21\xff\xff\xff" + sim.df17(addr, surface_me(*pos, odd=odd))) for odd in (1, 0))
+
+
 class OwnshipPolicy:
     def make_bridge(self, **kw):
         raise NotImplementedError
@@ -55,22 +67,25 @@ class OwnshipPolicy:
         return b.summary().rsplit("ref=", 1)[1]
 
     def test_cpr_reference_needs_nic_1_to_11(self):
-        """A single position 30 NM away is placed only against a reference: NIC 0 and the unused 12-15 do
-        not make ownship one, whatever NACp says."""
+        """A surface position pair 30 NM away is placed only against a reference: NIC 0 and the unused 12-15 do
+        not make ownship one, whatever NACp says. Changed in the closure phase (open item O2): a single airborne
+        message is no longer placed against any reference, so the surface pair, which needs one, shows its use."""
         for nic, nacp, used in ((0, 9, False), (1, 0, True), (8, 9, True), (11, 11, True), (12, 9, False),
                                 (15, 9, False)):
             with self.subTest(nic=nic, nacp=nacp):
                 b = self.make_bridge()
                 b.feed(ownship(nic, nacp), SENTRY, 0.0)
-                b.feed(traffic(FAR), SENTRY, 0.5)
+                b.feed(surface_pair(FAR), SENTRY, 0.5)
                 self.assertEqual(len(self.reports(b, 1.0)), int(used))
                 self.assertEqual(self.ref_of(b), "ownship" if used else "none")
 
     def test_unknown_integrity_falls_back_to_the_fixed_reference(self):
+        """Changed in the closure phase (open item O2): a surface pair, which needs a reference, replaces the
+        single airborne message, which no reference places any more."""
         b = self.make_bridge(ref=FIXED)
         b.feed(ownship(0, 9), SENTRY, 0.0)
         self.assertEqual(self.ref_of(b), "fixed")
-        b.feed(traffic(FIXED), SENTRY, 0.5)   # placed against the fixed reference
+        b.feed(surface_pair(FIXED), SENTRY, 0.5)   # placed against the fixed reference
         r, = self.reports(b, 1.0)
         self.assertLess(bridge.dist_nm(r.lat, r.lon, *FIXED), 0.01)
 
@@ -79,7 +94,7 @@ class OwnshipPolicy:
             with self.subTest(nic=nic):
                 b = self.make_bridge()
                 b.feed(ownship(nic, 9), SENTRY, 0.0)
-                b.feed(traffic(FAR), SENTRY, 0.5)
+                b.feed(pair(FAR), SENTRY, 0.5)
                 plot = b.range_nm() if callable(b.range_nm) else b.range_nm   # C wrapper: a method
                 self.assertAlmostEqual(max(plot[0]), nm, delta=0.05)
 
@@ -107,7 +122,7 @@ class OwnshipPolicy:
             with self.subTest(nic=nic, nacp=nacp):
                 b = self.make_bridge(ref=sim.ORIGIN)
                 b.feed(ownship(nic, nacp), SENTRY, 0.0)
-                b.feed(traffic(ahead), SENTRY, 0.5)
+                b.feed(pair(ahead), SENTRY, 0.5)
                 b.tick(1.0)
                 self.assertEqual(b.callouts(1.0), "Traffic, 12 o'clock, 1.5 miles, same altitude\n" if said else "")
 
