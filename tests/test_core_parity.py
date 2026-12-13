@@ -534,7 +534,9 @@ class TestParity(unittest.TestCase):
                      b'{"App":"A\\\\B","GDL90":{"port":4000}}',
                      # JSON escapes: a quote, a slash, \u escapes (printable ASCII kept), control characters
                      b'{"App":"say \\"hi\\" a\\/b \\u0041\\u00fc\\t.","GDL90":{"port":4000}}',
-                     b'{"App":"' + b"N" * 100 + b'","GDL90":{"port":4000}}'):
+                     b'{"App":"' + b"N" * 100 + b'","GDL90":{"port":4000}}',
+                     # A port has at most 5 digits; leading zeros are not JSON (once read as port 400)
+                     b'{"GDL90":{"port":0004000}}', b'{"GDL90":{"port":400000}}', b'{"GDL90":{"port":65535}}'):
             app_py, port_py = bridge.parse_announce(data)
             # The GUIs' copy (tools/discovery.py, kept free of the decoder's imports) must agree too.
             self.assertEqual(discovery.parse_announce(data), (app_py, port_py), data)
