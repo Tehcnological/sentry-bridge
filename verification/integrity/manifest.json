@@ -3239,6 +3239,7 @@
   "test_p4_feeds.TestReportedTargets.test_position_age",
   "test_p4_feeds.TestReportedTargets.test_stale_argument",
   "test_p4_feeds.TestSbsLineFormat.test_lines",
+  "test_p4_feeds.TestSbsTrackAlone.test_one_digit_track_alone",
   "test_p4_flightlog.TestExportEdges.test_first_utc",
   "test_p4_flightlog.TestExportEdges.test_max_aircraft",
   "test_p4_flightlog.TestExportEdges.test_negative_altitude",

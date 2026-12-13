@@ -8,7 +8,9 @@ constants or C preprocessor lines. tests/test_mutation_runner.py holds the known
 C file, and run against two suites:
   existing      the production modules that exercise the protocol code (tests/)
   verification  existing + the independent checks (verification/run.py)
-so the report shows what the new verification adds. A mutant listed in equivalent.json (file, function, line
+so the report shows what the new verification adds. A C mutant that survives both also meets the rest of
+CI's memory-safety gates (ci_gates: the lint job's warnings-as-errors build and clang static analyzer, and the
+libFuzzer job's deterministic replay, tools/libfuzzer/replay.sh), unless --no-ci-gates. A mutant listed in equivalent.json (file, function, line
 text, column and operator, with a written reason, bound to the SHA-256 of its function and of the functions its
 argument depends on) is reported as equivalent; nothing else is. An entry whose function or dependencies have
 changed is stale: the mutant counts as a survivor and is flagged for review. The summary gives the raw score
@@ -229,6 +231,26 @@ def run_suite(tree, env, modules, with_verification, sanitizers=False):
     return "survived"
 
 
+CI_GATES = True
+LINT_FILES = ["core/sbcore.c", "cli/sbdecode.c", "cli/sentry_bridge.c", "firmware/common/fw_bridge.c"]
+
+
+def ci_gates(tree):
+    """The CI gates beyond the suites, as .github/workflows/ci.yml runs them: a C mutant that only one of them
+    catches is killed as CI would kill it. Lint (warnings as errors, then the clang static analyzer with findings
+    as errors), then the libFuzzer job's replay (committed corpus, every prefix, ThreadSanitizer)."""
+    lint = [["cmake", "-S", ".", "-B", "build/lint", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_C_FLAGS=-Werror"],
+            ["cmake", "--build", "build/lint", "--parallel", "2"]]
+    lint += [["clang", "--analyze", "-std=c99", "-Icore", "-Xclang", "-analyzer-werror", f, "-o", "/dev/null"]
+             for f in LINT_FILES]
+    for cmd in lint:
+        if subprocess.run(cmd, cwd=tree, capture_output=True, timeout=900).returncode:
+            return "killed:lint"
+    r = subprocess.run(["sh", "tools/libfuzzer/replay.sh"], cwd=tree, capture_output=True, timeout=1800,
+                       env=dict(os.environ, OUT=str(tree / "build" / "replay")))
+    return "killed:replay" if r.returncode else "survived"
+
+
 def worker_tree(workdir, n):
     tree = workdir / f"w{n}"
     if not tree.exists():
@@ -252,7 +274,8 @@ def baseline(workdir, sanitizers=False):
     tree = worker_tree(workdir, "base")
     env = _env(tree / "build" / "m")
     return (run_suite(tree, env, EXISTING, False, sanitizers) == "survived"
-            and run_suite(tree, env, [], True, sanitizers) == "survived")
+            and run_suite(tree, env, [], True, sanitizers) == "survived"
+            and (not (sanitizers and CI_GATES) or ci_gates(tree) == "survived"))
 
 
 SLOTS = queue.Queue()
@@ -293,6 +316,8 @@ def _evaluate(job, n):
                 entry["existing"] = existing
                 entry["status"] = existing if existing != "survived" else run_suite(
                     tree, env, [], True, rel.endswith((".c", ".h")))
+                if entry["status"] == "survived" and CI_GATES and rel.endswith((".c", ".h")):
+                    entry["status"] = ci_gates(tree)
             except subprocess.TimeoutExpired:
                 entry["status"] = entry["existing"] = "killed:timeout"
     finally:
@@ -304,7 +329,8 @@ def fingerprint():
     """SHA-256 over everything that decides a verdict: the production sources and both suites."""
     h = hashlib.sha256()
     for path in sorted(p for pattern in ("*.py", "core/*", "cli/*", "firmware/common/*", "tests/**/*", "verification/**/*",
-                                         "CMakeLists.txt", "tools/test_sanitizers.py")
+                                         "CMakeLists.txt", "tools/test_sanitizers.py",
+                                         "tools/libfuzzer/**/*")
                        for p in ROOT.glob(pattern)
                        if p.is_file() and "__pycache__" not in p.parts and p.suffix not in (".pyc",)):
         h.update(path.relative_to(ROOT).as_posix().encode() + b"\0" + path.read_bytes() + b"\0")
@@ -341,9 +367,13 @@ def main(argv=None):
     parser.add_argument("--report", type=Path)
     parser.add_argument("--workdir", type=Path)
     parser.add_argument("--resume", type=Path, help="earlier report: reuse its results for the existing suite")
+    parser.add_argument("--no-ci-gates", action="store_true",
+                        help="skip ci_gates (lint and the libFuzzer replay) for surviving C mutants")
     parser.add_argument("--checkpoint", type=Path, help="append each finished result here; a rerun of the same tree "
                                                         "(same fingerprint) skips mutants already finished")
     args = parser.parse_args(argv)
+    global CI_GATES
+    CI_GATES = not args.no_ci_gates
     rel = Path(args.file).as_posix()
     lines, cands = sites(ROOT / rel)
     if args.lines:

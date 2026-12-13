@@ -142,6 +142,10 @@ class TestParity(unittest.TestCase):
         c.feed(seq[0][1], SENTRY, seq[0][0])
         c.feed(seq[7][1], SENTRY, seq[7][0])
         self.assertGreater(c.range_nm[0][9], 0)
+        # Sector 36 does not exist: not band 1's sector 0, which follows band 0's last sector in memory
+        c.feed(uat_at(0xB00009, 5, 20, 0), SENTRY, seq[7][0] + 0.1)
+        self.assertGreater(c.range_nm[1][0], 0)
+        self.assertEqual(LIB.sb_range_nm(c.buf, 0, 36), 0.0)
         LIB.sb_range_reset(c.buf)
         self.assertEqual(c.range_nm, [[0.0] * 36, [0.0] * 36])
         self.assertEqual((LIB.sb_range_nm(c.buf, 2, 0), LIB.sb_range_nm(c.buf, 0, 36), LIB.sb_range_nm(c.buf, -1, -1)),
@@ -607,7 +611,13 @@ class TestParity(unittest.TestCase):
                      b'{"App":"say \\"hi\\" a\\/b \\u0041\\u00fc\\t.","GDL90":{"port":4000}}',
                      b'{"App":"' + b"N" * 100 + b'","GDL90":{"port":4000}}',
                      # A port has at most 5 digits; leading zeros are not JSON (once read as port 400)
-                     b'{"GDL90":{"port":0004000}}', b'{"GDL90":{"port":400000}}', b'{"GDL90":{"port":65535}}'):
+                     b'{"GDL90":{"port":0004000}}', b'{"GDL90":{"port":400000}}', b'{"GDL90":{"port":65535}}',
+                     # The whole number or nothing: not 4 from 4e3, 4000 from 4000.5 or 40 from "40 00" (open item O9)
+                     b'{"GDL90":{"port":4e3}}', b'{"GDL90":{"port":4000.5}}', b'{"GDL90":{"port":4000.0}}',
+                     b'{"GDL90":{"port":40 00}}', b'{"GDL90":{"port":4000x}}', b'{"GDL90":{"port":4000',
+                     b'{"GDL90":{"port" : 4000 ,"x":1}}', b'{"GDL90":{"port":-4000}}', b'{"GDL90":{"port":"4000"}}',
+                     b'{"GDL90":{"port":" 4000"}}', b'{"GDL90":{"port":"+4000"}}', b'{"GDL90":{"port":"4000.0"}}',
+                     b'{"GDL90":{"port":"4_000"}}', b'{"GDL90":{"port":"65536"}}', b'{"GDL90":{"port":[4000]}}'):
             app_py, port_py = bridge.parse_announce(data)
             # The GUIs' copy (tools/discovery.py, kept free of the decoder's imports) must agree too.
             self.assertEqual(discovery.parse_announce(data), (app_py, port_py), data)
@@ -640,6 +650,86 @@ class TestParity(unittest.TestCase):
             py = uat.rs_correct(bytes(cw), 14)
             ok = LIB.sb_uat_correct(bytes(cw), 48, out, sbcore_ffi.ctypes.byref(nerr))
             self.assertEqual(py, (out.raw[:34], nerr.value) if ok else None)
+
+    def test_rs_rejects_an_error_outside_the_shortened_block(self):
+        """A block that is a codeword one symbol longer cut before its last (x^0) symbol has the syndromes of one
+        error at x^254: a cyclic shift of a codeword, outside the transmitted block. Nothing in the block can be
+        corrected to a codeword, so both decoders reject it (the C Chien search must stop at the block's end)."""
+        rng = random.Random(254)
+        out = sbcore_ffi.ctypes.create_string_buffer(48)
+        nerr = sbcore_ffi.ctypes.c_int()
+        for n, nroots in ((48, 14), (30, 12)):
+            done = 0
+            while done < 40:
+                cw = uat.rs_encode(bytes(rng.randrange(256) for _ in range(n + 1 - nroots)), nroots)
+                if not cw[-1]:
+                    continue
+                done += 1
+                self.assertIsNone(uat.rs_correct(cw[:n], nroots), cw.hex())
+                self.assertEqual(LIB.sb_uat_correct(cw[:n], n, out, sbcore_ffi.ctypes.byref(nerr)), 0, cw.hex())
+
+    def test_null_emit_discards_output(self):
+        """sbcore.h: emit may be NULL for sb_feed and sb_tick; relayed frames and reports are then discarded."""
+        c = sbcore_ffi.CBridge(LIB, relay=True, ref=REF)
+        null = sbcore_ffi.EMIT_FN()   # a NULL function pointer
+        hb = gdl90.encode_heartbeat(True, 0)
+        self.assertEqual(LIB.sb_feed(c.buf, hb, len(hb), sbcore_ffi.ip(SENTRY), 1.0, null, None), 1)
+        u = sim.wrap_0x24(uat.rs_encode(sim.uat_payload(0xB00001, *REF, 5000, 100, 90, 0), uat.LONG_ROOTS))
+        LIB.sb_feed(c.buf, u, len(u), sbcore_ffi.ip(SENTRY), 1.5, null, None)
+        self.assertEqual(LIB.sb_tick(c.buf, 2.0, null, None), 1)
+
+    def test_ghost_hint_needs_a_valid_ownship_altitude(self):
+        """The ownship-ghost hint compares altitudes, so an ownship report without a valid altitude (0xFFF) never
+        gives it, even when a target sits on the stale value. Control: the same target with a valid ownship
+        altitude 25 ft away gives the hint after 10 s."""
+        la, lo = REF
+        target = sim.wrap_0x24(uat.rs_encode(sim.uat_payload(0xA1B2C3, la, lo, 101350, 100, 90, 0), uat.LONG_ROOTS))
+        for own_alt, hint in ((101325, True), (None, False)):
+            own = gdl90.encode_report(gdl90.Report(address=0, lat=la, lon=lo, alt_ft=own_alt, nic=8, nacp=8),
+                                      gdl90.MSG_OWNSHIP)
+            py, c = self.pair()
+            logs = []
+            py.log = logs.append
+            for sec in range(15):
+                for b in (py, c):
+                    b.feed(own, SENTRY, 100.0 + sec)
+                    b.feed(target, SENTRY, 100.2 + sec)
+                    b.tick(100.5 + sec)
+            got = [any("HINT" in m for m in logs), any("HINT" in m for m in c.logs)]
+            self.assertEqual(got, [hint, hint], own_alt)
+
+    def test_flight_export_names_and_partial_lines(self):
+        """A one-character call sign is still followed by a space in the track name ("A A1B2C3"), and a line of
+        a track that parses only partly (an altitude of 7 digits) adds no point, between two that do."""
+        import xml.etree.ElementTree as ET
+        ns = {"g": "http://www.topografix.com/GPX/1/1"}
+        log = ("O,1800000000,33,-112,\n"
+               "T,1800000000,A1B2C3,A,33.010000,-112.010000,5000\n"
+               "T,1800000001,A1B2C3,A,33.500000,-112.500000,1234567\n"
+               "T,1800000002,A1B2C3,A,33.010200,-112.010200,5000\n").encode()
+        for impl in (bridge.flight_export, lambda data, kml: sbcore_ffi.flight_export(LIB, data, kml)):
+            count, _, gpx = impl(log, False)
+            trk = ET.fromstring(gpx).findall("g:trk", ns)
+            self.assertEqual([t.find("g:name", ns).text for t in trk], ["Ownship", "A A1B2C3"])
+            pts = trk[1].findall(".//g:trkpt", ns)
+            self.assertEqual([p.get("lat") for p in pts], ["33.010000", "33.010200"])
+            self.assertIn("<name>A A1B2C3</name>", impl(log, True)[2])
+
+    def test_summary_truncation(self):
+        """sb_summary at every capacity: the line cut at cap - 1 characters, NUL-terminated, and a return value
+        below cap only when the whole line fit (sbcore.h). The value past that is not specified."""
+        c = sbcore_ffi.CBridge(LIB)
+        for t, d in uat_datagrams()[0][:40]:
+            c.feed(d, SENTRY, t)
+        full = c.summary().encode()
+        LIB.sb_summary.restype = sbcore_ffi.ctypes.c_int
+        for cap in range(1, len(full) + 3):
+            buf = sbcore_ffi.ctypes.create_string_buffer(b"\xAA" * cap, cap)
+            n = LIB.sb_summary(c.buf, buf, cap)
+            self.assertEqual(buf.value, full[:cap - 1], cap)
+            self.assertEqual(n < cap, len(full) < cap, cap)
+            if n < cap:
+                self.assertEqual(n, len(full))
 
 
 if __name__ == "__main__":

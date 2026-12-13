@@ -91,7 +91,6 @@ typedef struct {
 typedef struct {
     sb_config cfg;
     sb_stats stats;
-    sb_target targets[SB_MAX_TARGETS];
     /* ownship from the Sentry's 0x0A */
     int has_own; /* a position is available (GDL90 ICD 3.4: an invalid fix has latitude, longitude and NIC 0) */
     double own_lat, own_lon, own_t;
@@ -115,6 +114,9 @@ typedef struct {
     uint32_t ref_gen;              /* ...bumped whenever it changes */
     double refuse_until;           /* a crowded table turns newcomers away until then (new_target) */
     double range_nm[2][SB_RANGE_SECTORS]; /* sb_range_nm */
+    /* Last, so a read one past the table leaves the structure: AddressSanitizer reports it when the bridge is
+       allocated on its own (the tests, the fuzz targets), which it cannot inside the structure. */
+    sb_target targets[SB_MAX_TARGETS];
 } sb_bridge;
 
 /* Lifecycle */
@@ -125,7 +127,7 @@ size_t sb_bridge_size(void);             /* sizeof(sb_bridge), for FFI callers *
 /* All now arguments use seconds from the same monotonic clock, including feed, tick and
    wants_enable. Wall-clock corrections must never affect ages, CPR pairs or retries.
    Feed one UDP datagram from src_ip (host byte order). Relayed standard frames, if cfg.relay,
-   go to emit. Returns the number of relayed frames. */
+   go to emit; emit may be NULL (sb_tick too), which discards them. Returns the number of relayed frames. */
 int sb_feed(sb_bridge *b, const uint8_t *data, size_t len, uint32_t src_ip, double now,
             sb_emit_fn emit, void *ctx);
 
@@ -199,7 +201,9 @@ int sb_callouts(sb_bridge *b, double now, char *buf, size_t cap);
 sb_mode sb_get_mode(const sb_bridge *b);
 uint32_t sb_stream_starts(const sb_bridge *b); /* bumps on the first datagram and after each gap */
 const sb_stats *sb_get_stats(const sb_bridge *b);
-int sb_summary(const sb_bridge *b, char *buf, size_t cap); /* one-line status, like bridge.py */
+/* One-line status, like bridge.py, cut to cap - 1 characters and NUL-terminated. Returns its length when it fits,
+   at least cap when it was cut. */
+int sb_summary(const sb_bridge *b, char *buf, size_t cap);
 
 /* Helpers the platform layers share */
 /* Port, or -1. app gets the announced name as printable ASCII (no backslash), truncated to app_cap - 1 */

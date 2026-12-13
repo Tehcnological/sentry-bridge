@@ -422,15 +422,17 @@ class TestAnnounceAppName(unittest.TestCase):
         as a whole (no port), which the statement does not cover."""
         self.check([(rb"\uZZZZ", "ZZZZ"), (b"\\u\x000041", "0041")], python=False)
 
-    @unittest.expectedFailure
     def test_incomplete_escape_at_end_of_string(self):
-        """Evidence: proposed requirement. An incomplete \\u (two hex digits, then the closing quote) is dropped and
-        the following characters are kept as literals: App "X\\u12" is "X12" (C)."""
-        # SUSPECTED DEFECT: requirement-gaps-sbcore-2.md ANNOUNCE-APP-NAME ("an incomplete or non-hex \u is dropped
-        # and the following characters are kept as literals"). Expected app "X12"; observed "X" (C, app_cap 4 and
-        # 64): the digits after an incomplete \u are dropped too. Proposed requirement: the owner may instead
-        # ratify dropping them.
-        self.check([(rb"X\u12", "X12")], python=False)
+        """Evidence: decided (open items O8 and O9, after the closure phase). App "X\\u12" is not valid JSON, so its
+        label is not specified, but it may not be a plausible wrong value: the port is still the one written, and the
+        label holds only printable ASCII characters of the announced text, in their order ("X" today, "X12" would also
+        do). Changed after the closure phase: this was an expected failure pinning the proposed reading "X12"."""
+        for text in (rb"X\u12", rb"X\u1", rb"X\u", rb"X\u12Z"):
+            port, raw = c_announce(announce_doc(text), 64)
+            label = raw[:raw.index(b"\0")]
+            self.assertEqual(port, 4000, text)
+            rest = iter(text.replace(b"\\", b""))
+            self.assertTrue(all(ch in rest for ch in label), (text, label))   # a subsequence of the text
 
     def test_rejected_clears_app(self):
         """Evidence: proposed requirement. A rejected announcement leaves app empty (NUL first) in a pre-filled

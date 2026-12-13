@@ -1014,14 +1014,22 @@ def announce_label(app) -> str:
     return "".join(c for c in str(app) if " " <= c <= "~" and c != "\\")[:63]
 
 
+PORT_DIGITS = re.compile(r"[1-9][0-9]{0,4}")
+
+
 def parse_announce(data: bytes) -> tuple[str, int | None]:
     """EFB discovery broadcast, e.g. {"App":"ForeFlight","GDL90":{"port":4000}}."""
     try:
         d = json.loads(data.decode("utf-8", "strict"))
-        if isinstance(d["GDL90"]["port"], bool):   # int(true) is 1; C finds no digits
+        port = d["GDL90"]["port"]
+        # A JSON integer, or a string of its digits: 1-5 digits without a leading zero, as the C core reads it.
+        # Not true (int(True) is 1), 4000.5, 4e3, "+4000" or " 4000", which int() would turn into a port.
+        if type(port) is int:
+            port = str(port)
+        if not isinstance(port, str) or not PORT_DIGITS.fullmatch(port):
             return "", None
-        port = int(d["GDL90"]["port"])
-        return announce_label(d.get("App", "?")), port if 0 < port < 65536 else None
+        port = int(port)
+        return announce_label(d.get("App", "?")), port if port < 65536 else None
     except (ValueError, KeyError, TypeError, UnicodeDecodeError):
         return "", None
 

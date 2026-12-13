@@ -131,14 +131,14 @@ class Report:
     lon: float | None = None
     alt_ft: int | None = None          # pressure altitude
     airborne: bool = True
-    nic: int = 8
-    nacp: int = 8
+    nic: int = 0                       # 0 unknown (ICD Table 10): a report claims an accuracy only when given one
+    nacp: int = 0                      # 0 unknown
     gs_kt: int | None = None
     vs_fpm: int | None = None
     track_deg: float | None = None
     track_type: int = 1                # 0 invalid, 1 true track, 2 mag heading, 3 true heading
     extrapolated: bool = False
-    emitter: int = 0
+    emitter: int = 0                   # 0 no emitter category information (ICD 3.5.1.10)
     callsign: str = ""
     alert: int = 0
     addr_type: int = 0

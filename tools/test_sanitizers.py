@@ -18,8 +18,9 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build" / "sanitizers"
 MODULES = ["test_core_parity", "test_traffic_semantics", "test_firmware_common", "test_sbdecode", "test_cli"]
-# UBSan stays recoverable: its fatal mode writes to stderr only, never to log_path
-FLAGS = "-fsanitize=address,undefined -fno-omit-frame-pointer -g -O1"
+# UBSan stays recoverable: its fatal mode writes to stderr only, never to log_path. No core structure has a
+# flexible array member, so a trailing array (sbd_uat.callsign) is bounds-checked like any other
+FLAGS = "-fsanitize=address,undefined -fstrict-flex-arrays=3 -fno-omit-frame-pointer -g -O1"
 
 
 def main(argv=None):

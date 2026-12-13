@@ -76,6 +76,10 @@ aircraft the bridge is reporting, with the same `--stale` rules, and neither nee
   and track gets `ias` or `tas` and `mag_heading` or `true_heading`; SBS lines leave those fields empty.
   It is written to `FILE.tmp` and renamed, so a reader never sees half a
   file. Point a web map such as tar1090 at the folder that holds it.
+  `type` follows the GDL90 address type: `adsb_icao`, `adsb_other`, `tisb_icao` or `tisb_other`. Unlike
+  dump1090, an ADS-B transmitter that is not a transponder (DF18 with an ICAO address) is `adsb_icao`, not
+  `adsb_icao_nt`, and ADS-R is not told apart. tar1090 shows both as ADS-B; only its optional ground-vehicle and
+  non-transponder filters use `adsb_icao_nt`.
 
 `--sbs` listens on 127.0.0.1, so only programs on the same computer can connect. The bridge usually runs on
 the Sentry's WiFi, which other devices can join, and the feed has no password. To serve another computer,

@@ -1416,6 +1416,8 @@ int sb_parse_announce(const char *data, size_t len, char *app, size_t app_cap) {
     while (v < e && *v >= '0' && *v <= '9') { if (++digits > 5) return -1; port = port * 10 + (*v - '0'); v++; }
     if (digits > 1 && v[-digits] == '0') return -1;
     if (!digits || (quoted && (v >= e || *v != '"'))) return -1;
+    /* the whole number: "port":4e3, 4000.5 or 40 00 is not port 4 or 40 (bridge.py rejects them too) */
+    if (!quoted && ((v = skip_ws(v, e)) >= e || (*v != ',' && *v != '}'))) return -1;
     if (port <= 0 || port >= 65536) return -1;
     if (app && app_cap) {
         const char *a = find_key(p, e, "App");

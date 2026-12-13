@@ -122,6 +122,22 @@ class TestDecodeApi(unittest.TestCase):
         self.assertIsNone(uat_decode(payload[:20]))
         self.assertIsNone(uat_decode(sim.corrupt(block, 9, random.Random(2))))  # past what RS(48,34) corrects
 
+    def test_flags_are_one(self):
+        """Flags in sbdecode.h are 0 or 1 (the FFI reads them as ints): has_alt for every Gillham (Q bit 0)
+        altitude of a position message, and the 25-ft one."""
+        seen = set()
+        for alt in range(4096):
+            r = modes(sim.df17(0x4840D6, (11 << 51) | (alt << 36)))
+            seen.add(r.has_alt)
+        self.assertEqual(seen, {0, 1})
+
+    def test_uat_callsign_of_spaces(self):
+        """A UAT call sign of eight spaces is empty, and its trailing-space trim stops at the first character
+        (under the sanitizers: no read before the array)."""
+        p = sim.uat_payload(0xA1B2C3, 40.0, -100.0, 5000, 100, 90, 0, ptype=1, callsign="")
+        r = uat_decode(p)
+        self.assertEqual((r.has_ms, r.callsign), (1, b""))
+
     def test_parse_ref(self):
         lat, lon = ctypes.c_double(), ctypes.c_double()
         self.assertTrue(LIB.sb_parse_ref(b"-33.9,151.2", ctypes.byref(lat), ctypes.byref(lon)))

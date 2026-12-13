@@ -345,13 +345,12 @@ class TestJsonFields(unittest.TestCase):
         self.check_types(((0x00A1B2, 17, 5, "", "adsb_icao"), (0x0A6301, 18, 1, "~", "adsb_other"),
                           (0xA63002, 18, 2, "", "tisb_icao")))
 
-    @unittest.expectedFailure
     def test_df18_cf0_is_non_transponder(self):
-        """DF18 CF 0: an ADS-B emitter without a transponder, with an ICAO address."""
-        # SUSPECTED DEFECT: dump1090 README-json "type": adsb_icao_nt = "messages from an ADS-B equipped
-        # 'non-transponder' emitter e.g. a ground vehicle, using a 24-bit ICAO address", which is DF18 CF 0
-        # (DO-260B 2.2.3.1). Expected "adsb_icao_nt"; observed "adsb_icao" in both bridges.
-        self.check_types(((0xA63000, 18, 0, "", "adsb_icao_nt"),))
+        """DF18 CF 0: an ADS-B emitter without a transponder, with an ICAO address.
+        Changed after the closure phase (open item O7, decided): dump1090's README-json gives "adsb_icao_nt" for
+        DF18 CF 0 (DO-260B 2.2.3.1); docs/Command-Line.md now documents "adsb_icao" for it (the type follows the
+        GDL90 address type), and this checks the documented value instead of being an expected failure."""
+        self.check_types(((0xA63000, 18, 0, "", "adsb_icao"),))
 
     def test_values(self):
         lat, lon = 40.1, -100.037
@@ -371,6 +370,26 @@ class TestJsonFields(unittest.TestCase):
             self.assertEqual(recs[3][11], "-1000", name)
             self.assertAlmostEqual(js["seen_pos"], 0.75, delta=0.051, msg=name)  # odd position at 10.25
             self.assertAlmostEqual(js["seen"], 0.5, delta=0.051, msg=name)       # velocity at 10.5
+
+
+class TestSbsTrackAlone(unittest.TestCase):
+    """Added after the closure phase (a behaviour found reachable through the public interface and untested).
+    Evidence: documented requirement. docs/Command-Line.md: "an MSG,4 line (speed, track and vertical rate, when
+    known)". sb_sbs_lines takes any sb_target (core/sbcore.h); an airborne target whose only known motion field
+    is a one-digit true track gets an MSG,4 line with that track, ground speed and vertical rate empty."""
+
+    def test_one_digit_track_alone(self):
+        import ctypes
+        from test_p4_table import Target
+        lib = harness.lib()
+        now = 100.0
+        t = Target(used=1, has_pos=1, airborne=1, icao=0xA64002, lat=33.5, lon=-112.0, pos_t=now, last_seen=now,
+                   has_trk=1, track_type=1, track_deg=6.0, trk_t=now)
+        buf = ctypes.create_string_buffer(4096)
+        n = lib.sb_sbs_lines(ctypes.addressof(t), now, 15.0, C.WHEN.encode(), buf, 4096)
+        recs = C.sbs_records(buf.value.decode())
+        self.assertEqual(n, len(buf.value))
+        self.assertEqual((recs[4][12], recs[4][13], recs[4][16]), ("", "6", ""))
 
 
 class TestFeedBufferCapacity(unittest.TestCase):

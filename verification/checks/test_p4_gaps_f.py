@@ -34,8 +34,10 @@ X = 0xADF00E
 
 # ------------------------------------------------------------------ drivers
 class BridgeState(ctypes.Structure):
-    """sb_bridge as declared in core/sbcore.h (SB_MAX_TARGETS 1024)."""
-    _fields_ = [("cfg", sbcore_ffi.Config), ("stats", sbcore_ffi.Stats), ("targets", Target * 1024),
+    """sb_bridge as declared in core/sbcore.h (SB_MAX_TARGETS 1024).
+    Changed after the closure phase: the header moved the target table to the end of the structure (so
+    AddressSanitizer sees a read one past it); this mirror follows the header, nothing it checks changed."""
+    _fields_ = [("cfg", sbcore_ffi.Config), ("stats", sbcore_ffi.Stats),
                 ("has_own", ctypes.c_int), ("own_lat", ctypes.c_double), ("own_lon", ctypes.c_double),
                 ("own_t", ctypes.c_double), ("own_nic", ctypes.c_int), ("own_nacp", ctypes.c_int),
                 ("has_own_alt", ctypes.c_int), ("own_alt", ctypes.c_int32), ("has_own_trk", ctypes.c_int),
@@ -44,7 +46,7 @@ class BridgeState(ctypes.Structure):
                 ("fresh", ctypes.c_int), ("stream_starts", ctypes.c_uint32), ("encrypted_after_gap", ctypes.c_int),
                 ("enable_tries", ctypes.c_int), ("enable_last", ctypes.c_double), ("ref_at_lat", ctypes.c_double),
                 ("ref_at_lon", ctypes.c_double), ("ref_gen", ctypes.c_uint32), ("refuse_until", ctypes.c_double),
-                ("range_nm", (ctypes.c_double * 36) * 2)]
+                ("range_nm", (ctypes.c_double * 36) * 2), ("targets", Target * 1024)]
 
 
 def cstate(b):

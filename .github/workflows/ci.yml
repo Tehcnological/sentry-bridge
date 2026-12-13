@@ -257,7 +257,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -268,11 +268,12 @@ jobs:
           path: build/libfuzzer/corpus
           key: libfuzzer-corpus-${{ github.run_id }}
           restore-keys: libfuzzer-corpus-
-      - name: Seed with the committed regression inputs
+      - name: Committed corpus, every prefix with a strict memchr, and ThreadSanitizer (deterministic)
+        run: tools/libfuzzer/replay.sh
+      - name: Seed with the committed corpus
         run: |
-          shopt -s nullglob
-          for t in tools/libfuzzer/regressions/*/; do
-            name=$(basename "$t"); mkdir -p "build/libfuzzer/corpus/$name"; cp -n "$t"* "build/libfuzzer/corpus/$name/" 2>/dev/null || true
+          for t in tools/libfuzzer/corpus/*/; do
+            name=$(basename "$t"); mkdir -p "build/libfuzzer/corpus/$name"; cp -n "$t"* "build/libfuzzer/corpus/$name/"
           done
       - name: Four targets, 60 s each, ASan and UBSan, semantic invariants
         run: OUT=$PWD/build/libfuzzer tools/libfuzzer/run.sh 60

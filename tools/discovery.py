@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 import ipaddress
 import json
+import re
 import socket
 
 ANNOUNCE_TTL_S = 30.0
@@ -61,9 +62,14 @@ def follow_choice(candidates, current, listed=()):
 def parse_announce(data):
     try:
         value = json.loads(data.decode("utf-8", "strict"))
-        if isinstance(value["GDL90"]["port"], bool):   # int(true) is 1; C finds no digits
+        port = value["GDL90"]["port"]
+        # Same port rule as bridge.parse_announce and the C core: a JSON integer or a string of its digits,
+        # 1-5 digits without a leading zero (not true, 4000.5, 4e3, "+4000" or " 4000")
+        if type(port) is int:
+            port = str(port)
+        if not isinstance(port, str) or not re.fullmatch(r"[1-9][0-9]{0,4}", port):
             return "", None
-        port = int(value["GDL90"]["port"])
+        port = int(port)
         # Same label rule as bridge.announce_label and the C core: printable ASCII, no backslash.
         app = "".join(c for c in str(value.get("App", "?")) if " " <= c <= "~" and c != "\\")[:63]
         return app, port if 0 < port < 65536 else None
