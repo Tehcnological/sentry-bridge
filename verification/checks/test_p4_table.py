@@ -779,15 +779,16 @@ class TestRefusal(unittest.TestCase):
         self.assertEqual(bad, [])
 
     def test_surface_under_40_nm(self):
-        """Section 6 (recorded, open item O1): a single surface message places a target under 40 NM of the
-        reference. Nearest below 40 NM: admitted; nearest above: refused. --ref, bearings 0, 90, 225."""
+        """Section 6, open item O1 (decided in the closure phase): a single surface message never places a new
+        target against the reference, so a crowded table refuses the newcomer on both sides of the old 40 NM
+        limit (nearest below and nearest above). --ref, bearings 0, 90, 225."""
         bad, skipped, sides = [], 0, []
         for bearing in (0.0, 90.0, 225.0):
             for odd in (0, 1):
                 below, above, sk = pb.straddle(pb.cpr_local_cands(pb.offset(REF, bearing, SURF_NM), odd, REF,
                                                                   cpr_span=90), REF, SURF_NM)
                 skipped += sk
-                sides += [(below, True, odd), (above, False, odd)]
+                sides += [(below, False, odd), (above, False, odd)]
         self.boundary(sides, bad, dg_surface, "surface ref", ref=REF)
         self.assertEqual(skipped, 0)
         self.assertEqual(bad, [])

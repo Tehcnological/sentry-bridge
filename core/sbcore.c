@@ -539,17 +539,18 @@ static void evict_key(const sb_bridge *b, sb_target *t, double now, int crowded,
 static int is_air_tc(int tc) { return (tc >= 9 && tc <= 18) || (tc >= 20 && tc <= 22); }
 
 /* Whether a new target is positioned by this one message (bridge.py _placed_at_once): the reference
-   decode do_airborne or do_surface would accept. m is NULL for UAT, which always carries a position. */
+   decode do_airborne would accept (a surface target needs a pair first). m is NULL for UAT, which always
+   carries a position. */
 static int placed_at_once(sb_bridge *b, const uint8_t *m, double now) {
     double rlat, rlon, lat = 0, lon = 0, d;
     int tc;
     if (!m) return 1;
     tc = sbd_typecode(m);
-    if (!ref_position(b, now, &rlat, &rlon) || !((tc >= 5 && tc <= 8) || is_air_tc(tc))) return 0;
-    sbd_cpr_local(m, tc <= 8 ? 90.0 : 360.0, rlat, rlon, &lat, &lon);
+    if (!ref_position(b, now, &rlat, &rlon) || !is_air_tc(tc)) return 0;
+    sbd_cpr_local(m, 360.0, rlat, rlon, &lat, &lon);
     if (!(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180)) return 0;
     d = dist_nm(rlat, rlon, lat, lon);
-    return tc <= 8 ? d < 40 : d <= MAX_REF_DECODE_NM;
+    return d <= MAX_REF_DECODE_NM;
 }
 
 /* The new target, or NULL when a crowded full table turns it away: the victim would be a new target that
@@ -630,6 +631,16 @@ static void set_pos(sb_bridge *b, sb_target *t, double lat, double lon, const ui
     if ((m[0] >> 3) == 17 || (m[0] & 7) <= 1) note_range(b, 0, lat, lon, now);
 }
 
+/* Keep the message as the even or odd half of a CPR pair. A pair never mixes surface and airborne
+   messages, so a half of the other kind is dropped. */
+static void store_cpr(sb_target *t, const uint8_t *m, double now) {
+    int surf = sbd_typecode(m) <= 8;
+    if (t->has_even && (sbd_typecode(t->even) <= 8) != surf) t->has_even = 0;
+    if (t->has_odd && (sbd_typecode(t->odd) <= 8) != surf) t->has_odd = 0;
+    if (sbd_cpr_odd(m)) { memcpy(t->odd, m, 14); t->odd_t = now; t->has_odd = 1; }
+    else { memcpy(t->even, m, 14); t->even_t = now; t->has_even = 1; }
+}
+
 /* returns 0, or -1 when the reference rejects the CPR pair (counted as modes_other by the caller) */
 static int do_airborne(sb_bridge *b, sb_target *t, const uint8_t *m, int tc, double now) {
     double lat = 0, lon = 0, rlat = 0, rlon = 0;
@@ -639,8 +650,7 @@ static int do_airborne(sb_bridge *b, sb_target *t, const uint8_t *m, int tc, dou
         t->has_alt = (uint8_t)sbd_altitude(m, tc, &alt);
         if (t->has_alt) { t->alt_ft = alt; t->alt_t = now; }
     }
-    if (sbd_cpr_odd(m)) { memcpy(t->odd, m, 14); t->odd_t = now; t->has_odd = 1; }
-    else { memcpy(t->even, m, 14); t->even_t = now; t->has_even = 1; }
+    store_cpr(t, m, now);
     /* 1) local decode against the target's own recent position */
     if (t->has_pos && now - t->pos_t < 60) {
         sbd_cpr_local(m, 360.0, t->lat, t->lon, &lat, &lon);
@@ -671,15 +681,26 @@ static int do_airborne(sb_bridge *b, sb_target *t, const uint8_t *m, int tc, dou
     return 0;
 }
 
+/* One surface message is right only within 45 NM of its reference (half a 90 NM zone), and nothing bounds
+   how far from an aircraft in flight a surface target can be heard. So one message is placed only against
+   the target's own recent position; a first position needs an even/odd pair, which fixes the position
+   within its zone and leaves only the hemisphere and the longitude quadrant to ownship or --ref. */
 static void do_surface(sb_bridge *b, sb_target *t, const uint8_t *m, int tc, double now) {
     double rlat = 0, rlon = 0, lat = 0, lon = 0;
     sbd_velocity v;
     t->airborne = 0;
-    if (t->has_pos && now - t->pos_t < 60) { rlat = t->lat; rlon = t->lon; }
-    else if (!ref_position(b, now, &rlat, &rlon)) return;
-    sbd_cpr_local(m, 90.0, rlat, rlon, &lat, &lon);
-    if (accept_pos(b, t, lat, lon, now, 0, 0, 0, 0) && dist_nm(rlat, rlon, lat, lon) < 40)
-        set_pos(b, t, lat, lon, m, tc, now);
+    store_cpr(t, m, now);
+    if (t->has_pos && now - t->pos_t < 60) {
+        sbd_cpr_local(m, 90.0, t->lat, t->lon, &lat, &lon);
+        if (accept_pos(b, t, lat, lon, now, 0, 0, 0, 0) && dist_nm(t->lat, t->lon, lat, lon) < 40)
+            set_pos(b, t, lat, lon, m, tc, now);
+    } else if (!ref_position(b, now, &rlat, &rlon)) {
+        return;
+    } else if (t->has_even && t->has_odd && fabs(t->even_t - t->odd_t) <= GLOBAL_PAIR_WINDOW_S &&
+               sbd_cpr_surface(t->even, t->odd, t->even_t, t->odd_t, rlat, rlon, &lat, &lon)) {
+        if (accept_pos(b, t, lat, lon, now, 1, rlat, rlon, MAX_GLOBAL_REF_NM)) set_pos(b, t, lat, lon, m, tc, now);
+        else b->stats.pos_rejected++;
+    }
     sbd_surface_velocity(m, &v);
     if (v.has_spd) { t->has_gs = 1; t->gs_kt = v.spd; t->spd_type = 0; t->gs_t = now; }
     if (v.has_trk) { t->has_trk = 1; t->track_deg = v.trk; t->track_type = 1; t->trk_t = now; }

@@ -6,7 +6,7 @@
  * sbdecode: stateless 1090ES (DF17/18) and UAT ADS-B message decoding, usable without the Sentry
  * bridge: one message in, its fields out. Field layouts and numeric behaviour: docs/Decoder-Spec.md.
  *
- * A 1090ES position needs a CPR pair or a nearby reference (sbd_cpr_global, sbd_cpr_local). To track
+ * A 1090ES position needs a CPR pair or a nearby reference (sbd_cpr_global, sbd_cpr_surface, sbd_cpr_local). To track
  * targets over time, with the bridge's plausibility checks, feed messages to sb_feed_modes() and
  * sb_feed_uat() in sbcore.h instead. The code is compiled as part of core/sbcore.c, so linking the
  * core provides these functions.
@@ -65,10 +65,17 @@ int sbd_decode_uat(const uint8_t *data, size_t len, sbd_uat *out);
 uint32_t sbd_crc24(const uint8_t *msg);
 
 /* Airborne position from an even and an odd airborne position message (both TC 9-18, or both 20-22; a
-   surface pair decodes wrong). Receive times in seconds; the newer one is placed. 1 ok, 0 when the pair
-   straddles a latitude zone boundary. */
+   surface pair needs sbd_cpr_surface). Receive times in seconds; the newer one is placed. 1 ok, 0 when the
+   pair straddles a latitude zone boundary. */
 int sbd_cpr_global(const uint8_t *even, const uint8_t *odd, double t_even, double t_odd,
                    double *lat, double *lon);
+
+/* Surface position from an even and an odd surface position message (both TC 5-8). The pair fixes the
+   position within a 90-degree zone; the reference, anywhere within 45 degrees of latitude and of longitude
+   of the target, picks the hemisphere and the longitude quadrant. The newer message is placed. 1 ok, 0 when
+   the pair straddles a latitude zone boundary. */
+int sbd_cpr_surface(const uint8_t *even, const uint8_t *odd, double t_even, double t_odd,
+                    double lat_ref, double lon_ref, double *lat, double *lon);
 
 /* Position from one message near a reference: span 360 for airborne, 90 for surface. Only right
    within 180 NM (airborne) or 45 NM (surface) of the reference; the bridge trusts it to 170 NM. */

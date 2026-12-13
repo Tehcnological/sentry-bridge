@@ -122,6 +122,72 @@ def nic_for(tc: int, version: int, sup_a: bool, sup_b: bool) -> int:
     return nic
 
 
+def cpr_nl(lat: float) -> int:
+    """Longitude zones at a latitude (sbd_nl). DO-260B A.1.7.2: NL(+-87) = 2, NL = 1 only beyond."""
+    if abs(lat) <= 1e-08:   # NL(0) = 59; this close to 0 the formula's rounding is not reliable
+        return 59
+    if abs(lat) == 87:
+        return 2
+    if lat > 87 or lat < -87:
+        return 1
+    a = 1 - math.cos(math.pi / (2 * 15))
+    b = math.pow(math.cos(math.pi / 180 * abs(lat)), 2)
+    return math.floor(2 * math.pi / math.acos(1 - a / b))
+
+
+def _cpr_fields(hexmsg: str):
+    """(odd, YZ, XZ) of a position message: ME bit 21, bits 22-38 and 39-55."""
+    me = int(hexmsg[8:22], 16)
+    return (me >> 34) & 1, ((me >> 17) & 0x1FFFF) / 131072.0, (me & 0x1FFFF) / 131072.0
+
+
+def cpr_pair(even: str, odd: str, t_even: float, t_odd: float, ref=None):
+    """(lat, lon) of the newer message of an even/odd pair, or None when the pair straddles an NL boundary.
+    Airborne (sbd_cpr_global) without ref; surface (sbd_cpr_surface) with ref, which picks the hemisphere
+    and the 90-degree longitude quadrant."""
+    _, yz0, xz0 = _cpr_fields(even)
+    _, yz1, xz1 = _cpr_fields(odd)
+    span = 360.0 if ref is None else 90.0
+    j = math.floor(59 * yz0 - 60 * yz1 + 0.5)
+    lat0 = (span / 60) * (j % 60 + yz0)
+    lat1 = (span / 59) * (j % 59 + yz1)
+    if ref is None:
+        lat0 = lat0 - 360 if lat0 >= 270 else lat0
+        lat1 = lat1 - 360 if lat1 >= 270 else lat1
+    else:   # northern solutions, 0 to 90; the southern ones are 90 lower: the one nearer the reference
+        lat0 = lat0 - 90 if abs(lat0 - 90 - ref[0]) < abs(lat0 - ref[0]) else lat0
+        lat1 = lat1 - 90 if abs(lat1 - 90 - ref[0]) < abs(lat1 - ref[0]) else lat1
+    if cpr_nl(lat0) != cpr_nl(lat1):
+        return None
+    if t_even > t_odd:
+        lat, nl, xz = lat0, cpr_nl(lat0), xz0
+        ni = max(nl, 1)
+    else:
+        lat, nl, xz = lat1, cpr_nl(lat1), xz1
+        ni = max(nl - 1, 1)
+    m = math.floor(xz0 * (nl - 1) - xz1 * nl + 0.5)
+    lon = (span / ni) * (m % ni + xz)
+    if ref is None:
+        return lat, lon - 360 if lon > 180 else lon
+    best, out = 360.0, 0.0
+    for k in range(4):   # four solutions 90 degrees apart: the one nearest the reference around the circle
+        c = lon + 90 * k
+        d = abs((c - ref[1] + 180) % 360.0 - 180)
+        if d < best:
+            best, out = d, (c - 360 if c > 180 else c)
+    return lat, out
+
+
+def cpr_local(hexmsg: str, span: float, lat_ref: float, lon_ref: float):
+    """(lat, lon) of one message near a reference (sbd_cpr_local): span 360 airborne, 90 surface."""
+    f, yz, xz = _cpr_fields(hexmsg)
+    dlat = span / 59 if f else span / 60
+    lat = dlat * (math.floor(0.5 + lat_ref / dlat - yz) + yz)
+    ni = cpr_nl(lat) - f
+    dlon = span / ni if ni > 0 else span
+    return lat, fold_lon(dlon * (math.floor(0.5 + lon_ref / dlon - xz) + xz))
+
+
 def dist_nm(lat1, lon1, lat2, lon2) -> float:
     p1, p2 = math.radians(lat1), math.radians(lat2)
     dp, dl = p2 - p1, math.radians(lon2 - lon1)
@@ -556,20 +622,15 @@ class Bridge:
             self.log(f"decode error {icao:06X} tc={tc}: {e}")
 
     def _placed_at_once(self, hexmsg: str, tc: int, now: float) -> bool:
-        """Whether this message alone positions a new target: the reference decode _airborne or _surface
-        would accept (a new target has no position and no CPR pair of its own)."""
+        """Whether this message alone positions a new target: the reference decode _airborne would accept
+        (a new target has no position and no CPR pair of its own; a surface target needs a pair)."""
         ref = self.ref_position(now)
-        if ref is None or not (5 <= tc <= 18 or 20 <= tc <= 22):
+        if ref is None or not (9 <= tc <= 18 or 20 <= tc <= 22):
             return False
-        try:
-            lat, lon = pms.adsb.position_with_ref(hexmsg, ref[0], ref[1])
-        except Exception:   # as in _raw_modes: a message pyModeS cannot decode places nothing
+        lat, lon = cpr_local(hexmsg, 360.0, ref[0], ref[1])
+        if not (-90 <= lat <= 90) or not (-180 <= lon <= 180):
             return False
-        lon = fold_lon(lon)
-        if lat is None or lon is None or not (-90 <= lat <= 90) or not (-180 <= lon <= 180):
-            return False
-        d = dist_nm(ref[0], ref[1], lat, lon)
-        return d < 40 if tc <= 8 else d <= MAX_REF_DECODE_NM
+        return dist_nm(ref[0], ref[1], lat, lon) <= MAX_REF_DECODE_NM
 
     def _accept(self, t: Target, lat: float, lon: float, now: float, ref, limit=MAX_LOCAL_REF_NM) -> bool:
         if lat is None or lon is None or not (-90 <= lat <= 90) or not (-180 <= lon <= 180):
@@ -603,14 +664,10 @@ class Bridge:
         if tc < 19:   # 20-22 carry GNSS height, which a traffic report has no field for
             t.alt_ft = int(alt) if alt is not None else None
             t.alt_t = now
-        if pms.adsb.oe_flag(hexmsg):
-            t.odd = (hexmsg, now)
-        else:
-            t.even = (hexmsg, now)
+        self._store_cpr(t, hexmsg, tc, now)
         # 1) local decode against the target's own recent position
         if t.lat is not None and now - t.pos_t < 60:
-            lat, lon = pms.adsb.position_with_ref(hexmsg, t.lat, t.lon)
-            lon = fold_lon(lon)
+            lat, lon = cpr_local(hexmsg, 360.0, t.lat, t.lon)
             if self._accept(t, lat, lon, now, (t.lat, t.lon)):
                 return self._set_pos(t, lat, lon, tc, hexmsg, now)
             # Lost track: stop reporting, but keep the last accepted position as the speed-check
@@ -618,13 +675,30 @@ class Bridge:
             t.lost = True
         self._fresh_position(t, hexmsg, tc, now)
 
+    @staticmethod
+    def _store_cpr(t: Target, hexmsg: str, tc: int, now: float):
+        """Keep the message as the even or odd half of a CPR pair. A pair never mixes surface and airborne
+        messages, so a half of the other kind is dropped."""
+        surf = tc <= 8
+        if t.even and (int(t.even[0][8:10], 16) >> 3 <= 8) != surf:
+            t.even = None
+        if t.odd and (int(t.odd[0][8:10], 16) >> 3 <= 8) != surf:
+            t.odd = None
+        if _cpr_fields(hexmsg)[0]:
+            t.odd = (hexmsg, now)
+        else:
+            t.even = (hexmsg, now)
+
     def _fresh_position(self, t: Target, hexmsg: str, tc: int, now: float) -> bool:
         # 2) global decode from an even/odd pair (no reference needed)
         if t.even and t.odd and abs(t.even[1] - t.odd[1]) <= GLOBAL_PAIR_WINDOW_S:
-            pos = pms.adsb.position(t.even[0], t.odd[0], t.even[1], t.odd[1])
+            tc0, tc1 = int(t.even[0][8:10], 16) >> 3, int(t.odd[0][8:10], 16) >> 3
+            if not (9 <= tc0 <= 18 and 9 <= tc1 <= 18 or 20 <= tc0 <= 22 and 20 <= tc1 <= 22):
+                raise RuntimeError("Incorrect or inconsistent message types")
+            pos = cpr_pair(t.even[0], t.odd[0], t.even[1], t.odd[1])
             if pos is not None:
                 # 170 NM is the local-CPR ambiguity radius; a global fix only has to be in radio range.
-                lat, lon = pos[0], fold_lon(pos[1])
+                lat, lon = pos
                 if self._accept(t, lat, lon, now, self.ref_position(now), MAX_GLOBAL_REF_NM):
                     self._set_pos(t, lat, lon, tc, hexmsg, now)
                     return True
@@ -633,8 +707,7 @@ class Bridge:
         # 3) local decode against ownship / fixed reference
         ref = self.ref_position(now)
         if ref is not None:
-            lat, lon = pms.adsb.position_with_ref(hexmsg, ref[0], ref[1])
-            lon = fold_lon(lon)
+            lat, lon = cpr_local(hexmsg, 360.0, ref[0], ref[1])
             if self._accept(t, lat, lon, now, ref, MAX_REF_DECODE_NM):
                 self._set_pos(t, lat, lon, tc, hexmsg, now)
                 return True
@@ -642,14 +715,27 @@ class Bridge:
         return False
 
     def _surface(self, t: Target, hexmsg: str, tc: int, now: float):
+        # One surface message is right only within 45 NM of its reference (half a 90 NM zone), and nothing
+        # bounds how far from an aircraft in flight a surface target can be heard. So one message is placed
+        # only against the target's own recent position; a first position needs an even/odd pair, which fixes
+        # the position within its zone and leaves only the hemisphere and longitude quadrant to the reference.
         t.airborne = False
-        ref = (t.lat, t.lon) if t.lat is not None and now - t.pos_t < 60 else self.ref_position(now)
-        if ref is None:
-            return
-        lat, lon = pms.adsb.position_with_ref(hexmsg, ref[0], ref[1])
-        lon = fold_lon(lon)
-        if self._accept(t, lat, lon, now, None) and dist_nm(ref[0], ref[1], lat, lon) < 40:
-            self._set_pos(t, lat, lon, tc, hexmsg, now)
+        self._store_cpr(t, hexmsg, tc, now)
+        if t.lat is not None and now - t.pos_t < 60:
+            lat, lon = cpr_local(hexmsg, 90.0, t.lat, t.lon)
+            if self._accept(t, lat, lon, now, None) and dist_nm(t.lat, t.lon, lat, lon) < 40:
+                self._set_pos(t, lat, lon, tc, hexmsg, now)
+        else:
+            ref = self.ref_position(now)
+            if ref is None:
+                return
+            if t.even and t.odd and abs(t.even[1] - t.odd[1]) <= GLOBAL_PAIR_WINDOW_S:
+                pos = cpr_pair(t.even[0], t.odd[0], t.even[1], t.odd[1], ref)
+                if pos is not None:
+                    if self._accept(t, pos[0], pos[1], now, ref, MAX_GLOBAL_REF_NM):
+                        self._set_pos(t, pos[0], pos[1], tc, hexmsg, now)
+                    else:
+                        self.stats.pos_rejected += 1
         spd, trk, _, _ = pms.adsb.surface_velocity(hexmsg)
         if spd is not None:
             t.gs_kt, t.gs_t, t.spd_type = spd, now, 0

@@ -34,7 +34,7 @@ BITS = 131072.0
 def spec_nl(lat):
     if abs(lat) <= 1e-08:
         return 59
-    if abs(abs(lat) - 87) <= 1e-08 + 1e-05 * 87:
+    if abs(lat) == 87:   # Decoder-Spec NL step 2 (closure phase, O3: DO-260B A.1.7.2, no tolerance band)
         return 2
     if lat > 87 or lat < -87:
         return 1
@@ -300,10 +300,11 @@ class TestJumpGateZeroElapsed(unittest.TestCase):
 class TestOwnPositionReferenceAge(unittest.TestCase):
     """OWN-POSITION-REFERENCE-AGE. Evidence: documented requirement (SPECIFICATION-DECISIONS sections 4 and 6: a
     single message is decoded against the target's own last position while it is under 60 s old; surface placement
-    under 40 NM of the reference). Surface target first placed at P against a fresh Sentry fix O1 (5 NM away), kept
+    under 40 NM of the reference). Surface target first placed at P by an even/odd pair (odd 0.1 s before the even,
+    since open item O1 a single message places no new surface target) against a fresh Sentry fix O1 (5 NM away), kept
     alive by identification. A surface message for Q (0.5 NM from P) at pos_t + 60 less one ulp is decoded against
     P and accepted. At exactly pos_t + 60 the own position is not used: with --ref R (Q 42 NM away) or a fresh fix
-    O2 (Q 42 NM away) the message is decoded against that and rejected (not under 40 NM); with neither, it gives no
+    O2 (Q 42 NM away) it is not placed (O1: one message is never placed against a reference); with neither, it gives no
     position, and (C, sb_target public fields) no speed or track update. The Python bridge's target object is not a
     documented interface, so the speed and track part is checked on the C core only."""
 
@@ -319,6 +320,7 @@ class TestOwnPositionReferenceAge(unittest.TestCase):
         addr = 0xAD0001
         b.feed(tf.ownship(lat=self.O1[0], lon=self.O1[1], nic=8), harness.SENTRY, 999.75)
         pyz, pxz = adsb.cpr_surface(*self.P, 0)
+        b.feed(msg_surface(addr, *adsb.cpr_surface(*self.P, 1), 1, kt=12.0, trk_code=32), harness.SENTRY, 999.9)
         b.feed(msg_surface(addr, pyz, pxz, 0, kt=12.0, trk_code=32), harness.SENTRY, 1000.0)
         p_dec = spec_local(pyz, pxz, 0, *pb.gdl90_quantized(self.O1), span=90.0)
         setup = at(report_pos(b, addr, 1000.0), p_dec)
@@ -363,17 +365,18 @@ class TestOwnPositionReferenceAge(unittest.TestCase):
 class TestAdmissionSingleMessagePlacement(unittest.TestCase):
     """ADMISSION-SINGLE-MESSAGE-PLACEMENT. Evidence: documented requirement (SPECIFICATION-DECISIONS section 7 step 3
     and section 6). Crowded table, rule 3 would refuse (victim first heard 1 s ago), --ref. A newcomer whose own
-    message places it is admitted (the victim evicted) and reported where the message decodes: surface type codes
-    5-8 with the 90-degree surface zone under 40 NM; airborne type codes 9-18 and 20-22 with the 360-degree zone
-    within 60 NM. Surface at 40 NM or more and airborne beyond 60 NM are refused. Distances are those of the decoded
-    positions (section 6 metric), asserted on the stated side of each limit."""
+    message places it is admitted (the victim evicted) and reported where the message decodes: airborne type codes
+    9-18 and 20-22 with the 360-degree zone within 60 NM; airborne beyond 60 NM is refused. Surface type codes 5-8
+    are refused at every distance (open item O1, closure phase: one surface message never places a new target;
+    before, under 40 NM placed it). Distances are those of the decoded positions (section 6 metric), asserted on
+    the stated side of each airborne limit."""
 
     def cases(self):
         out = []
         for tc in (5, 6, 7, 8):
-            out.append((f"surface tc {tc} 20 NM", "s", tc, 20.0, 45.0, 0, True))
+            out.append((f"surface tc {tc} 20 NM", "s", tc, 20.0, 45.0, 0, False))
         for tc, odd in ((5, 0), (8, 0), (5, 1)):
-            out += [(f"surface tc {tc} 39.9 NM", "s", tc, 39.9, 0.0, odd, True),
+            out += [(f"surface tc {tc} 39.9 NM", "s", tc, 39.9, 0.0, odd, False),
                     (f"surface tc {tc} 40.5 NM", "s", tc, 40.5, 0.0, odd, False)]
         out.append(("surface tc 8 45 NM", "s", 8, 45.0, 120.0, 0, False))
         for tc in (9, 18, 20, 22):
@@ -392,7 +395,8 @@ class TestAdmissionSingleMessagePlacement(unittest.TestCase):
             want = spec_local(yz, xz, odd, *REF, span=span)
             d = pb.dist_nm(REF, want)
             limit = 40.0 if kind == "s" else 60.0
-            self.assertTrue((d < limit) if ok else (d >= limit if kind == "s" else d > limit), (label, d))
+            if kind == "a":
+                self.assertTrue(d <= limit if ok else d > limit, (label, d))
             data = msg_surface(NEW, yz, xz, odd, tc=tc) if kind == "s" else msg_airborne(NEW, yz, xz, odd, tc=tc)
             for impl in IMPLS:
                 rig = crowded(impl, ref=REF)
@@ -675,7 +679,12 @@ class TestDistanceLimitEquality(unittest.TestCase):
     1e-4 degree farther east (over 40: not placed).
 
     The other limits of this group are not checked (see the module report): exact equality depends on the order in
-    which a product evaluates the formula, and only this input was found on which all 36 orders agree."""
+    which a product evaluates the formula, and only this input was found on which all 36 orders agree.
+
+    Changed in the closure phase (open item O1): a single surface message no longer places a new target against a
+    reference at any distance, so the new-target and crowded-newcomer checks expect no placement on all three sides.
+    The 40 NM limit now applies only against the target's own recent position, a decoded CPR grid point; no input
+    at exactly 40.0 NM from such a point has been constructed, so equality there is not checked."""
 
     CODES = (101906, 2913)
     D = (34.166221618652344, -111.99999595174984)
@@ -702,7 +711,7 @@ class TestDistanceLimitEquality(unittest.TestCase):
                 b = harness.both_bridges(ref=ref)[name]
                 b.feed(msg_surface(0xAE0001, *self.CODES, 0), harness.SENTRY, 10.0)
                 got = report_pos(b, 0xAE0001, 10.5)
-                if not (at(got, self.D) if placed else got is None):
+                if got is not None:
                     bad.append((name, side, got))
         self.assertEqual(bad, [])
 
@@ -711,8 +720,8 @@ class TestDistanceLimitEquality(unittest.TestCase):
         for ref, side, placed in self.refs():
             for impl in IMPLS:
                 rig = crowded(impl, fill_pos=pb.offset(ref, 90.0, 2.0), ref=ref)
-                nc = Newcomer(NEW, msg_surface(NEW, *self.CODES, 0), "1090", self.D if placed else None)
-                bad += [(side,) + e for e in rig.event(1099.0, nc, ACQ if placed else None)]
+                nc = Newcomer(NEW, msg_surface(NEW, *self.CODES, 0), "1090", None)
+                bad += [(side,) + e for e in rig.event(1099.0, nc, None)]
         self.assertEqual(bad, [])
 
 

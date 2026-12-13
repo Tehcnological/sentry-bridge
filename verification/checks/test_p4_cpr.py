@@ -267,11 +267,11 @@ class TestPolar(unittest.TestCase):
         for sign in (1, -1):
             self.assertEqual(self.check(self.pairs(), sign), [], sign)
 
-    @unittest.expectedFailure
     def test_just_above_87(self):
         """Coded latitudes in (87, 87.001): NL is 1 by the specification. Even latitudes 87 + k x 6 / 2^17,
         k = 1..18, paired with the odd latitude just above 87 (same NL 1), and the even one just above 87 with the
         odd one just below (NL 1 and 2: the pair must be rejected)."""
+        # Fixed in the closure phase (open item O3); the record of the defect follows.
         # SUSPECTED DEFECT: DO-260B A.1.7.2.d / Riddle NL(): NL(lat) = 1 for |lat| > 87, so a pair in
         # (87, 87.00087] decodes with one longitude zone (even) and the straddling pair is rejected. Observed:
         # both implementations treat |lat| within 1e-8 + 1e-5 x 87 (0.00087 degree) of 87 as 87 (NL 2;

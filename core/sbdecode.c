@@ -51,7 +51,7 @@ static int sbd_nl(double lat)
     double a, b;
     if (fabs(lat) <= 1e-08)
         return 59;
-    if (fabs(fabs(lat) - 87) <= 1e-08 + 1e-05 * 87)
+    if (fabs(lat) == 87) /* DO-260B A.1.7.2: NL(+-87) = 2, NL = 1 only beyond */
         return 2;
     if (lat > 87 || lat < -87)
         return 1;
@@ -173,6 +173,47 @@ int sbd_cpr_global(const uint8_t *even, const uint8_t *odd, double t_even, doubl
     if (lo > 180) lo -= 360;
     *lat = la;
     *lon = lo;
+    return 1;
+}
+
+int sbd_cpr_surface(const uint8_t *even, const uint8_t *odd, double t_even, double t_odd,
+                    double lat_ref, double lon_ref, double *lat, double *lon)
+{
+    double yz0 = sbd_yz(even), xz0 = sbd_xz(even);
+    double yz1 = sbd_yz(odd), xz1 = sbd_xz(odd);
+    double lat0, lat1, la, xz, lo, c, d, best = 360, out = 0;
+    long j, m;
+    int nl, ni, k;
+
+    j = (long)floor(59 * yz0 - 60 * yz1 + 0.5);
+    lat0 = (90.0 / 60) * (sbd_fmod_l(j, 60) + yz0);
+    lat1 = (90.0 / 59) * (sbd_fmod_l(j, 59) + yz1);
+    /* northern solutions, 0 to 90; the southern ones are 90 lower: the one nearer the reference */
+    if (fabs(lat0 - 90 - lat_ref) < fabs(lat0 - lat_ref)) lat0 -= 90;
+    if (fabs(lat1 - 90 - lat_ref) < fabs(lat1 - lat_ref)) lat1 -= 90;
+    if (sbd_nl(lat0) != sbd_nl(lat1))
+        return 0;
+    if (t_even > t_odd) {
+        la = lat0;
+        nl = sbd_nl(la);
+        ni = nl > 1 ? nl : 1;
+        xz = xz0;
+    } else {
+        la = lat1;
+        nl = sbd_nl(la);
+        ni = nl - 1 > 1 ? nl - 1 : 1;
+        xz = xz1;
+    }
+    m = (long)floor(xz0 * (nl - 1) - xz1 * nl + 0.5);
+    lo = (90.0 / ni) * (sbd_fmod_l(m, ni) + xz); /* 0 to 90 */
+    /* four solutions 90 degrees apart: the one nearest the reference around the circle */
+    for (k = 0; k < 4; k++) {
+        c = lo + 90 * k;
+        d = fabs(sbd_fmod360(c - lon_ref + 180) - 180);
+        if (d < best) { best = d; out = c > 180 ? c - 360 : c; }
+    }
+    *lat = la;
+    *lon = out;
     return 1;
 }
 

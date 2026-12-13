@@ -14,6 +14,7 @@ import pyModeS as pms
 
 import harness
 from independent import adsb_builder as adsb
+from independent import cpr_reference as cpr
 from independent import gdl90_reader as icd
 
 EMITTER = {(m["tc"], m["ca"]): m["gdl90"] for m in harness.vectors("adsb_emitter_categories.json")["mapping"]}
@@ -134,6 +135,11 @@ class TestCprAgainstPyModeS(unittest.TestCase):
                 ref = (lat - 0.3 if lat > 0 else lat + 0.3, lon + 0.2)
                 for msg in positions(0x123456, lat, lon, 4500):
                     want = pms.adsb.position_with_ref(msg.hex(), *ref)
+                    if 87 < abs(want[0]) <= 87 + 1e-08 + 1e-05 * 87:
+                        # pyModeS gives NL 2 in this band (its isclose tolerance); DO-260B A.1.7.2 gives NL 1
+                        # (open item O3, closure phase): the exact CPR oracle decides here
+                        me = int.from_bytes(msg[4:11], "big")
+                        want = cpr.local((me >> 17) & 0x1FFFF, me & 0x1FFFF, (me >> 34) & 1, *ref)
                     got = _c_cpr_local(msg, ref)
                     wlon = ((want[1] + 180) % 360) - 180
                     if abs(got[0] - want[0]) > 1e-6 or abs(((got[1] - wlon + 180) % 360) - 180) > 1e-6:

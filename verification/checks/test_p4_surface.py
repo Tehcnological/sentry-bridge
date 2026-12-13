@@ -5,11 +5,20 @@ zones, so one message is unambiguous only within half a zone of a reference (45 
 "Only right within ... 45 NM (surface) of the reference"), and even a pair leaves the hemisphere and the
 longitude quadrant open: the reference picks the candidate nearest to it. Type codes 5 to 8 are surface
 position (Riddle, type code table). The reference is the Sentry's fix (NIC 1 to 11) or --ref
-(SPECIFICATION-DECISIONS section 2); docs/Command-Line.md: a single message is placed within 60 NM of it.
+(SPECIFICATION-DECISIONS section 2).
+
+Changed in the closure phase (open item O1, SPECIFICATION-DECISIONS section 6): one surface message is right only
+within 45 NM of its reference, and the receiver cannot know that a surface target is that close (from an aircraft
+in flight it can be heard far beyond), so a single message never places a new surface target against ownship or
+--ref. A first position comes from an even/odd pair; later single messages are decoded against the target's own
+recent position (under 60 s old). The checks below that fed single messages to a new target expected a placement
+(from docs/Command-Line.md's 60 NM, which describes airborne messages); they now expect none.
 
 Expected positions: verification/independent/cpr_reference.py (local decoding with the true position as the
 reference gives where a message built for that position decodes). Both bridges, end to end.
 """
+import ctypes
+import random
 import unittest
 
 import harness
@@ -47,7 +56,7 @@ def run(name, msgs, ref=None, own=None, t0=10.0):
 
 class TestSurfaceTypeCodes(unittest.TestCase):
     """Every surface type code 5 to 8 is placed, on the ground (GDL90 ICD Table 9: misc bit 3 clear), at the
-    position the newest message codes: single messages (even, odd) and pairs in both orders."""
+    position the newest message codes: pairs in both orders. A single message (even, odd) places nothing (O1)."""
 
     def test_type_codes(self):
         pos, ref = (33.4300, -112.0100), (33.4, -112.0)
@@ -56,7 +65,10 @@ class TestSurfaceTypeCodes(unittest.TestCase):
             for name in ("python", "c"):
                 for seq in ((0,), (1,), (0, 1), (1, 0)):
                     r = run(name, [surf(0x800000 + tc, pos, odd, tc) for odd in seq], ref=ref)
-                    if not at(r, coded(pos, seq[-1])) or r.airborne:
+                    if len(seq) == 1:
+                        if r is not None:
+                            bad.append((tc, name, seq, "single message placed", r.lat, r.lon))
+                    elif not at(r, coded(pos, seq[-1])) or r.airborne:
                         bad.append((tc, name, seq, r and (r.lat, r.lon, r.airborne)))
         self.assertEqual(bad, [])
 
@@ -64,7 +76,7 @@ class TestSurfaceTypeCodes(unittest.TestCase):
 class TestSurfaceQuadrants(unittest.TestCase):
     """The reference chooses the latitude hemisphere and the longitude quadrant: targets in every quadrant, at
     high latitude (few longitude zones), on both sides of the equator and of the antimeridian with the reference
-    across them, reference 5 NM away on four bearings; single messages and pairs."""
+    across them, reference 5 NM away on four bearings; pairs placed, single messages not placed (O1)."""
 
     SITES = [(33.43, -112.01), (-33.95, 151.18), (51.47, -0.45), (51.47, 0.45), (-22.81, -43.25),
              (35.55, 139.78), (-16.5, 179.97), (-16.5, -179.97), (64.13, -21.94), (78.25, 15.5), (-77.85, 166.67)]
@@ -79,7 +91,7 @@ class TestSurfaceQuadrants(unittest.TestCase):
                     msgs = [surf(0x810000 + k, pos, odd) for odd in seq]
                     for name in ("python", "c"):
                         r = run(name, msgs, ref=ref)
-                        if not at(r, coded(pos, seq[-1])):
+                        if (r is not None) if len(seq) == 1 else not at(r, coded(pos, seq[-1])):
                             bad.append((name, pos, bearing, seq, r and (r.lat, r.lon)))
         return bad
 
@@ -93,11 +105,12 @@ class TestSurfaceQuadrants(unittest.TestCase):
 
 
 class TestSurfaceRange(unittest.TestCase):
-    """One surface message is unambiguous within 45 NM of the reference (half the 90 NM latitude zone; core/
-    sbdecode.h), and docs/Command-Line.md places a single message within 60 NM. Inside both: placed at the decoded
-    position. Beyond 45 NM one message decodes one zone (90 NM) nearer, so a report, if any, must be at the true
-    position. A pair resolves the zone itself (the reference only picks the quadrant), so it must never be
-    reported anywhere but at the true position."""
+    """One surface message is unambiguous only within 45 NM of the reference (half the 90 NM latitude zone; core/
+    sbdecode.h); beyond, it decodes one zone (90 NM) nearer. The receiver cannot tell which, so a single message
+    places no new surface target at any distance (O1). A pair resolves the zone itself (the reference only picks
+    the quadrant): it is reported at the true position at every distance up to the 300 NM global-fix limit
+    (SPECIFICATION-DECISIONS section 6), and not at all beyond it. Once placed, a target's single messages are
+    decoded against its own position, so a target far from the reference stays where it is."""
 
     def single(self, distances, own=False):
         """(impl, NM, bearing, odd, error NM or None when not reported) for every single message."""
@@ -115,17 +128,13 @@ class TestSurfaceRange(unittest.TestCase):
         return out
 
     def test_well_inside_45_nm(self):
-        self.assertEqual([c for c in self.single((10.0, 30.0)) + self.single((30.0,), own=True) if c[4] != 0.0], [])
+        # O1: even well inside 45 NM a single message places nothing (the bridge cannot know the target is there)
+        self.assertEqual([c for c in self.single((0.5, 10.0, 30.0)) + self.single((30.0,), own=True)
+                          if c[4] is not None], [])
 
-    @unittest.expectedFailure
     def test_just_inside_45_nm(self):
-        # SUSPECTED DEFECT (or an undocumented surface radius): 44 NM is inside both the 45 NM unambiguous range
-        # (core/sbdecode.h) and the documented 60 NM single-message placement radius (docs/Command-Line.md), so the
-        # target should be placed. Observed: both bridges report nothing at 44 and 42 NM on every bearing (and at
-        # 40 NM on some): the surface placement radius in use is smaller than any documented value.
-        self.assertEqual([c for c in self.single((44.0,)) if c[4] != 0.0], [])
+        self.assertEqual([c for c in self.single((40.0, 44.0)) if c[4] is not None], [])
 
-    @unittest.expectedFailure
     def test_single_messages_beyond_45_nm_are_not_misplaced(self):
         # SUSPECTED DEFECT: Riddle / DO-260B surface local decoding is valid only within half a zone (45 NM).
         # Expected: a single surface message from 46 to 200 NM is not reported, or reported where it is.
@@ -135,7 +144,6 @@ class TestSurfaceRange(unittest.TestCase):
         self.assertEqual([c for c in self.single((46.0, 50.0, 55.0, 59.0, 61.0, 100.0, 200.0))
                           + self.single((59.0, 100.0), own=True) if c[4]], [])
 
-    @unittest.expectedFailure
     def test_pairs_beyond_45_nm(self):
         # SUSPECTED DEFECT: an even/odd surface pair is globally decodable (Riddle, "Surface position": the pair
         # fixes the position within the 90-degree zone, the reference picks the quadrant), so a pair must not be
@@ -150,6 +158,92 @@ class TestSurfaceRange(unittest.TestCase):
                         r = run(name, [surf(0x820003, pos, odd) for odd in seq], ref=tf.OWN)
                         if r is not None and not at(r, coded(pos, seq[-1])):
                             bad.append((name, nm, bearing, seq, round(tf.dist_nm((r.lat, r.lon), pos), 1)))
+        self.assertEqual(bad, [])
+
+    def test_pairs_placed_at_every_range(self):
+        """O1 regression: a pair is reported at the true position from 0.5 NM to 299 NM (both orders, four
+        bearings, --ref and a Sentry fix as the reference), and not reported 301 NM away or more."""
+        bad = []
+        for nm in (0.5, 44.0, 46.0, 55.0, 90.0, 135.0, 180.0, 250.0, 299.0, 301.0, 400.0):
+            for bearing in (0.0, 90.0, 180.0, 270.0):
+                pos = tf.offset(tf.OWN, bearing, nm)
+                for seq in ((0, 1), (1, 0)):
+                    for name in ("python", "c"):
+                        for kw in ({"ref": tf.OWN}, {"own": tf.ownship(nic=8, nacp=9)}):
+                            r = run(name, [surf(0x820004, pos, odd) for odd in seq], **kw)
+                            ok = r is None if nm > 300 else at(r, coded(pos, seq[-1]))
+                            if not ok:
+                                bad.append((name, nm, bearing, seq, list(kw), r and round(tf.dist_nm((r.lat, r.lon), pos), 1)))
+        self.assertEqual(bad, [])
+
+    def test_single_messages_follow_the_target_far_away(self):
+        """O1 regression: placed by a pair 100 NM from the reference, a target's later single messages (positions
+        0.01 to 0.05 NM along its track, even and odd) are decoded against its own position: each report is where
+        the message codes, never one zone nearer the reference."""
+        bad = []
+        for bearing in (0.0, 90.0, 180.0, 270.0):
+            start = tf.offset(tf.OWN, bearing, 100.0)
+            for name in ("python", "c"):
+                b = harness.both_bridges(ref=tf.OWN)[name]
+                for i, odd in enumerate((0, 1)):
+                    b.feed(harness.sentry_modes_datagram(surf(0x820005, start, odd)), harness.SENTRY, 10.0 + 0.2 * i)
+                for k in range(1, 6):
+                    pos, odd = tf.offset(start, 45.0, 0.01 * k), k % 2
+                    now = 10.4 + 1.0 * k
+                    b.feed(harness.sentry_modes_datagram(surf(0x820005, pos, odd)), harness.SENTRY, now)
+                    rs = [r for r in harness.reports(b.tick(now + 0.1)) if r.address == 0x820005]
+                    if not rs or not at(rs[0], coded(pos, odd)):
+                        bad.append((name, bearing, k, rs and round(tf.dist_nm((rs[0].lat, rs[0].lon), pos), 2)))
+        self.assertEqual(bad, [])
+
+
+def c_surface(even, odd, t_even, t_odd, ref):
+    lib = harness.lib()
+    lib.sbd_cpr_surface.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_double, ctypes.c_double, ctypes.c_double,
+                                    ctypes.c_double, ctypes.POINTER(ctypes.c_double), ctypes.POINTER(ctypes.c_double)]
+    lib.sbd_cpr_surface.restype = ctypes.c_int
+    lat, lon = ctypes.c_double(), ctypes.c_double()
+    ok = lib.sbd_cpr_surface(even, odd, t_even, t_odd, float(ref[0]), float(ref[1]), ctypes.byref(lat), ctypes.byref(lon))
+    return (lat.value, lon.value) if ok else None
+
+
+class TestSurfacePairDecoder(unittest.TestCase):
+    """O1 regression, decoder level: sbd_cpr_surface (core/sbdecode.h) against the exact surface-pair oracle
+    (verification/independent/cpr_reference.global_surface, written from the Riddle's 'Surface position'): same
+    rejection, and the same position within 1e-9 degree, for seeded random positions and references up to 40
+    degrees away (any reference within 45 degrees picks the right hemisphere and quadrant), both message orders,
+    and the edge cases pyModeS 2.22 gets wrong: a receiver within a few degrees of the equator with the target
+    across it, and a receiver near the antimeridian with the target across it."""
+
+    def check(self, pos, ref, bad):
+        e = adsb.df17(0x840001, adsb.surface_position_me(pos[0], pos[1], 0))
+        o = adsb.df17(0x840001, adsb.surface_position_me(pos[0], pos[1], 1))
+        ye, xe = adsb.cpr_surface(pos[0], pos[1], 0)
+        yo, xo = adsb.cpr_surface(pos[0], pos[1], 1)
+        for newest_odd in (False, True):
+            want = cpr.global_surface(ye, xe, yo, xo, newest_odd, *ref)
+            got = c_surface(e, o, float(not newest_odd), float(newest_odd), ref)
+            if (want is None) != (got is None) or (want is not None and (
+                    abs(got[0] - want[0]) > 1e-9 or abs((got[1] - want[1] + 180) % 360 - 180) > 1e-9)):
+                bad.append((pos, ref, newest_odd, want, got))
+            if want is not None and (abs(want[0] - pos[0]) > 0.01 or abs((want[1] - pos[1] + 180) % 360 - 180) > 0.1):
+                bad.append(("oracle far from the true position", pos, ref, newest_odd, want))
+
+    def test_random(self):
+        rnd, bad = random.Random(42), []
+        for _ in range(3000):
+            pos = (rnd.uniform(-86.5, 86.5), rnd.uniform(-180, 180))
+            ref = (max(-90.0, min(90.0, pos[0] + rnd.uniform(-40, 40))), pos[1] + rnd.uniform(-40, 40))
+            self.check(pos, ref, bad)
+        self.assertEqual(bad[:10], [], f"{len(bad)} wrong")
+
+    def test_equator_and_antimeridian(self):
+        bad = []
+        for pos, ref in (((0.5, 30.0), (-0.1, 30.0)), ((-0.5, 30.0), (0.1, 30.0)), ((0.2, 30.0), (0.0, 30.0)),
+                         ((-0.2, 30.0), (0.0, 30.0)), ((2.0, 30.0), (-3.0, 30.0)),
+                         ((10.0, 179.8), (10.0, -179.9)), ((10.0, -179.8), (10.0, 179.9)),
+                         ((-40.0, 179.99), (-40.0, -179.5)), ((-40.0, -179.99), (-40.0, 179.5))):
+            self.check(pos, ref, bad)
         self.assertEqual(bad, [])
 
 

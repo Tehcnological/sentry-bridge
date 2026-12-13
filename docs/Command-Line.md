@@ -168,8 +168,10 @@ message. It is built with the native bridge ([Building](Building.md)) and is not
 Short Mode S messages, UAT uplinks and other lines are skipped, as are 1090ES messages whose parity
 does not check. Positions use the bridge's tracker: a 1090ES target gets `lat` and `lon` once an even
 and an odd position message arrive within 10 seconds. `--ref LAT,LON` gives the receiver's position, in the
-same format as the bridge's `--ref`: a single message then places an aircraft within 60 NM of it, and
-positions more than 300 NM from it are rejected.
+same format as the bridge's `--ref`: a single airborne message then places an aircraft within 60 NM of it, and
+positions more than 300 NM from it are rejected. A surface target (on the ground) is placed only from an even
+and odd pair, and only with `--ref`: the pair leaves the hemisphere and the 90-degree longitude quadrant open,
+and the reference picks them.
 
 Lines without a timestamp are timed as they arrive, which suits a live stream. To replay a saved capture
 with its real timing, save it with timestamps (`@` lines, as dump1090 writes them with its `--mlat` option); without timestamps a replay reads too fast for later positions to pass the

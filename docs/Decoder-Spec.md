@@ -15,7 +15,7 @@ exact numeric behaviour the parity tests require.
   by `DEG`. Evaluate every formula in the written order and grouping, in double precision:
   the results must match a reference bit for bit.
 - Everything in `sbdecode.c` is prefixed `sbd_` and `static`, except the entry points declared in
-  `core/sbdecode.h` (`sbd_crc24`, `sbd_cpr_global`, `sbd_cpr_local`, `sbd_decode_modes`,
+  `core/sbdecode.h` (`sbd_crc24`, `sbd_cpr_global`, `sbd_cpr_surface`, `sbd_cpr_local`, `sbd_decode_modes`,
   `sbd_decode_uat`); the file is included by
   `core/sbcore.c` (`#include "sbdecode.c"`) and must compile on its own as C99 with
   `<stdint.h>`, `<stddef.h>`, `<string.h>` and `<math.h>` (define `M_PI` if missing).
@@ -48,9 +48,11 @@ static int  sbd_typecode(const uint8_t *msg);
 static int  sbd_cpr_odd(const uint8_t *msg);
 static void sbd_callsign(const uint8_t *msg, char out[9]);
 static int  sbd_altitude(const uint8_t *msg, int tc, int32_t *feet);
-static int  sbd_cpr_global(const uint8_t *even, const uint8_t *odd, double t_even, double t_odd,
+int         sbd_cpr_global(const uint8_t *even, const uint8_t *odd, double t_even, double t_odd,
                            double *lat, double *lon);
-static void sbd_cpr_local(const uint8_t *msg, double span, double lat_ref, double lon_ref,
+int         sbd_cpr_surface(const uint8_t *even, const uint8_t *odd, double t_even, double t_odd,
+                            double lat_ref, double lon_ref, double *lat, double *lon);
+void        sbd_cpr_local(const uint8_t *msg, double span, double lat_ref, double lon_ref,
                           double *lat, double *lon);
 static void sbd_airborne_velocity(const uint8_t *msg, sbd_velocity *v);
 static void sbd_surface_velocity(const uint8_t *msg, sbd_velocity *v);
@@ -76,7 +78,7 @@ bits (no address overlay), so a valid message gives 0. The caller drops a messag
 ### NL (number of longitude zones)
 `sbd_nl(lat)`:
 1. If `fabs(lat) <= 1e-08`: 59.
-2. Else if `fabs(fabs(lat) - 87) <= 1e-08 + 1e-05 * 87`: 2.
+2. Else if `fabs(lat) == 87`: 2 (DO-260B A.1.7.2: NL(+-87) is 2, and 1 only beyond).
 3. Else if `lat > 87 || lat < -87`: 1.
 4. Else: `a = 1 - cos(M_PI / (2 * 15))`, `b = pow(cos(M_PI / 180 * fabs(lat)), 2)`,
    result `floor(2 * M_PI / acos(1 - a / b))` as an int.
@@ -114,6 +116,18 @@ from `odd`. Return 1 and set the position, or 0.
    Otherwise: `lat = lat1`, `nl = sbd_nl(lat)`, `ni = max(nl - 1, 1)`, `XZ = XZ1`.
 5. `m = (long)floor(XZ0 * (nl - 1) - XZ1 * nl + 0.5)` (the same formula in both cases).
 6. `lon = (360.0 / ni) * (mod(m, ni) + XZ)`; if `lon > 180`, subtract 360.
+
+### Global surface position
+`sbd_cpr_surface(even, odd, t_even, t_odd, lat_ref, lon_ref, ...)`, `YZ` and `XZ` as for
+`sbd_cpr_global`. Return 1 and set the position, or 0.
+1. `j = (long)floor(59 * YZ0 - 60 * YZ1 + 0.5)`.
+2. `lat0 = (90.0 / 60) * (mod(j, 60) + YZ0)`, `lat1 = (90.0 / 59) * (mod(j, 59) + YZ1)`.
+   For each: subtract 90 if `fabs(lat - 90 - lat_ref) < fabs(lat - lat_ref)`.
+3. If `sbd_nl(lat0) != sbd_nl(lat1)`: return 0.
+4. `lat`, `nl`, `ni` and `XZ` as step 4 of the global airborne position; `m` as step 5.
+5. `lon = (90.0 / ni) * (mod(m, ni) + XZ)`. Of `lon + 90 * k` for `k` = 0 to 3, take the first
+   with the smallest `fabs(fmod360(c - lon_ref + 180) - 180)`, `fmod360` giving 0 to 360;
+   if it is above 180, subtract 360.
 
 ### Local position (airborne and surface)
 `sbd_cpr_local(msg, span, lat_ref, lon_ref, ...)`; `span` is 360.0 (airborne) or 90.0

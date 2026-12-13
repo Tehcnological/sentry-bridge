@@ -5,7 +5,7 @@
     "source": "DO-260B Appendix A / ICAO Annex 10 Vol IV CPR, as published in J. Sun, The 1090 Megahertz Riddle, 'Airborne position' (NL function); pyModeS as second oracle",
     "boundaries": [
       "every transition latitude t(n), n = 2..59, both hemispheres: the even and odd coded latitudes just below and just above t(n) (the transition itself is irrational, never a coded value except 87 on the even grid)",
-      "87 exactly (even grid), 87 + 1..18 even codes (inside the 0.00087 degree tolerance band), 87.001, 87.5, 88, 89, 89.99, 90, and the southern mirror",
+      "87 exactly (even grid), 87 + 1..18 even codes (NL 1: pyModeS's 0.00087 degree tolerance band is not DO-260B; O3 resolved in the closure phase), 87.001, 87.5, 88, 89, 89.99, 90, and the southern mirror",
       "latitude 0 and one code either side"
     ],
     "checks": [
@@ -151,10 +151,10 @@
   },
   {
     "id": "REQ-SURF-TC",
-    "statement": "Type codes 5 to 8 are surface positions: placed on the ground (ICD Table 9 misc bit 3 clear) at the position the newest message codes.",
+    "statement": "Type codes 5 to 8 are surface positions: placed on the ground (ICD Table 9 misc bit 3 clear) at the position the newest message codes, once an even/odd pair arrives (closure phase, O1: a single message places no new surface target).",
     "source": "The 1090 Megahertz Riddle, type code table and 'Surface position'; GDL90 ICD Table 9",
     "boundaries": [
-      "TC 5, 6, 7, 8; single even, single odd, pairs in both orders"
+      "TC 5, 6, 7, 8; pairs in both orders placed; single even and single odd not placed"
     ],
     "checks": [
       "test_p4_surface.TestSurfaceTypeCodes.test_type_codes"
@@ -169,21 +169,27 @@
     ],
     "checks": [
       "test_p4_surface.TestSurfaceQuadrants.test_quadrants",
-      "test_p4_surface.TestSurfaceQuadrants.test_equator_with_reference_across"
+      "test_p4_surface.TestSurfaceQuadrants.test_equator_with_reference_across",
+      "test_p4_surface.TestSurfacePairDecoder.test_random",
+      "test_p4_surface.TestSurfacePairDecoder.test_equator_and_antimeridian"
     ]
   },
   {
     "id": "REQ-SURF-RANGE",
-    "statement": "A single surface message is placed within 45 NM of the reference (inside the documented 60 NM) and never in a neighbouring zone; a surface pair is never placed in the wrong zone.",
-    "source": "core/sbdecode.h ('Only right within ... 45 NM (surface)'); docs/Command-Line.md (60 NM); The 1090 Megahertz Riddle, 'Surface position'",
+    "statement": "A single surface message never places a new surface target, at any distance from the reference (it is right only within 45 NM, which the receiver cannot establish); an even/odd pair is placed at the true position up to the 300 NM global-fix limit and not beyond; once placed, a target's single messages are decoded against its own position. Changed in the closure phase (open item O1); the pass-4 statement placed a single message within 45 NM.",
+    "source": "core/sbdecode.h ('Only right within ... 45 NM (surface)'); The 1090 Megahertz Riddle, 'Surface position'; SPECIFICATION-DECISIONS.md section 6, O1 (closure phase)",
     "boundaries": [
-      "10 and 30 NM placed; 44 NM placed; 46, 50, 55, 59, 61, 100, 200 NM single messages never misplaced; pairs at 46, 50, 59, 100 NM never misplaced"
+      "single messages at 0.5, 10, 30, 40, 44, 46, 50, 55, 59, 61, 100, 200 NM: not placed",
+      "pairs at 0.5, 44, 46, 55, 90, 135, 180, 250, 299 NM placed at the true position; 301 and 400 NM not placed",
+      "single messages 100 NM from the reference after a pair: placed where they code"
     ],
     "checks": [
       "test_p4_surface.TestSurfaceRange.test_well_inside_45_nm",
       "test_p4_surface.TestSurfaceRange.test_just_inside_45_nm",
       "test_p4_surface.TestSurfaceRange.test_single_messages_beyond_45_nm_are_not_misplaced",
-      "test_p4_surface.TestSurfaceRange.test_pairs_beyond_45_nm"
+      "test_p4_surface.TestSurfaceRange.test_pairs_beyond_45_nm",
+      "test_p4_surface.TestSurfaceRange.test_pairs_placed_at_every_range",
+      "test_p4_surface.TestSurfaceRange.test_single_messages_follow_the_target_far_away"
     ]
   },
   {

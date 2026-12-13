@@ -10,8 +10,9 @@ Expected values are computed here from those statements (the Decoder-Spec formul
 in the written order, as the spec requires "bit for bit"), never from a run. Drivers: the C entry points of
 core/sbdecode.h through verification/harness.py, and both bridges where the requirement concerns what they emit.
 
-Note on NL near 87 degrees: open item O3 (SPECIFICATION-DECISIONS section 6) keeps the Decoder-Spec band (NL 2 within
-1e-08 + 1e-05 * 87 degrees of 87) as a known deviation from DO-260B; TestCprNl87Band follows Decoder-Spec.
+Note on NL near 87 degrees: open item O3 was resolved in the closure phase: Decoder-Spec now follows DO-260B A.1.7.2
+(NL 2 at exactly +-87, NL 1 for every latitude beyond), and the former tolerance band (1e-08 + 1e-05 * 87 degrees)
+is gone. TestCprNl87Band now checks that the codes which were inside the band get NL 1.
 
 Not checkable here: the "clean under ASan and UBSan" part of UAT-MS-CALLSIGN-TRIM (this copy has prebuilt
 libraries only, no sanitizer build and no C sources); the CI sanitizer gate covers it when it runs these checks.
@@ -80,8 +81,8 @@ def airborne(yz, xz, odd, tc=11, icao=0xA7C001):
     return adsb.df17(icao, F.airborne_me_codes(yz, xz, odd, 4500, tc=tc))
 
 
-def surface(mov, track_bit=1, icao=0xA7C002, pos=(33.43, -112.01)):
-    me = int.from_bytes(adsb.surface_position_me(pos[0], pos[1], 0, kt=None, track=90.0), "big")
+def surface(mov, track_bit=1, icao=0xA7C002, pos=(33.43, -112.01), odd=0):
+    me = int.from_bytes(adsb.surface_position_me(pos[0], pos[1], odd, kt=None, track=90.0), "big")
     me = F.put(F.put(me, 5, 11, mov), 12, 12, track_bit)
     return adsb.df17(icao, me.to_bytes(7, "big"))
 
@@ -361,9 +362,9 @@ class TestModesIdentCharset(unittest.TestCase):
 
 # ------------------------------------------------------------------ CPR-NL-87-BAND
 class TestCprNl87Band(unittest.TestCase):
-    """CPR-NL-87-BAND. docs/Decoder-Spec.md NL steps 2 and 3: NL 2 within 1e-08 + 1e-05 * 87 degrees of +-87, NL 1
-    farther beyond. Open item O3: DO-260B gives NL 1 for every latitude above 87; these checks follow Decoder-Spec
-    (the documented behaviour, kept for now), so the in-band expectations deliberately differ from DO-260B."""
+    """CPR-NL-87-BAND. docs/Decoder-Spec.md NL steps 2 and 3 (closure phase, O3): NL 2 at exactly +-87, NL 1 for
+    every latitude beyond, as DO-260B A.1.7.2. The codes either side of the former tolerance band's edge
+    (87.00087001) therefore both get NL 1; before the closure phase the inner ones got NL 2."""
 
     # the coded latitudes either side of the band edge 87.00087001: even (6-degree zones) and odd (360/59 degrees)
     EVEN_IN, EVEN_OUT, ODD_IN, ODD_OUT = 65555, 65556, 33878, 33879
@@ -375,15 +376,15 @@ class TestCprNl87Band(unittest.TestCase):
                                 (self.ODD_OUT, 1, False)):
             lat = (360.0 / (60 - odd)) * (14 + yz / BITS)
             self.assertTrue(87.0008 < lat < 87.00093, lat)
-            self.assertEqual(spec_nl(lat), 2 if inside else 1, (yz, odd, lat))
-            self.assertEqual(spec_nl(-lat), 2 if inside else 1)
+            self.assertEqual(spec_nl(lat), 1, (yz, odd, lat, inside))
+            self.assertEqual(spec_nl(-lat), 1)
         self.assertEqual(6.0 * (14 + self.EVEN_IN / BITS), 87.000869750976562)
         self.assertEqual((360.0 / 59) * (14 + self.ODD_OUT / BITS), 87.000872078588444)
 
     def test_local_even_both_hemispheres(self):
         """Evidence: documented requirement. Even messages with the in-band and out-of-band codes, decoded with span
         360 against references (+-87.0, lon) for several longitudes: latitude and longitude bit-identical to the
-        Decoder-Spec local decode (180-degree zones in the band, one 360-degree zone beyond). The southern
+        Decoder-Spec local decode (one 360-degree zone on both sides of the former band edge). The southern
         hemisphere uses the mirrored codes 2^17 - yz."""
         bad = []
         for sign in (1, -1):
@@ -397,7 +398,7 @@ class TestCprNl87Band(unittest.TestCase):
                         got = cpr_local(airborne(code, xz, 0), ref)
                         if got != want:
                             bad.append((sign, yz, xz, lon_ref, got, want))
-        self.assertEqual(spec_local(self.EVEN_IN, 32768, 0, 87.0, 10.0)[1], 45.0)    # NL 2: 180-degree zones
+        self.assertEqual(spec_local(self.EVEN_IN, 32768, 0, 87.0, 10.0)[1], 90.0)    # NL 1: one 360-degree zone
         self.assertEqual(spec_local(self.EVEN_OUT, 32768, 0, 87.0, 10.0)[1], 90.0)   # NL 1: one 360-degree zone
         self.assertEqual(bad[:10], [], f"{len(bad)} wrong")
 
@@ -407,7 +408,7 @@ class TestCprNl87Band(unittest.TestCase):
         pairs = [(64445, self.ODD_OUT), (64445, self.ODD_IN), (self.EVEN_IN, self.ODD_IN),
                  (self.EVEN_OUT, self.ODD_OUT), (self.EVEN_IN, self.ODD_OUT), (self.EVEN_OUT, self.ODD_IN)]
         self.assertIsNone(spec_global(64445, 0, self.ODD_OUT, 0, 1.0, 2.0))
-        self.assertIsNotNone(spec_global(64445, 0, self.ODD_IN, 0, 1.0, 2.0))
+        self.assertIsNone(spec_global(64445, 0, self.ODD_IN, 0, 1.0, 2.0))   # NL 2 below 87, NL 1 above
         bad = []
         for sign in (1, -1):
             for y0, y1 in pairs:
@@ -546,7 +547,8 @@ class TestSurfaceMovementTable(unittest.TestCase):
 
     def test_bridges_ground_speed(self):
         """Evidence: documented requirement. Codes 0, 1, 2 and 3 end to end (surface target near the --ref
-        position): the C target's has_gs and gs_kt (core/sbcore.h sb_target) are exactly none, 0.0, 0.125 and 0.25;
+        position; an odd then an even message, since open item O1 a surface target needs a pair to be placed): the
+        C target's has_gs and gs_kt (core/sbcore.h sb_target) are exactly none, 0.0, 0.125 and 0.25;
         aircraft.json "gs" is absent for 0 and within 0.05 kt of the table value otherwise (both bridges)."""
         bad = []
         for mov in (0, 1, 2, 3):
@@ -554,6 +556,7 @@ class TestSurfaceMovementTable(unittest.TestCase):
             icao = 0xA7E000 + mov
             for name in C.NAMES:
                 b = C.new(name, ref=(33.4, -112.0))
+                b.feed(harness.sentry_modes_datagram(surface(mov, icao=icao, odd=1)), harness.SENTRY, 9.9)
                 b.feed(harness.sentry_modes_datagram(surface(mov, icao=icao)), harness.SENTRY, 10.0)
                 outs = C.outputs(name, b, 10.5)
                 js = json.loads(outs[0][1]) if outs else None
