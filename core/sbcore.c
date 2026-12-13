@@ -26,9 +26,6 @@ const char sb_settings_path[] = "/settings/?action=get";
 #define NM_PER_RAD 3440.065
 #define MAX_LOCAL_REF_NM 170.0
 #define MAX_GLOBAL_REF_NM 300.0 /* beyond 1090 radio range */
-/* a one-message decode against ownship is ambiguous: an aircraft d NM away (180 < d <= 300) lands about
-   360 - d NM away in the wrong zone, so only results this close can be trusted (bridge.py) */
-#define MAX_REF_DECODE_NM (360.0 - MAX_GLOBAL_REF_NM)
 #define MAX_TARGET_KT 900.0
 #define JUMP_SLACK_NM 0.1
 #define HEARTBEAT_S 1.0 /* GDL90 ICD 3.1: the heartbeat is sent once per second */
@@ -538,24 +535,10 @@ static void evict_key(const sb_bridge *b, sb_target *t, double now, int crowded,
 
 static int is_air_tc(int tc) { return (tc >= 9 && tc <= 18) || (tc >= 20 && tc <= 22); }
 
-/* Whether a new target is positioned by this one message (bridge.py _placed_at_once): the reference
-   decode do_airborne would accept (a surface target needs a pair first). m is NULL for UAT, which always
-   carries a position. */
-static int placed_at_once(sb_bridge *b, const uint8_t *m, double now) {
-    double rlat, rlon, lat = 0, lon = 0, d;
-    int tc;
-    if (!m) return 1;
-    tc = sbd_typecode(m);
-    if (!ref_position(b, now, &rlat, &rlon) || !is_air_tc(tc)) return 0;
-    sbd_cpr_local(m, 360.0, rlat, rlon, &lat, &lon);
-    if (!(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180)) return 0;
-    d = dist_nm(rlat, rlon, lat, lon);
-    return d <= MAX_REF_DECODE_NM;
-}
-
 /* The new target, or NULL when a crowded full table turns it away: the victim would be a new target that
-   has had less than MIN_RESIDENCE_S to collect its CPR pair, and this message (m) cannot position the
-   newcomer by itself. Without that, newcomers evict each other faster than any can pair. */
+   has had less than MIN_RESIDENCE_S to collect its CPR pair, and the newcomer is a 1090ES target (m), which
+   needs a pair too; a UAT message (m NULL) positions its target at once. Without that, newcomers evict each
+   other faster than any can pair. */
 static sb_target *new_target(sb_bridge *b, uint32_t icao, int addr_type, double now, const uint8_t *m) {
     int i, victim = -1;
     sb_target *t;
@@ -565,7 +548,7 @@ static sb_target *new_target(sb_bridge *b, uint32_t icao, int addr_type, double 
         double rlat = 0, rlon = 0, best[3], k[3];
         int has_ref, crowded, n_acquiring = 0;
         /* Turned-away aircraft keep sending: skip the full scan until the newest refusal's victim is due. */
-        if (now < b->refuse_until && !placed_at_once(b, m, now)) return NULL;
+        if (now < b->refuse_until && m) return NULL;
         has_ref = ref_position(b, now, &rlat, &rlon);
         if (has_ref && (!b->ref_gen || rlat != b->ref_at_lat || rlon != b->ref_at_lon)) {
             b->ref_at_lat = rlat; b->ref_at_lon = rlon;
@@ -583,7 +566,7 @@ static sb_target *new_target(sb_bridge *b, uint32_t icao, int addr_type, double 
             }
         }
         if (crowded && acquiring(&b->targets[victim], now) &&
-            now - b->targets[victim].first_seen < MIN_RESIDENCE_S && !placed_at_once(b, m, now)) {
+            now - b->targets[victim].first_seen < MIN_RESIDENCE_S && m) {
             b->refuse_until = b->targets[victim].first_seen + MIN_RESIDENCE_S;
             return NULL;
         }
@@ -672,12 +655,8 @@ static int do_airborne(sb_bridge *b, sb_target *t, const uint8_t *m, int tc, dou
             return 0;
         }
     }
-    /* 3) local decode against ownship or the fixed reference */
-    if (ref_position(b, now, &rlat, &rlon)) {
-        sbd_cpr_local(m, 360.0, rlat, rlon, &lat, &lon);
-        if (accept_pos(b, t, lat, lon, now, 1, rlat, rlon, MAX_REF_DECODE_NM)) { set_pos(b, t, lat, lon, m, tc, now); return 0; }
-        b->stats.pos_rejected++;
-    }
+    /* No decode of one message against ownship or --ref (O2): it is right only within 180 NM of the reference,
+       and an aircraft at altitude can be heard from farther, which would put it one zone (360 NM) nearer. */
     return 0;
 }
 

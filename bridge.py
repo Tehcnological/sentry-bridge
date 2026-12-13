@@ -68,7 +68,6 @@ MAX_LOCAL_REF_NM = 170.0       # airborne local CPR decode is valid within ~180 
 MAX_GLOBAL_REF_NM = 300.0      # beyond 1090 radio range: a global fix farther from ownship is bad data
 # A one-message decode against ownship is ambiguous: an aircraft d NM away (180 < d <= 300) lands about
 # 360 - d NM away in the wrong zone, so only results this close can be trusted.
-MAX_REF_DECODE_NM = 360.0 - MAX_GLOBAL_REF_NM
 MAX_TARGET_KT = 900.0          # sanity limit between successive positions
 JUMP_SLACK_NM = 0.1            # ...plus this much, for CPR rounding and arrival jitter
 HEARTBEAT_S = 1.0              # GDL90 ICD 3.1: the heartbeat is sent once per second
@@ -491,8 +490,8 @@ class Bridge:
         get a short window, or newcomers whose even and odd messages interleave would keep evicting
         each other before either has a pair. When the victim would be such a newcomer, in the table for less
         than MIN_RESIDENCE_S, the message is dropped instead, unless placed() says this one message positions
-        the newcomer at once: otherwise newcomers evict each other faster than any can pair, and above
-        MAX_TARGETS aircraft only those one message can place are ever shown (none without a reference)."""
+        the newcomer at once (UAT; a 1090ES target needs a pair): otherwise newcomers evict each other faster
+        than any can pair."""
         key = (addr_type, icao)
         t = self.targets.get(key)
         if t is None:
@@ -580,7 +579,7 @@ class Bridge:
             return
         self.stats.modes_msgs += 1
         tc = body[4] >> 3
-        t = self._target(addr_type, icao, now, lambda: self._placed_at_once(hexmsg, tc, now))
+        t = self._target(addr_type, icao, now, lambda: False)   # a 1090ES target needs a CPR pair
         if t is None:
             return
         t.last_seen = now
@@ -620,17 +619,6 @@ class Bridge:
         except Exception as e:  # malformed or unexpected message: count and move on
             self.stats.modes_other += 1
             self.log(f"decode error {icao:06X} tc={tc}: {e}")
-
-    def _placed_at_once(self, hexmsg: str, tc: int, now: float) -> bool:
-        """Whether this message alone positions a new target: the reference decode _airborne would accept
-        (a new target has no position and no CPR pair of its own; a surface target needs a pair)."""
-        ref = self.ref_position(now)
-        if ref is None or not (9 <= tc <= 18 or 20 <= tc <= 22):
-            return False
-        lat, lon = cpr_local(hexmsg, 360.0, ref[0], ref[1])
-        if not (-90 <= lat <= 90) or not (-180 <= lon <= 180):
-            return False
-        return dist_nm(ref[0], ref[1], lat, lon) <= MAX_REF_DECODE_NM
 
     def _accept(self, t: Target, lat: float, lon: float, now: float, ref, limit=MAX_LOCAL_REF_NM) -> bool:
         if lat is None or lon is None or not (-90 <= lat <= 90) or not (-180 <= lon <= 180):
@@ -704,14 +692,8 @@ class Bridge:
                     return True
                 self.stats.pos_rejected += 1
                 return False
-        # 3) local decode against ownship / fixed reference
-        ref = self.ref_position(now)
-        if ref is not None:
-            lat, lon = cpr_local(hexmsg, 360.0, ref[0], ref[1])
-            if self._accept(t, lat, lon, now, ref, MAX_REF_DECODE_NM):
-                self._set_pos(t, lat, lon, tc, hexmsg, now)
-                return True
-            self.stats.pos_rejected += 1
+        # No decode of one message against ownship or --ref (O2): it is right only within 180 NM of the
+        # reference, and an aircraft at altitude can be heard from farther, which would put it one zone nearer.
         return False
 
     def _surface(self, t: Target, hexmsg: str, tc: int, now: float):
