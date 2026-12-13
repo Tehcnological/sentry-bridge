@@ -294,6 +294,8 @@ class TestParity(unittest.TestCase):
         own = [gdl90.decode_report(f.msg) for _, d in dg[:4] for f in gdl90.parse(d) if f.msg_id == gdl90.MSG_OWNSHIP]
         self.assertTrue(own)
         self.assertEqual({(r.nic, r.nacp, r.emitter) for r in own}, {(0, 0, 0)})
+        r = gdl90.decode_report(gdl90.parse(gdl90.encode_report(gdl90.Report(address=1, lat=40.0, lon=-100.0)))[0].msg)
+        self.assertEqual((r.nic, r.nacp, r.emitter), (0, 0, 0))   # with a position too: only given values are claimed
 
     def test_busy_traffic_global_decode(self):
         ticks, reports, py = self.replay(busy_traffic())

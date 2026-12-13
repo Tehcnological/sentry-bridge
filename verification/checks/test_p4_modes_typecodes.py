@@ -488,7 +488,14 @@ class TestNicFromTypeCode(unittest.TestCase):
         reserved (Table C-27): they keep the lower NIC (TC 7 and TC 11 with every supplement set: NIC 8)."""
         cases = [(put(opstatus_me(0, 2, 1, 9), 19, 19, 1), 8, 6), (put(opstatus_me(1, 2, 1, 9), 20, 20, 1), 8, 6),
                  (opstatus_me(1, 3, 1, 9, nic_c=0), 7, 8), (opstatus_me(0, 3, 1, 9), 11, 8)]
+        # supplement-B is ME bit 8 only: ME bit 7 (surveillance status) set and bit 8 clear stays NIC 8
         bad = []
+        for name in ("python", "c"):
+            icao = 0xB40100
+            status = message(opstatus_me(0, 2, 1, 9), icao=icao)
+            pos = [message(put(int.from_bytes(adsb.airborne_position_me(*ORIGIN, 4500, odd, tc=11), "big"), 6, 6, 1),
+                           icao=icao) for odd in (0, 1)]
+            bad.append(self.check(name, 11, icao, [status] + pos + [status] + pos, 8))
         for name in ("python", "c"):
             for k, (status_me, tc, want) in enumerate(cases):
                 icao = 0xB40000 + k
@@ -502,8 +509,21 @@ class TestNicFromTypeCode(unittest.TestCase):
         C.4.4.7): the status belongs to the anonymous ADS-R target, whose report carries its NACp 9. ME bit 8 of an
         ADS-R position is the IMF, not NIC supplement-B (C.4.4.1), so TC 11 with supplement-A stays NIC 8 (ADS-R
         sends supplement-B in its operational status, which is not read: the lower value). Control: DF18 CF 1 reads
-        ME bit 8 as supplement-B (NIC 9)."""
+        ME bit 8 as supplement-B (NIC 9). With IMF 0 the status belongs to the ICAO-addressed ADS-R target, for two
+        NACp values (so the parity bits after ME bit 56 differ). An ADS-R identification has no IMF (C.4.4.3): a call
+        sign whose last character ends in a 1 bit (ME bit 56) still names the ICAO-addressed target."""
         for name in ("python", "c"):
+            for nacp in (9, 10):
+                icao = 0xB50200 + nacp
+                status = message(opstatus_me(0, 2, 0, nacp), icao=icao, df=18, ca=6)
+                ident = adsb.df17(icao, adsb.identification_me(4, 0, "ADSRTSTA"), ca=6, df=18)
+                pos = airborne_pair(*ORIGIN, 4500, tc=11, icao=icao, df=18, ca=6)
+                b = harness.both_bridges()[name]
+                for i, m in enumerate([status, ident] + pos):
+                    b.feed(harness.sentry_modes_datagram(m), harness.SENTRY, 10.0 + i * 0.1)
+                reps = [r for r in harness.reports(b.tick(11.0)) if r.address == icao]
+                self.assertEqual([(r.address_type, r.nacp, r.callsign.strip()) for r in reps], [(0, nacp, "ADSRTSTA")],
+                                 (name, nacp))
             for ca, icao, status_me, want in ((6, 0xB50001, put(opstatus_me(0, 2, 1, 9), 55, 55, 1), (1, 9, 8)),
                                               (1, 0xB50101, opstatus_me(0, 2, 1, 9), (1, 9, 9))):
                 status = message(status_me, icao=icao, df=18, ca=ca)
