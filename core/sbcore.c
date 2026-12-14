@@ -1430,34 +1430,50 @@ static const char *find_key(const char *p, const char *e, const char *key) {
     return NULL;
 }
 
-/* A JSON string at p (its opening quote): returns the byte after its closing quote, or NULL if it does not end
-   before e or holds a control character or a bad escape. When name is given, *match says whether the string,
-   escapes decoded ("GDL\u0039\u0030" is "GDL90", as a JSON parser reads it), equals that ASCII name. */
+#define ANNOUNCE_MAX_DEPTH 32 /* objects and arrays: an announcement nests two (bridge.py ANNOUNCE_MAX_DEPTH) */
+
+/* The next character of a JSON string, at *s inside its quotes, with escapes decoded ("\u0034" is '4'); *s moves
+   past it. Returns -1 at the closing quote (moving past it), -2 when the string is cut off or malformed. */
+static long json_char(const char **s, const char *e) {
+    const char *p = *s;
+    long c;
+    if (p >= e) return -2;
+    c = (unsigned char)*p++;
+    if (c == '"') { *s = p; return -1; }
+    if (c < 0x20) return -2;
+    if (c == '\\') {
+        if (p >= e) return -2;
+        c = (unsigned char)*p++;
+        if (c == 'u') {
+            int k;
+            for (c = 0, k = 0; k < 4; k++, p++) {
+                if (p >= e || !*p || !strchr("0123456789abcdefABCDEF", *p)) return -2;
+                c = c * 16 + (*p <= '9' ? *p - '0' : (*p | 0x20) - 'a' + 10);
+            }
+        } else if (c == 'b') c = 8;
+        else if (c == 'f') c = 12;
+        else if (c == 'n') c = 10;
+        else if (c == 'r') c = 13;
+        else if (c == 't') c = 9;
+        else if (c != '"' && c != '\\' && c != '/') return -2;
+    }
+    *s = p;
+    return c;
+}
+
+/* A JSON string at p (its opening quote): returns the byte after its closing quote, or NULL if it is cut off or
+   malformed. When name is given, *match says whether the string, escapes decoded ("GDL\u0039\u0030" is "GDL90",
+   as a JSON parser reads it), equals that ASCII name. */
 static const char *json_string(const char *p, const char *e, const char *name, int *match) {
     size_t n = 0;
     int same = 1;
-    for (p++; p < e && *p != '"'; p++) {
-        unsigned c = (unsigned char)*p;
-        if (c < 0x20) return NULL;
-        if (c == '\\') {
-            if (++p >= e) return NULL;
-            c = (unsigned char)*p;
-            if (c == 'u') {
-                int k;
-                for (c = 0, k = 0; k < 4; k++) {
-                    int h;
-                    if (++p >= e || !strchr("0123456789abcdefABCDEF", *p) || !*p) return NULL;
-                    h = *p;
-                    c = c * 16 + (unsigned)(h <= '9' ? h - '0' : (h | 0x20) - 'a' + 10);
-                }
-            } else if (!strchr("\"\\/bfnrt", (int)c) || !c) return NULL;
-            else if (c != '"' && c != '\\' && c != '/') c = 1; /* a control character: never in a name */
-        }
+    long c;
+    p++;
+    while ((c = json_char(&p, e)) >= 0)
         if (name && same) same = name[n] && (unsigned char)name[n] == c, n++;
-    }
-    if (p >= e) return NULL;
+    if (c != -1) return NULL;
     if (match) *match = name && same && !name[n];
-    return p + 1;
+    return p;
 }
 
 /* The JSON value at p: returns the byte after it, or NULL. Strings honour escapes; objects and arrays nest (with
@@ -1508,24 +1524,51 @@ static int json_member(const char *obj, const char *e, const char *name, const c
     return found;
 }
 
+/* True when no object or array in the JSON text nests deeper than max (strings skipped). An announcement is flat;
+   a deep one is rejected, as bridge.py rejects it (Python's parser runs out of recursion on very deep text). */
+static int json_depth_ok(const char *p, const char *e, int max) {
+    int depth = 0;
+    while (p < e) {
+        if (*p == '"') {
+            if (!(p = json_string(p, e, NULL, NULL))) return 0;
+            continue;
+        }
+        if ((*p == '{' || *p == '[') && ++depth > max) return 0;
+        if (*p == '}' || *p == ']') depth--;
+        p++;
+    }
+    return 1;
+}
+
 int sb_parse_announce(const char *data, size_t len, char *app, size_t app_cap) {
     const char *e = data + len, *p, *v, *gdl, *a, *end;
     long port = 0;
-    int digits = 0, quoted = 0;
+    int digits = 0;
     if (app && app_cap) app[0] = 0;
     p = skip_ws(data, e);
-    if (p >= e || *p != '{') return -1;
+    if (p >= e || *p != '{' || !json_depth_ok(p, e, ANNOUNCE_MAX_DEPTH)) return -1;
     /* The top-level "GDL90" object's own "port" (not a key of the same name nested elsewhere); a repeated
        "GDL90", "port" or "App" is ambiguous and rejected, as bridge.py does; nothing may follow the object */
     if (json_member(p, e, "GDL90", &gdl, &end) != 1 || *gdl != '{' || skip_ws(end, e) != e) return -1;
     if (json_member(p, e, "App", &a, NULL) < 0 || json_member(gdl, e, "port", &v, NULL) != 1) return -1;
-    if (*v == '"') { quoted = 1; v++; }
     /* every digit counts: a port has at most 5 ("port":0004000 is not 400; JSON has no leading zeros) */
-    while (v < e && *v >= '0' && *v <= '9') { if (++digits > 5) return -1; port = port * 10 + (*v - '0'); v++; }
-    if (digits > 1 && v[-digits] == '0') return -1;
-    if (!digits || (quoted && (v >= e || *v != '"'))) return -1;
-    /* the whole number: "port":4e3, 4000.5 or 40 00 is not port 4 or 40 (bridge.py rejects them too) */
-    if (!quoted && ((v = skip_ws(v, e)) >= e || (*v != ',' && *v != '}'))) return -1;
+    if (*v == '"') { /* a string of digits, escapes decoded ("\u0034000" is "4000", as bridge.py reads it) */
+        long c;
+        int lead = 0;
+        v++;
+        while ((c = json_char(&v, e)) >= 0) {
+            if (c < '0' || c > '9' || ++digits > 5) return -1;
+            if (digits == 1) lead = c == '0';
+            port = port * 10 + (c - '0');
+        }
+        if (c != -1 || (digits > 1 && lead)) return -1;
+    } else {
+        while (v < e && *v >= '0' && *v <= '9') { if (++digits > 5) return -1; port = port * 10 + (*v - '0'); v++; }
+        if (digits > 1 && v[-digits] == '0') return -1;
+        /* the whole number: "port":4e3, 4000.5 or 40 00 is not port 4 or 40 (bridge.py rejects them too) */
+        if ((v = skip_ws(v, e)) >= e || (*v != ',' && *v != '}')) return -1;
+    }
+    if (!digits) return -1;
     if (port <= 0 || port >= 65536) return -1;
     if (app && app_cap) {
         if (a && *a == '"') {

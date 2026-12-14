@@ -49,6 +49,13 @@ class BridgeState(ctypes.Structure):
                 ("range_nm", (ctypes.c_double * 36) * 2), ("targets", Target * 1024)]
 
 
+class TestHeaderMirror(unittest.TestCase):
+    def test_bridge_state_size(self):
+        """Added after the closure phase (independent review): the ctypes mirror of sb_bridge above has the size of
+        the header's structure, so a layout change in core/sbcore.h cannot go unnoticed here."""
+        self.assertEqual(ctypes.sizeof(BridgeState), harness.lib().sb_bridge_size())
+
+
 def cstate(b):
     return BridgeState.from_address(ctypes.addressof(b.buf))
 

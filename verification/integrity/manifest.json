@@ -3320,6 +3320,7 @@
   "test_p4_gaps_f.TestGhostHint.test_address_types",
   "test_p4_gaps_f.TestGhostHint.test_ownship_conditions",
   "test_p4_gaps_f.TestGhostHint.test_restart_after_a_tick_outside",
+  "test_p4_gaps_f.TestHeaderMirror.test_bridge_state_size",
   "test_p4_gaps_f.TestHeartbeatGpsValid.test_follows_the_latest_heartbeat",
   "test_p4_gaps_f.TestHelperReturnValues.test_parse_announce_rejections",
   "test_p4_gaps_f.TestHelperReturnValues.test_parse_ref_and_ipv4",

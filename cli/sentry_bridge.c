@@ -634,7 +634,7 @@ static void write_feeds(const sb_bridge *b, double now, const options *o, sock_t
 #ifdef _WIN32
         f = fopen(tmp, "wb");
 #else
-        { /* a new file of our own, mode 0644 whatever the umask: never a symlink or a file another user left */
+        { /* a new file of our own, mode at most 0644: never a symlink or a file another user left */
             int fd;
             unlink(tmp);
             fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL, 0644);

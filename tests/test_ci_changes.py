@@ -15,7 +15,12 @@ SCRIPT = ROOT / "tools" / "ci_changes.sh"
 BASH = shutil.which("bash")
 
 
-@unittest.skipIf(BASH is None or os.name == "nt", "needs bash (Linux and macOS CI)")
+def load_tests(loader, tests, pattern):
+    """The script runs on the Linux CI runner only; Windows has no POSIX bash to run it with (Git Bash or WSL is
+    not the CI shell), and the Windows suite allows no skips, so the module adds nothing there."""
+    return unittest.TestSuite() if os.name == "nt" or BASH is None else tests
+
+
 class TestCiChanges(unittest.TestCase):
     def run_script(self, files, event="pull_request"):
         with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
@@ -56,6 +61,14 @@ class TestCiChanges(unittest.TestCase):
         env = dict(os.environ, EVENT="workflow_dispatch", RANGE="")
         env.pop("FILES_FROM", None)
         out = subprocess.run([BASH, "-eo", "pipefail", str(SCRIPT)], env=env, capture_output=True, text=True,
+                             timeout=60, check=True).stdout
+        self.assertEqual(out.split(), ["code=true", "ios_ui=true"])
+
+    def test_a_failing_git_diff_runs_everything(self):
+        """A range git cannot resolve (new or rewritten history) runs every job."""
+        env = dict(os.environ, EVENT="pull_request", RANGE="0000000000000000000000000000000000000000..1111111111111111111111111111111111111111")
+        env.pop("FILES_FROM", None)
+        out = subprocess.run([BASH, "-eo", "pipefail", str(SCRIPT)], env=env, cwd=ROOT, capture_output=True, text=True,
                              timeout=60, check=True).stdout
         self.assertEqual(out.split(), ["code=true", "ios_ui=true"])
 

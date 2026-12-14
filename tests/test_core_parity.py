@@ -634,7 +634,14 @@ class TestParity(unittest.TestCase):
                      b'{"GDL\\u0039\\u0030":{"p\\u006Frt":4000},"\\u0041pp":"E"}', b'{"GDL90":{"x":"}","port":4000}}',
                      b'{"GDL90":{"port":4000}} x', b'{"GDL90":{"port":4000}}  ', b'[{"GDL90":{"port":4000}}]',
                      b'{"App":5,"GDL90":{"port":4000}}', b'{"App":null,"GDL90":{"port":4000}}', b'{"GDL90":[4000]}',
-                     b'{"GDL90":{"Port":4000}}', b'{"GDL90 ":{"port":4000}}', b'{"GDL90":{"port":4000,"x":[1,{"port":2}]}}'):
+                     b'{"GDL90":{"Port":4000}}', b'{"GDL90 ":{"port":4000}}', b'{"GDL90":{"port":4000,"x":[1,{"port":2}]}}',
+                     # an escaped digit is a digit; nesting deeper than 32 (here also past Python's recursion) is
+                     # rejected by every reader, never a crash (independent review after the closure phase)
+                     b'{"GDL90":{"port":"\\u0034000"}}', b'{"GDL90":{"port":"4\\u00300\\u0030"}}',
+                     b'{"GDL90":{"port":"\\u00304000"}}', b'{"GDL90":{"port":"4000\\n"}}',
+                     b'{"x":' + b'[' * 30 + b']' * 30 + b',"GDL90":{"port":4000}}',
+                     b'{"x":' + b'[' * 31 + b']' * 31 + b',"GDL90":{"port":4000}}',
+                     b'{"x":' + b'[' * 2000 + b']' * 2000 + b',"GDL90":{"port":4000}}'):
             app_py, port_py = bridge.parse_announce(data)
             # The GUIs' copy (tools/discovery.py, kept free of the decoder's imports) must agree too.
             self.assertEqual(discovery.parse_announce(data), (app_py, port_py), data)
@@ -657,8 +664,9 @@ class TestParity(unittest.TestCase):
     def test_announcement_structure_fuzz(self):
         """Open item O11: the C core, bridge.py and the GUI's copy (tools/discovery.py) read the same port and label
         from random valid JSON announcements that nest, repeat and escape the keys they look for, add other keys,
-        values of every type and white space; and both reject the same ones. Every announcement is also cut at
-        random points (not valid JSON: C must still never return a port Python would not)."""
+        values of every type and white space, and reject the same valid ones. Each is also broken (a cut, or another
+        member made invalid: a wrong bracket, a bare word, a missing colon or comma): Python rejects those; C may
+        still read them (O8, O9: unspecified), but only to the port the intact announcement has."""
         rng = random.Random(11)
         keys = ["GDL90", "port", "App", "x", "GDL9", "Port", "GDL\\u0039\\u0030", "p\\u006Frt", "\\u0041pp"]
 
@@ -686,16 +694,22 @@ class TestParity(unittest.TestCase):
             gdl = obj(1, [("port", rng.choice(["4000", '"4000"', "51234", "0"]))]) if rng.random() < 0.8 else value(1)
             text = ws() + obj(0, [("GDL90", gdl)] + ([("App", scalar())] if rng.random() < 0.5 else [])) + ws()
             data = text.encode()
-            for cut in (len(data), rng.randrange(len(data))):
-                d = data[:cut]
-                want = bridge.parse_announce(d)
-                self.assertEqual(discovery.parse_announce(d), want, d)
-                app = sbcore_ffi.ctypes.create_string_buffer(64)
-                port = LIB.sb_parse_announce(d, len(d), app, 64)
-                self.assertEqual(None if port < 0 else port, want[1], d)
-                if want[1]:
-                    self.assertEqual(app.value.decode(), want[0], d)
-                seen["port" if want[1] else "none"] += 1
+            want = bridge.parse_announce(data)
+            self.assertEqual(discovery.parse_announce(data), want, data)
+            app = sbcore_ffi.ctypes.create_string_buffer(64)
+            port = LIB.sb_parse_announce(data, len(data), app, 64)
+            self.assertEqual(None if port < 0 else port, want[1], data)
+            if want[1]:
+                self.assertEqual(app.value.decode(), want[0], data)
+            seen["port" if want[1] else "none"] += 1
+            broken = rng.choice(['{"y":1]', "tru", "01", '{"a" 1}', "[1 2]", "1 2", '"x" "y"', "nul", "{", "]"])
+            body = text.strip()
+            for bad in (data[:rng.randrange(len(data.rstrip()))],   # always loses the closing brace
+                        ("{" + f'"zz":{broken},' + body[1:]).encode() if body != "{}" else b"{"):
+                self.assertEqual(bridge.parse_announce(bad), ("", None), bad)
+                self.assertEqual(discovery.parse_announce(bad), ("", None), bad)
+                port = LIB.sb_parse_announce(bad, len(bad), app, 64)
+                self.assertIn(None if port < 0 else port, (None, want[1]), bad)
         self.assertGreater(min(seen.values()), 500, seen)
 
     def test_rs_matches_python(self):

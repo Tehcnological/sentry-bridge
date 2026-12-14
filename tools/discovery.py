@@ -63,13 +63,20 @@ class _Members(list):
     """A JSON object as its (key, value) pairs, so a repeated key stays visible."""
 
 
+def _depth(value):
+    """Nesting of objects and arrays; deeper than 32 is rejected, as in bridge.py and the C core."""
+    if isinstance(value, list):
+        return 1 + max((_depth(v[1] if isinstance(value, _Members) else v) for v in value), default=0)
+    return 0
+
+
 def parse_announce(data):
     """Same reading as bridge.parse_announce and the C core: the top-level "GDL90" object's own "port" (a JSON
     integer or a string of its digits, 1-5 digits without a leading zero); a repeated "GDL90", "App" or "port" is
     ambiguous and rejected; the label is the top-level "App" string as printable ASCII without backslashes."""
     try:
         top = json.loads(data.decode("utf-8", "strict"), object_pairs_hook=_Members)
-        if not isinstance(top, _Members):
+        if not isinstance(top, _Members) or _depth(top) > 32:
             return "", None
         gdl = [v for k, v in top if k == "GDL90"]
         app = [v for k, v in top if k == "App"]
@@ -87,5 +94,5 @@ def parse_announce(data):
         label = app[0] if app and isinstance(app[0], str) else "?"
         label = "".join(c for c in label if " " <= c <= "~" and c != "\\")[:63]
         return label, port if port < 65536 else None
-    except (ValueError, KeyError, TypeError, UnicodeDecodeError):
+    except (ValueError, KeyError, TypeError, UnicodeDecodeError, RecursionError):   # deep nesting: not an EFB
         return "", None

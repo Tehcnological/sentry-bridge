@@ -255,7 +255,7 @@ jobs:
       - name: Seed with the committed corpus
         run: |
           for t in tools/libfuzzer/corpus/*/; do
-            name=$(basename "$t"); mkdir -p "build/libfuzzer/corpus/$name"; cp -n "$t"* "build/libfuzzer/corpus/$name/"
+            name=$(basename "$t"); mkdir -p "build/libfuzzer/corpus/$name"; cp --update=none "$t"* "build/libfuzzer/corpus/$name/"
           done
       - name: Four targets, 60 s each, ASan and UBSan, semantic invariants
         run: OUT=$PWD/build/libfuzzer tools/libfuzzer/run.sh 60

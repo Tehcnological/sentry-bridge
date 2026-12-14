@@ -11,7 +11,7 @@
 #include <pthread.h>
 #include <string.h>
 
-static uint8_t blk[48];
+static uint8_t blk[48], payload[34];
 
 static void *work(void *arg) {
     sbd_uat r;
@@ -20,6 +20,7 @@ static void *work(void *arg) {
     for (i = 0; i < 2000; i++) {
         sbd_decode_uat(blk, 48, &r);
         sbd_decode_uat(blk, 30, &r);
+        sbd_decode_uat(payload, 34, &r); /* a corrected payload: the message decoding runs threaded too */
     }
     return NULL;
 }
@@ -29,6 +30,9 @@ int main(void) {
     sbd_uat r;
     int i;
     memset(blk, 0x11, sizeof blk);
+    payload[0] = 1 << 3;  /* payload type 1: state vector and mode status */
+    payload[1] = 0xA1; payload[2] = 0xB2; payload[3] = 0xC3;
+    payload[10] = 0x40; payload[11] = 0x19; /* an altitude and NIC 9 */
     sbd_decode_uat(blk, 48, &r); /* the one first call */
     for (i = 0; i < 4; i++)
         if (pthread_create(&t[i], NULL, work, NULL)) return 2;

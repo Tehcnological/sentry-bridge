@@ -1050,13 +1050,24 @@ class _Members(list):
     last one in a dict)."""
 
 
+ANNOUNCE_MAX_DEPTH = 32   # objects and arrays; an announcement nests two (C: ANNOUNCE_MAX_DEPTH)
+
+
+def _json_depth(value) -> int:
+    if isinstance(value, _Members):
+        return 1 + max((_json_depth(v) for _, v in value), default=0)
+    if isinstance(value, list):
+        return 1 + max((_json_depth(v) for v in value), default=0)
+    return 0
+
+
 def announce_fields(data: bytes):
     """(GDL90 port value, App value or None) of an EFB announcement, or None when it is not JSON, has no top-level
     "GDL90" object holding a "port", or repeats "GDL90", "App" or "port" (ambiguous). Only the top-level object's
     own keys count, never a key of the same name nested elsewhere. Kept identical to tools/discovery.py and to the
     C core's sb_parse_announce."""
     top = json.loads(data.decode("utf-8", "strict"), object_pairs_hook=_Members)
-    if not isinstance(top, _Members):
+    if not isinstance(top, _Members) or _json_depth(top) > ANNOUNCE_MAX_DEPTH:
         return None
     gdl = [v for k, v in top if k == "GDL90"]
     app = [v for k, v in top if k == "App"]
@@ -1082,7 +1093,7 @@ def parse_announce(data: bytes) -> tuple[str, int | None]:
         port = int(port)
         # The label is the App string only; anything else (absent, a number, an object) is "?", as in C
         return announce_label(app if isinstance(app, str) else "?"), port if port < 65536 else None
-    except (ValueError, KeyError, TypeError, UnicodeDecodeError):
+    except (ValueError, KeyError, TypeError, UnicodeDecodeError, RecursionError):   # deep nesting: not an EFB
         return "", None
 
 
@@ -1154,7 +1165,7 @@ def write_feeds(bridge: Bridge, now: float, a, clients: list, state: dict, log):
         aircraft = ",".join(j for j in (target_json(t, now, bridge.stale_s) for t in live) if j)
         messages = bridge.stats.modes_msgs + bridge.stats.uat_msgs
         try:
-            # A new file of our own, mode 0644 whatever the umask: never a symlink or a file another user left
+            # A new file of our own, mode at most 0644: never a symlink or a file another user left
             # there (as the C bridge); os.O_BINARY keeps the newline as written on Windows
             try:
                 os.remove(a.json + ".tmp")

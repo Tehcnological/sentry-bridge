@@ -243,11 +243,14 @@ def ci_gates(tree):
             ["cmake", "--build", "build/lint", "--parallel", "2"]]
     lint += [["clang", "--analyze", "-std=c99", "-Icore", "-Xclang", "-analyzer-werror", f, "-o", "/dev/null"]
              for f in LINT_FILES]
-    for cmd in lint:
-        if subprocess.run(cmd, cwd=tree, capture_output=True, timeout=900).returncode:
-            return "killed:lint"
-    r = subprocess.run(["sh", "tools/libfuzzer/replay.sh"], cwd=tree, capture_output=True, timeout=1800,
-                       env=dict(os.environ, OUT=str(tree / "build" / "replay")))
+    try:
+        for cmd in lint:
+            if subprocess.run(cmd, cwd=tree, capture_output=True, timeout=900).returncode:
+                return "killed:lint"
+        r = subprocess.run(["sh", "tools/libfuzzer/replay.sh"], cwd=tree, capture_output=True, timeout=3600,
+                           env=dict(os.environ, OUT=str(tree / "build" / "replay")))
+    except subprocess.TimeoutExpired:
+        return "gate-timeout"   # a slow machine is not a CI failure: scored as a survivor, reported apart
     return "killed:replay" if r.returncode else "survived"
 
 
@@ -420,6 +423,7 @@ def main(argv=None):
     summary = {"file": rel, "sites": len(cands), "sampled": len(picked), "seed": None if args.all else args.seed,
                "scored": len(scored), "stillborn": sum(r["status"] == "stillborn" for r in results),
                "equivalent": n_eq, "stale_equivalent": sum("stale_equivalent" in r for r in results),
+               "gate_timeout": sum(r["status"] == "gate-timeout" for r in results),
                "score_existing": round(killed_before / len(scored), 3) if scored else None,
                "score_with_verification": round(killed_after / len(scored), 3) if scored else None,
                "score_raw": round(killed_after / (len(scored) + n_eq), 3) if scored or n_eq else None}
@@ -428,6 +432,8 @@ def main(argv=None):
     report.write_text(json.dumps({"summary": summary, "results": results}, indent=1) + "\n")
     print(json.dumps(summary))
     for r in results:
+        if r["status"] == "gate-timeout":
+            print(f"  CI gates timed out (counted as a survivor) {rel}:{r['line']}:{r.get('col', '?')} {r['op']}: {r['text']}")
         if r["status"] == "survived":
             stale = " (stale equivalence: its code changed, review again)" if "stale_equivalent" in r else ""
             print(f"  survived{stale} {rel}:{r['line']}:{r.get('col', '?')} {r['op']}: {r['text']}")
