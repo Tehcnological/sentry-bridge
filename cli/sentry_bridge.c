@@ -631,7 +631,17 @@ static void write_feeds(const sb_bridge *b, double now, const options *o, sock_t
     sbs_when(when, sizeof when);
     if (o->json_path) {
         snprintf(tmp, sizeof tmp, "%s.tmp", o->json_path);
+#ifdef _WIN32
         f = fopen(tmp, "wb");
+#else
+        { /* a new file of our own, mode 0644 whatever the umask: never a symlink or a file another user left */
+            int fd;
+            unlink(tmp);
+            fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL, 0644);
+            f = fd >= 0 ? fdopen(fd, "wb") : NULL;
+            if (fd >= 0 && !f) close(fd);
+        }
+#endif
         if (f) fprintf(f, "{\"now\":%.1f,\"messages\":%lu,\"aircraft\":[", wall_now(),
                        (unsigned long)sb_get_stats(b)->modes_msgs + sb_get_stats(b)->uat_msgs);
     }

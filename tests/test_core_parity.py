@@ -624,7 +624,17 @@ class TestParity(unittest.TestCase):
                      b'{"GDL90":{"port":40 00}}', b'{"GDL90":{"port":4000x}}', b'{"GDL90":{"port":4000',
                      b'{"GDL90":{"port" : 4000 ,"x":1}}', b'{"GDL90":{"port":-4000}}', b'{"GDL90":{"port":"4000"}}',
                      b'{"GDL90":{"port":" 4000"}}', b'{"GDL90":{"port":"+4000"}}', b'{"GDL90":{"port":"4000.0"}}',
-                     b'{"GDL90":{"port":"4_000"}}', b'{"GDL90":{"port":"65536"}}', b'{"GDL90":{"port":[4000]}}'):
+                     b'{"GDL90":{"port":"4_000"}}', b'{"GDL90":{"port":"65536"}}', b'{"GDL90":{"port":[4000]}}',
+                     # Open item O11: only the top-level GDL90 object's own port counts; a repeated GDL90, App or
+                     # port is ambiguous and rejected; escaped key names are the same names
+                     b'{"x":{"GDL90":{"port":1111}},"GDL90":{"port":4000}}', b'{"GDL90":{"x":{"port":1111},"port":4000}}',
+                     b'{"GDL90":{"port":1111,"port":4000}}', b'{"GDL90":{"port":4000},"GDL90":{"port":1111}}',
+                     b'{"App":"A","App":"B","GDL90":{"port":4000}}', b'{"x":["GDL90",{"port":1111}],"GDL90":{"port":4000}}',
+                     b'{"App":"a\\"GDL90\\":{\\"port\\":1111}","GDL90":{"port":4000}}',
+                     b'{"GDL\\u0039\\u0030":{"p\\u006Frt":4000},"\\u0041pp":"E"}', b'{"GDL90":{"x":"}","port":4000}}',
+                     b'{"GDL90":{"port":4000}} x', b'{"GDL90":{"port":4000}}  ', b'[{"GDL90":{"port":4000}}]',
+                     b'{"App":5,"GDL90":{"port":4000}}', b'{"App":null,"GDL90":{"port":4000}}', b'{"GDL90":[4000]}',
+                     b'{"GDL90":{"Port":4000}}', b'{"GDL90 ":{"port":4000}}', b'{"GDL90":{"port":4000,"x":[1,{"port":2}]}}'):
             app_py, port_py = bridge.parse_announce(data)
             # The GUIs' copy (tools/discovery.py, kept free of the decoder's imports) must agree too.
             self.assertEqual(discovery.parse_announce(data), (app_py, port_py), data)
@@ -633,17 +643,60 @@ class TestParity(unittest.TestCase):
             self.assertEqual(port_py, None if port < 0 else port, data)
             if port_py:
                 self.assertEqual(app_py, app.value.decode(), data)
-        # C reads the port without a full JSON parse, so a cut-off App value leaves the "?" label.
+        # A cut-off announcement is not read (open item O11: C reads the top-level object as a whole, as Python does)
         data = b'{"GDL90":{"port":4000},"App":  '
         app = sbcore_ffi.ctypes.create_string_buffer(64)
-        self.assertEqual(LIB.sb_parse_announce(data, len(data), app, 64), 4000)
-        self.assertEqual(app.value, b"?")
+        self.assertEqual(LIB.sb_parse_announce(data, len(data), app, 64), -1)
         for js in ('{"Power":{"autoOnEnabled":false,"powerSavings":true}}', '{"Power":{"powerSavings":false}}',
                    '{"Power":', '{"Power":{"powerSavings":',
                    "null pagebuffer", '{"Power":{}}', '{"client":{"powerSavings":true}}'):
             py = bridge.power_savings_on(js)
             c = LIB.sb_power_savings_on(js.encode(), len(js))
             self.assertEqual(py, {1: True, 0: False, -1: None}[c], js)
+
+    def test_announcement_structure_fuzz(self):
+        """Open item O11: the C core, bridge.py and the GUI's copy (tools/discovery.py) read the same port and label
+        from random valid JSON announcements that nest, repeat and escape the keys they look for, add other keys,
+        values of every type and white space; and both reject the same ones. Every announcement is also cut at
+        random points (not valid JSON: C must still never return a port Python would not)."""
+        rng = random.Random(11)
+        keys = ["GDL90", "port", "App", "x", "GDL9", "Port", "GDL\\u0039\\u0030", "p\\u006Frt", "\\u0041pp"]
+
+        def ws():
+            return rng.choice(["", "", " ", "\n\t "])
+
+        def scalar():
+            return rng.choice(["4000", "1", "65535", "65536", '"4000"', '"x"', "true", "null", "4e3", "-1", '"A}\\"{"',
+                               '"' + "".join(rng.choice("AB \\u00e9") for _ in range(rng.randrange(4))) + '"'])
+
+        def value(depth):
+            r = rng.random()
+            if depth < 3 and r < 0.3:
+                return obj(depth + 1)
+            if depth < 3 and r < 0.4:
+                return "[" + ",".join(value(depth + 1) for _ in range(rng.randrange(3))) + "]"
+            return scalar()
+
+        def obj(depth, must=()):
+            members = [(k, v) for k, v in must] + [(rng.choice(keys), value(depth)) for _ in range(rng.randrange(4))]
+            rng.shuffle(members)
+            return "{" + ",".join(f'{ws()}"{k}"{ws()}:{ws()}{v}{ws()}' for k, v in members) + "}"
+        seen = {"port": 0, "none": 0}
+        for i in range(3000):
+            gdl = obj(1, [("port", rng.choice(["4000", '"4000"', "51234", "0"]))]) if rng.random() < 0.8 else value(1)
+            text = ws() + obj(0, [("GDL90", gdl)] + ([("App", scalar())] if rng.random() < 0.5 else [])) + ws()
+            data = text.encode()
+            for cut in (len(data), rng.randrange(len(data))):
+                d = data[:cut]
+                want = bridge.parse_announce(d)
+                self.assertEqual(discovery.parse_announce(d), want, d)
+                app = sbcore_ffi.ctypes.create_string_buffer(64)
+                port = LIB.sb_parse_announce(d, len(d), app, 64)
+                self.assertEqual(None if port < 0 else port, want[1], d)
+                if want[1]:
+                    self.assertEqual(app.value.decode(), want[0], d)
+                seen["port" if want[1] else "none"] += 1
+        self.assertGreater(min(seen.values()), 500, seen)
 
     def test_rs_matches_python(self):
         rng = random.Random(5)

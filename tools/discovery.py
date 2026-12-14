@@ -59,19 +59,33 @@ def follow_choice(candidates, current, listed=()):
     return others[0] if len(others) == 1 else None
 
 
+class _Members(list):
+    """A JSON object as its (key, value) pairs, so a repeated key stays visible."""
+
+
 def parse_announce(data):
+    """Same reading as bridge.parse_announce and the C core: the top-level "GDL90" object's own "port" (a JSON
+    integer or a string of its digits, 1-5 digits without a leading zero); a repeated "GDL90", "App" or "port" is
+    ambiguous and rejected; the label is the top-level "App" string as printable ASCII without backslashes."""
     try:
-        value = json.loads(data.decode("utf-8", "strict"))
-        port = value["GDL90"]["port"]
-        # Same port rule as bridge.parse_announce and the C core: a JSON integer or a string of its digits,
-        # 1-5 digits without a leading zero (not true, 4000.5, 4e3, "+4000" or " 4000")
+        top = json.loads(data.decode("utf-8", "strict"), object_pairs_hook=_Members)
+        if not isinstance(top, _Members):
+            return "", None
+        gdl = [v for k, v in top if k == "GDL90"]
+        app = [v for k, v in top if k == "App"]
+        if len(gdl) != 1 or not isinstance(gdl[0], _Members) or len(app) > 1:
+            return "", None
+        ports = [v for k, v in gdl[0] if k == "port"]
+        if len(ports) != 1:
+            return "", None
+        port = ports[0]
         if type(port) is int:
             port = str(port)
         if not isinstance(port, str) or not re.fullmatch(r"[1-9][0-9]{0,4}", port):
             return "", None
         port = int(port)
-        # Same label rule as bridge.announce_label and the C core: printable ASCII, no backslash.
-        app = "".join(c for c in str(value.get("App", "?")) if " " <= c <= "~" and c != "\\")[:63]
-        return app, port if 0 < port < 65536 else None
+        label = app[0] if app and isinstance(app[0], str) else "?"
+        label = "".join(c for c in label if " " <= c <= "~" and c != "\\")[:63]
+        return label, port if port < 65536 else None
     except (ValueError, KeyError, TypeError, UnicodeDecodeError):
         return "", None

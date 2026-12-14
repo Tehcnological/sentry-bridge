@@ -164,12 +164,17 @@ It is not a claim of conformance to DO-282B. Open questions:
 | (no entry) | Emitter category coding, NIC from the UAT header, vertical-rate source bit, TIS-B and ADS-R qualifiers | Checked against dump978 only |
 | (no entry) | FIS-B uplink content (weather, NOTAMs) | Passed through, not decoded; Reed-Solomon only |
 
-## 6. Boundary conventions and documentation gaps (pass 4, proposed, awaiting owner review)
+## 6. Boundary conventions and documentation gaps (pass 4; ratified after the closure phase, provisional where a standards question is open)
 
 The independent check authors of pass 4 worked from the documentation only and listed every value or rule they
 needed that no document stated. Each is decided here by a stated principle, not by reading the code; where the
 code disagreed, the code was changed. Items that need DO-260B or DO-282B (not in hand), or are product trade-offs,
 are listed as open.
+
+**Status.** The general conventions and the specific values below are ratified. They stay provisional where they
+rest on a standards question that is still open: open items O5 (ADS-B versions 3 to 7, awaiting ICAO Doc 9871
+Amendment 2) and O6 (UAT qualifier 6, awaiting ICAO Doc 9861). An authoritative document that disagrees with a
+value here replaces it.
 
 **General conventions.**
 1. **Distance** is the great-circle distance on a sphere of radius 3440.065 NM (6371 km, the conventional mean
@@ -225,9 +230,9 @@ are listed as open.
 | O8 (decided with O9: invalid JSON, so the label is unspecified beyond the O9 conditions) | EFB announcement app label: an incomplete `\u` escape at the end of the label drops what follows it (`"X\u12"` gives `X`) | `test_p4_gaps_f` (checks the O9 conditions) | Done; display text only |
 | O9 (decided: the bridges need not agree on announcements that are not valid JSON, provided both stay memory safe and neither gives a plausible wrong value. The port is taken only as a whole JSON number or a string of its digits, 1 to 5 digits without a leading zero, followed by `,` or `}`; so `40 00`, `4000x` and a cut-off `4000` are rejected, not read as 40 or 4000. Found while checking this, on valid JSON: `4e3` was port 4 in C and 4000 in Python, `4000.5` was 4000 in both, and Python accepted `" 4000"`, `"+4000"` and `"4_000"`; all are now rejected by both) | EFB announcement parsing differs between the bridges: the Python bridge rejects announcements that are not valid JSON (for example `\uZZZZ`) and truncated settings, the C core accepts some | `test_core_parity.test_helpers`; the libFuzzer replay (memory safety) | Done |
 | O10 (resolved and accepted, closure phase: the C core rejects a port of more than 5 digits; `0004000` is now rejected, as the Python bridge rejects it as invalid JSON) | `"port":0004000` in an EFB announcement is read as port 400 (an unquoted number is cut after 6 digits) | Survivor analysis, pass 4 (confirmed on the build) | Reject numbers with leading zeros (not valid JSON) or longer than 5 digits |
-| O11 (open, found after the closure phase while checking O9) | On valid JSON that nests or repeats the keys, the bridges read different ports: the C core takes the first `"GDL90"` and `"port"` keys anywhere in the text (also inside another object), the Python bridge the top-level `GDL90` object and, for a repeated key, the last one. `{"x":{"GDL90":{"port":1111}},"GDL90":{"port":4000}}` is 1111 in C and 4000 in Python; `{"GDL90":{"port":1111,"port":4000}}` too. No known EFB sends either; a sender on the Wi-Fi can announce any port anyway | Probe of both bridges on the closure-phase candidate | Decide: make the C reader follow nesting (only the top-level `GDL90` and its own `port`) and reject a repeated key in both bridges (about 2 hours with checks), or declare nested and repeated keys unspecified |
+| O11 (resolved after the closure phase, in the C core, bridge.py and the GUI's copy, tools/discovery.py) | On valid JSON that nested or repeated the keys, the bridges read different ports. Now all three read only the top-level object's own `GDL90` member, which must be an object, and that object's own `port`; a repeated `GDL90`, `App` or `port` is ambiguous and rejects the announcement; key names are compared after decoding escapes (`"GDL\u0039\u0030"` is `GDL90`); the label is the top-level `App` string only (any other value gives `?`); nothing but white space may follow the object | `test_core_parity.test_helpers` (fixed cases) and `test_announcement_structure_fuzz` (random nested, repeated and escaped keys, and cut-off announcements, the three readers compared) | Done |
 
-## 7. Target table: admission and eviction (pass 4, recorded from the design, proposed)
+## 7. Target table: admission and eviction (pass 4, recorded from the design; provisionally ratified after the closure phase)
 
 No specification covers this; it is product design, recorded here from the design comments in `core/sbcore.c`
 and `bridge.py` so that it can be checked. Proposed for owner review; a check against it proves the design holds,
@@ -251,5 +256,14 @@ silent for more than 60 s is removed. When a message arrives from an address not
    cannot be placed at once are refused without a scan until that victim has had its 2 s.
 The newcomer takes the victim's slot. "Lost" applies to 1090ES only (`core/sbcore.h`); a rejected UAT position
 is dropped and the target keeps its last one. Removal after 60 s of silence happens at the output tick.
+**Saturation evidence** (after the closure phase; a busy sky simulated against the C core for both capacities,
+1.5 and 3 times more 1090ES aircraft than slots, a third of them within 50 NM, 10% message loss, churn of 0.05% and
+0.5% per second): an aircraft within 20 NM that was being reported was never dropped while it kept transmitting,
+in every scenario; the table gives way at the far end (beyond 100 NM at 1.5 times the capacity; beyond 50 NM
+with 1024 slots and beyond 20 NM with 256 slots at three times).
+What saturation costs is admission: a newcomer near ownship waits behind far aircraft that are evicted and come
+straight back, a median of 21 s at 1.5 times the 1024-slot capacity and 56 s at 3 times (11 s and 34 s for 256
+slots at 1.5 and 3 times; few samples). Below capacity every aircraft was reported within a second. Recorded as evidence for
+the owner; the design is unchanged.
 Boundaries: 32 and 33 acquiring targets; first heard 10 s ago (acquiring ends at 10 s); residence 2 s; 60 s silence;
 the output staleness; equal keys (lowest slot).

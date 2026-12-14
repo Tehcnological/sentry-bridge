@@ -1430,17 +1430,95 @@ static const char *find_key(const char *p, const char *e, const char *key) {
     return NULL;
 }
 
+/* A JSON string at p (its opening quote): returns the byte after its closing quote, or NULL if it does not end
+   before e or holds a control character or a bad escape. When name is given, *match says whether the string,
+   escapes decoded ("GDL\u0039\u0030" is "GDL90", as a JSON parser reads it), equals that ASCII name. */
+static const char *json_string(const char *p, const char *e, const char *name, int *match) {
+    size_t n = 0;
+    int same = 1;
+    for (p++; p < e && *p != '"'; p++) {
+        unsigned c = (unsigned char)*p;
+        if (c < 0x20) return NULL;
+        if (c == '\\') {
+            if (++p >= e) return NULL;
+            c = (unsigned char)*p;
+            if (c == 'u') {
+                int k;
+                for (c = 0, k = 0; k < 4; k++) {
+                    int h;
+                    if (++p >= e || !strchr("0123456789abcdefABCDEF", *p) || !*p) return NULL;
+                    h = *p;
+                    c = c * 16 + (unsigned)(h <= '9' ? h - '0' : (h | 0x20) - 'a' + 10);
+                }
+            } else if (!strchr("\"\\/bfnrt", (int)c) || !c) return NULL;
+            else if (c != '"' && c != '\\' && c != '/') c = 1; /* a control character: never in a name */
+        }
+        if (name && same) same = name[n] && (unsigned char)name[n] == c, n++;
+    }
+    if (p >= e) return NULL;
+    if (match) *match = name && same && !name[n];
+    return p + 1;
+}
+
+/* The JSON value at p: returns the byte after it, or NULL. Strings honour escapes; objects and arrays nest (with
+   the strings inside them); any other token runs to the next comma, bracket or white space. */
+static const char *json_value(const char *p, const char *e) {
+    int depth = 0;
+    if (p >= e) return NULL;
+    if (*p != '{' && *p != '[') {
+        const char *q = p;
+        if (*p == '"') return json_string(p, e, NULL, NULL);
+        while (q < e && !strchr(",}] \t\r\n", *q) && *q) q++;
+        return q > p ? q : NULL;
+    }
+    while (p < e) {
+        if (*p == '"') {
+            if (!(p = json_string(p, e, NULL, NULL))) return NULL;
+            continue;
+        }
+        if (*p == '{' || *p == '[') depth++;
+        else if ((*p == '}' || *p == ']') && --depth == 0) return p + 1;
+        p++;
+    }
+    return NULL;
+}
+
+/* The value of member name of the JSON object at obj ('{'), among its own members only (not those of objects
+   nested in it). Returns 1 with *val set when it occurs once, 0 when it does not occur, -1 when it occurs more
+   than once (ambiguous) or the object is not well formed. *end, if given, is set after the closing brace. */
+static int json_member(const char *obj, const char *e, const char *name, const char **val, const char **end) {
+    const char *p = skip_ws(obj + 1, e), *v;
+    int found = 0, match;
+    *val = NULL;
+    if (p < e && *p == '}') { if (end) *end = p + 1; return 0; }
+    for (;;) {
+        if (p >= e || *p != '"' || !(p = json_string(p, e, name, &match))) return -1;
+        if ((p = skip_ws(p, e)) >= e || *p != ':') return -1;
+        v = skip_ws(p + 1, e);
+        if (match) {
+            if (found++) return -1;
+            *val = v;
+        }
+        if (!(p = json_value(v, e)) || (p = skip_ws(p, e)) >= e) return -1;
+        if (*p == '}') break;
+        if (*p != ',') return -1;
+        p = skip_ws(p + 1, e);
+    }
+    if (end) *end = p + 1;
+    return found;
+}
+
 int sb_parse_announce(const char *data, size_t len, char *app, size_t app_cap) {
-    const char *e = data + len, *p, *v;
+    const char *e = data + len, *p, *v, *gdl, *a, *end;
     long port = 0;
     int digits = 0, quoted = 0;
     if (app && app_cap) app[0] = 0;
     p = skip_ws(data, e);
     if (p >= e || *p != '{') return -1;
-    v = find_key(p, e, "GDL90");
-    if (!v || *v != '{') return -1;
-    v = find_key(v, e, "port");
-    if (!v) return -1;
+    /* The top-level "GDL90" object's own "port" (not a key of the same name nested elsewhere); a repeated
+       "GDL90", "port" or "App" is ambiguous and rejected, as bridge.py does; nothing may follow the object */
+    if (json_member(p, e, "GDL90", &gdl, &end) != 1 || *gdl != '{' || skip_ws(end, e) != e) return -1;
+    if (json_member(p, e, "App", &a, NULL) < 0 || json_member(gdl, e, "port", &v, NULL) != 1) return -1;
     if (*v == '"') { quoted = 1; v++; }
     /* every digit counts: a port has at most 5 ("port":0004000 is not 400; JSON has no leading zeros) */
     while (v < e && *v >= '0' && *v <= '9') { if (++digits > 5) return -1; port = port * 10 + (*v - '0'); v++; }
@@ -1450,7 +1528,6 @@ int sb_parse_announce(const char *data, size_t len, char *app, size_t app_cap) {
     if (!quoted && ((v = skip_ws(v, e)) >= e || (*v != ',' && *v != '}'))) return -1;
     if (port <= 0 || port >= 65536) return -1;
     if (app && app_cap) {
-        const char *a = find_key(p, e, "App");
         if (a && *a == '"') {
             size_t n = 0;
             a++;

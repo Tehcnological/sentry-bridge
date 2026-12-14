@@ -416,23 +416,30 @@ class TestAnnounceAppName(unittest.TestCase):
                     (rb"a\u001fb", "ab"), (b"A~B", "A~B"), (b"A B", "A B")])
 
     def test_invalid_escapes(self):
-        """Evidence: proposed requirement. sb_parse_announce (C; the statement is about its app buffer): a non-hex
-        \\u is dropped and the following characters are kept as literals: \\uZZZZ is "ZZZZ", \\u + NUL + 0041 is
-        "0041" (NUL is never a hex digit and not printable). The Python bridge rejects such non-JSON announcements
-        as a whole (no port), which the statement does not cover."""
-        self.check([(rb"\uZZZZ", "ZZZZ"), (b"\\u\x000041", "0041")], python=False)
+        """Evidence: decided (open items O8 and O9, after the closure phase). An App with an invalid escape (\\uZZZZ,
+        \\u + NUL) is not valid JSON, so the result is not specified, but it may not be a plausible wrong value:
+        the announcement is rejected (the Python bridge rejects it; since open item O11 the C core reads the whole
+        top-level object and rejects it too), or the port is the one written and the label holds only characters of
+        the text, in order. Changed after the closure phase: this pinned C's earlier reading ("ZZZZ", "0041")."""
+        self.check_unspecified([rb"\uZZZZ", b"\\u\x000041"])
+
+    def check_unspecified(self, texts):
+        for text in texts:
+            port, raw = c_announce(announce_doc(text), 64)
+            label = raw[:raw.index(b"\0")]
+            self.assertIn(port, (-1, 4000), text)
+            if port == -1:
+                self.assertEqual(label, b"", text)
+            rest = iter(text.replace(b"\\", b""))
+            self.assertTrue(all(ch in rest for ch in label), (text, label))   # a subsequence of the text
 
     def test_incomplete_escape_at_end_of_string(self):
         """Evidence: decided (open items O8 and O9, after the closure phase). App "X\\u12" is not valid JSON, so its
-        label is not specified, but it may not be a plausible wrong value: the port is still the one written, and the
-        label holds only printable ASCII characters of the announced text, in their order ("X" today, "X12" would also
-        do). Changed after the closure phase: this was an expected failure pinning the proposed reading "X12"."""
-        for text in (rb"X\u12", rb"X\u1", rb"X\u", rb"X\u12Z"):
-            port, raw = c_announce(announce_doc(text), 64)
-            label = raw[:raw.index(b"\0")]
-            self.assertEqual(port, 4000, text)
-            rest = iter(text.replace(b"\\", b""))
-            self.assertTrue(all(ch in rest for ch in label), (text, label))   # a subsequence of the text
+        label is not specified, but it may not be a plausible wrong value: the announcement is rejected, or the port
+        is the one written and the label holds only printable ASCII characters of the announced text, in their order.
+        Changed after the closure phase: this was an expected failure pinning the proposed reading "X12"; since
+        open item O11 the C core rejects these announcements, as the Python bridge does."""
+        self.check_unspecified([rb"X\u12", rb"X\u1", rb"X\u", rb"X\u12Z"])
 
     def test_rejected_clears_app(self):
         """Evidence: proposed requirement. A rejected announcement leaves app empty (NUL first) in a pre-filled

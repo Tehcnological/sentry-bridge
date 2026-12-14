@@ -1045,11 +1045,34 @@ def announce_label(app) -> str:
 PORT_DIGITS = re.compile(r"[1-9][0-9]{0,4}")
 
 
+class _Members(list):
+    """A JSON object as its (key, value) pairs, in order, so a repeated key stays visible (json.loads keeps the
+    last one in a dict)."""
+
+
+def announce_fields(data: bytes):
+    """(GDL90 port value, App value or None) of an EFB announcement, or None when it is not JSON, has no top-level
+    "GDL90" object holding a "port", or repeats "GDL90", "App" or "port" (ambiguous). Only the top-level object's
+    own keys count, never a key of the same name nested elsewhere. Kept identical to tools/discovery.py and to the
+    C core's sb_parse_announce."""
+    top = json.loads(data.decode("utf-8", "strict"), object_pairs_hook=_Members)
+    if not isinstance(top, _Members):
+        return None
+    gdl = [v for k, v in top if k == "GDL90"]
+    app = [v for k, v in top if k == "App"]
+    if len(gdl) != 1 or not isinstance(gdl[0], _Members) or len(app) > 1:
+        return None
+    port = [v for k, v in gdl[0] if k == "port"]
+    return (port[0], app[0] if app else None) if len(port) == 1 else None
+
+
 def parse_announce(data: bytes) -> tuple[str, int | None]:
     """EFB discovery broadcast, e.g. {"App":"ForeFlight","GDL90":{"port":4000}}."""
     try:
-        d = json.loads(data.decode("utf-8", "strict"))
-        port = d["GDL90"]["port"]
+        fields = announce_fields(data)
+        if fields is None:
+            return "", None
+        port, app = fields
         # A JSON integer, or a string of its digits: 1-5 digits without a leading zero, as the C core reads it.
         # Not true (int(True) is 1), 4000.5, 4e3, "+4000" or " 4000", which int() would turn into a port.
         if type(port) is int:
@@ -1057,7 +1080,8 @@ def parse_announce(data: bytes) -> tuple[str, int | None]:
         if not isinstance(port, str) or not PORT_DIGITS.fullmatch(port):
             return "", None
         port = int(port)
-        return announce_label(d.get("App", "?")), port if port < 65536 else None
+        # The label is the App string only; anything else (absent, a number, an object) is "?", as in C
+        return announce_label(app if isinstance(app, str) else "?"), port if port < 65536 else None
     except (ValueError, KeyError, TypeError, UnicodeDecodeError):
         return "", None
 
@@ -1130,7 +1154,14 @@ def write_feeds(bridge: Bridge, now: float, a, clients: list, state: dict, log):
         aircraft = ",".join(j for j in (target_json(t, now, bridge.stale_s) for t in live) if j)
         messages = bridge.stats.modes_msgs + bridge.stats.uat_msgs
         try:
-            with open(a.json + ".tmp", "w", encoding="ascii", newline="\n") as f:
+            # A new file of our own, mode 0644 whatever the umask: never a symlink or a file another user left
+            # there (as the C bridge); os.O_BINARY keeps the newline as written on Windows
+            try:
+                os.remove(a.json + ".tmp")
+            except FileNotFoundError:
+                pass
+            fd = os.open(a.json + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o644)
+            with open(fd, "w", encoding="ascii", newline="\n") as f:
                 f.write(f'{{"now":{time.time():.1f},"messages":{messages},"aircraft":[{aircraft}]}}\n')
             os.replace(a.json + ".tmp", a.json)
             state["json_failed"] = False

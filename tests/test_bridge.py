@@ -367,7 +367,7 @@ class TestSockets(unittest.TestCase):
 
     def _run(self, extra_args, announce_to=None, seconds=5):
         rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        rx.bind(("0.0.0.0", 0))
+        rx.bind(("127.0.0.1", 0))   # the bridge sends only to 127.0.0.1 here (--dest, or the announcer's address)
         out_port = rx.getsockname()[1]
         rx.settimeout(0.5)
         in_port = _free_port()
