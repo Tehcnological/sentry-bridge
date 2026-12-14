@@ -11,8 +11,10 @@ Evidence class: documented requirement (section 7 rule 4 is proposed for owner r
 import unittest
 
 from independent import p4a_boundary as pb
-from test_p4_table import (FAR, IMPLS, NEW, NEW_POS, REF, F, Newcomer, Rig, dg_ident, dg_pair, full, nc_even,
-                           nc_ident, nc_uat)
+import harness
+from independent import adsb_builder as adsb
+from test_p4_table import (ACQ, FAR, IMPLS, NEW, NEW2, NEW_POS, REF, F, Newcomer, Rig, dg_ident, dg_pair, full,
+                           nc_even, nc_ident, nc_uat)
 
 T0 = 1000.0
 
@@ -25,6 +27,12 @@ def table_with_f(impl, f_uat=True):
     rig.run()
     full(rig)
     return rig
+
+
+def nc_surface_even(addr=NEW, pos=NEW_POS):
+    """One even surface position (type code 7) and an identification of addr."""
+    me = adsb.surface_position_me(pos[0], pos[1], 0, kt=12.0, track=90.0)
+    return Newcomer(addr, harness.sentry_modes_datagram(adsb.df17(addr, me)) + dg_ident(addr), "1090")
 
 
 def nc_odd_then_ident(addr, pos):
@@ -65,6 +73,12 @@ class TestAdmissionByDistance(unittest.TestCase):
         self.assertEqual(self.check(nc_uat(pos=FAR), None), [])
         self.assertEqual(self.check(nc_uat(pos=pb.offset(REF, 90.0, 60.0)), None), [])
 
+    def test_surface_newcomer_decoded_on_the_surface_span(self):
+        """A surface position 3 NM away, decoded against the reference on the surface span (90 degrees; Doc 9871
+        surface CPR, docs/Decoder-Spec.md): nearer than F, so F goes. Decoded on the airborne span it would land
+        about 90 NM away and be refused."""
+        self.assertEqual(self.check(nc_surface_even(), F), [])
+
     def test_aircraft_beyond_half_a_zone_cannot_look_near(self):
         """An aircraft 200 NM north: one message decoded against the reference lands a zone nearer, about 160 NM
         south, still farther than F (50 NM): refused, as its true distance requires."""
@@ -79,6 +93,42 @@ class TestAdmissionByDistance(unittest.TestCase):
             bad += rig.event(T0 + 2.0, nc_even(pos=pb.offset(REF, 90.0, 60.0)), None)
             bad += rig.event(T0 + 2.5, nc_even(pos=NEW_POS), F)
             bad += rig.probes(T0 + 2.5, [(NEW, True), (F, False)])
+        self.assertEqual(bad, [])
+
+    def test_crowded_unsure_acquiring_target_goes_before_a_sure_one(self):
+        """Rule 2b: more than 32 targets still collecting their first position. S, admitted on a sure distance (one
+        even position 3 NM from the reference), was first heard before every other one; the 32 others were
+        admitted on an identification (no distance). The newcomer evicts the earliest unsure one, ACQ, not S."""
+        bad = []
+        for impl in IMPLS:
+            t = 1100.0
+            rig = Rig(impl, ref=REF)
+            rig.fill(t - 19, rig.n - 33)
+            rig.at(t - 9.5, lambda t, r=rig: r._msg(t, NEW2, "1090", [nc_even(NEW2).data]))
+            for i in range(32):
+                rig.ident(ACQ + i, t - 9 + 0.125 * i)
+            rig.refill(t - 3)
+            rig.run()
+            full(rig)
+            bad += rig.event(t, nc_ident(), ACQ)
+            bad += rig.probes(t, [(NEW2, True), (NEW, True), (ACQ, False)])
+        self.assertEqual(bad, [])
+
+    def test_sure_newcomer_is_not_refused_without_a_scan(self):
+        """Rule 3: after a refusal, newcomers are refused without a scan until the victim has had its 2 s, unless
+        their distance is sure. 33 targets admitted on an identification, the earliest (ACQ) first heard at 1098.5;
+        an identification at 1099 is refused; a sure newcomer (one even position 3 NM away) at 1099.25 evicts ACQ."""
+        bad = []
+        for impl in IMPLS:
+            rig = Rig(impl, ref=REF)
+            rig.fill(1097.0, rig.n - 33)
+            for i in range(33):
+                rig.ident(ACQ + i, 1098.5 + i / 128)
+            rig.run()
+            full(rig)
+            bad += rig.event(1099.0, nc_ident(NEW2), None)
+            bad += rig.event(1099.25, nc_even(), ACQ)
+            bad += rig.probes(1099.25, [(NEW, True), (ACQ, False)])
         self.assertEqual(bad, [])
 
     def test_without_a_reference_the_rule_does_not_apply(self):

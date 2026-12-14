@@ -552,6 +552,24 @@ class TestNicFromTypeCode(unittest.TestCase):
                     bad.append((name, df, tc, sup_a, bit20, want, [r.nic for r in reps]))
         self.assertEqual(bad, [])
 
+    def test_supplement_b_only_where_carried(self):
+        """Added in the follow-up round. Version 2, supplement-A set, TC 11 airborne positions (NIC 9 needs
+        supplement-B, Table C-28). (a) An ADS-R surface status (subtype 1) with ME bit 20 set: on the surface that
+        bit is supplement-C (Table C-24), so the airborne NIC stays 8. (b) Fine TIS-B: ME bit 8 of a TIS-B
+        position is the IMF (C.3.4), never supplement-B: a TIS-B target (address type 3: a CF 5 status with IMF 0,
+        positions in CF 2 with IMF 1) stays NIC 8."""
+        cases = [("adsr surface status", message(put(opstatus_me(1, 2, 1, 9), 19, 19, 1), icao=0xB50410, df=18, ca=6),
+                  airborne_pair(*ORIGIN, 4500, icao=0xB50410, df=18, ca=6), 0xB50410),
+                 ("tisb imf", message(opstatus_me(0, 2, 1, 9), icao=0xB50411, df=18, ca=5),
+                  airborne_pair(*ORIGIN, 4500, flag48=1, icao=0xB50411, df=18, ca=2), 0xB50411)]
+        bad = []
+        for name in ("python", "c"):
+            for label, status, pos, icao in cases:
+                nics = [r.nic for r in bridge_reports(name, [status] + pos + [status] + pos, icao)]
+                if nics != [8]:
+                    bad.append((name, label, nics))
+        self.assertEqual(bad, [])
+
 
 # ------------------------------------------------------------------ downlink format, CA, CF, address type
 class TestDownlinkFormatAndAddressType(unittest.TestCase):

@@ -1162,7 +1162,8 @@ POWER_SAVINGS_WARNING = (
 
 def power_savings_on(settings_json: str) -> bool | None:
     """True/False from the Sentry's settings JSON: the top-level "Power" object's own "powerSavings". None if it
-    can't be read or "Power" or "powerSavings" is repeated (ambiguous). Kept identical to sb_power_savings_on."""
+    can't be read or "Power" or "powerSavings" is repeated (ambiguous). Same as sb_power_savings_on on valid JSON
+    (on text that is not JSON, the C core may still read a value: O9)."""
     try:
         top = json.loads(settings_json, object_pairs_hook=_Members)
         if not isinstance(top, _Members) or _json_depth(top) > ANNOUNCE_MAX_DEPTH:
