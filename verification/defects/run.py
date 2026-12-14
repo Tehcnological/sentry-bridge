@@ -7,6 +7,8 @@ For each defect: copy the trusted tree to a temporary directory, apply the defec
   fuzz         fuzz-core 100000 under ASan and UBSan (the existing corruption gate)
   verification verification/run.py (independent checks)
   integrity    verification/integrity/inventory.py check against a snapshot of the trusted tree
+  sanitizers   tools/test_sanitizers.py, plain and --verification (ASan and UBSan, as CI runs them)
+  ci           CI's lint (-Werror, clang analyzer) and libFuzzer replay, shared with the mutation runner
 A defect is detected when any gate fails. An unmodified copy ("baseline") runs first under the same
 conditions and must pass every gate, so a flaky gate cannot count as a detection. A defect with an 'expect'
 list must also be caught for its intended reason: some failure ("gate:detail") contains one of its entries.
@@ -22,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import importlib.util
 import time
 from pathlib import Path
 
@@ -29,7 +32,11 @@ ROOT = Path(__file__).resolve().parents[2]
 CATALOG = Path(__file__).resolve().parent / "catalog.json"
 IGNORE = shutil.ignore_patterns(".git", "build", "dist", "__pycache__", ".venv", ".local-tools", "local-signing",
                                 ".claude", ".gradle")
-GATES = ("production", "fuzz", "verification", "integrity")
+GATES = ("production", "fuzz", "verification", "integrity", "sanitizers", "ci")
+# the same gates the mutation runner applies, so a holdout and a mutation run judge with one gate set
+_spec = importlib.util.spec_from_file_location("mutation_run", ROOT / "verification" / "mutation" / "run.py")
+mutation_run = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(mutation_run)
 
 
 def run(cmd, cwd, env, timeout, log):
@@ -121,13 +128,24 @@ def evaluate(defect, base_snapshot, workdir, gates):
             except (OSError, ValueError):
                 items = ["no report"]
             result["gates"]["integrity"] = {"failed": rc != 0, "detail": items}
+        if "sanitizers" in gates:
+            failed = [m for m, extra in (("sanitizers", []), ("sanitizers-verification", ["--verification"]))
+                      if run([py, "tools/test_sanitizers.py", *extra], tree, env, 1800, logdir / f"{m}.log")]
+            result["gates"]["sanitizers"] = {"failed": bool(failed), "detail": failed}
+        if "ci" in gates:
+            status = mutation_run.ci_gates(tree)   # killed:lint, killed:replay, gate-timeout or survived
+            result["gates"]["ci"] = {"failed": status.startswith("killed"),
+                                     "detail": [status] if status != "survived" else []}
+            if status == "gate-timeout":
+                result["gate_timeout"] = True   # not a detection, as in the mutation runner
     result["detected"] = any(g["failed"] for g in result["gates"].values())
     failures = [f"{gate}:{item}" for gate, g in result["gates"].items() if g["failed"] and gate != "build"
                 for item in (g["detail"] or [""])]
     if "expect" in defect:
         result["as_intended"] = [f for f in failures if any(e in f for e in defect["expect"])][:6]
         result["detected_as_intended"] = bool(result["as_intended"])
-    result["detected_by_existing_gates"] = any(result["gates"].get(g, {}).get("failed") for g in ("build", "production", "fuzz"))
+    result["detected_by_existing_gates"] = any(result["gates"].get(g, {}).get("failed")
+                                              for g in ("build", "production", "fuzz", "sanitizers", "ci"))
     result["seconds"] = round(time.monotonic() - started, 1)
     shutil.rmtree(tree, ignore_errors=True)
     return result

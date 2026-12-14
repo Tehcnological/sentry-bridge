@@ -508,7 +508,7 @@ class TestNicFromTypeCode(unittest.TestCase):
         """Added after the closure phase (O4). DF18 CF 6 with IMF 1 (ME bit 56 of the operational status, Doc 9871
         C.4.4.7): the status belongs to the anonymous ADS-R target, whose report carries its NACp 9. ME bit 8 of an
         ADS-R position is the IMF, not NIC supplement-B (C.4.4.1), so TC 11 with supplement-A stays NIC 8 (ADS-R
-        sends supplement-B in its operational status, which is not read: the lower value). Control: DF18 CF 1 reads
+        sends supplement-B in ME bit 20 of its operational status, clear here). Control: DF18 CF 1 reads
         ME bit 8 as supplement-B (NIC 9). With IMF 0 the status belongs to the ICAO-addressed ADS-R target, for two
         NACp values (so the parity bits after ME bit 56 differ). An ADS-R identification has no IMF (C.4.4.3): a call
         sign whose last character ends in a 1 bit (ME bit 56) still names the ICAO-addressed target."""
@@ -530,6 +530,27 @@ class TestNicFromTypeCode(unittest.TestCase):
                 pos = airborne_pair(*ORIGIN, 4500, tc=11, flag48=1, icao=icao, df=18, ca=ca)
                 reps = bridge_reports(name, [status] + pos + [status] + pos, icao)
                 self.assertEqual([(r.address_type, r.nacp, r.nic) for r in reps], [want], (name, ca))
+
+    def test_adsr_supplement_b_from_operational_status(self):
+        """Added in the follow-up round (ADS-R supplement-B). Doc 9871 C.4.4.7: the ADS-R operational status is
+        the ADS-B one except that ME bit 56 is the IMF and bit 20 of the capability class conveys NIC
+        supplement-B; Table C-23 marks airborne ME bit 20 "reserved for ADS-R". Version 2 TC 11 needs
+        supplement-A and supplement-B for NIC 9 (Table C-28 as above), TC 16 for NIC 3. So an ADS-R target (DF18
+        CF 6) whose airborne status sets ME bits 44 and 20 is NIC 9 (TC 11) or 3 (TC 16); with ME bit 20 clear, or
+        supplement-A clear, it keeps 8 or 2. ADS-B (DF17) has its supplement-B in ME bit 8 of the position, so its
+        status's ME bit 20 changes nothing (TC 11, position ME bit 8 clear: NIC 8)."""
+        cases = [(18, 6, 11, 1, 1, 9), (18, 6, 16, 1, 1, 3), (18, 6, 11, 1, 0, 8), (18, 6, 11, 0, 1, 8),
+                 (17, 5, 11, 1, 1, 8)]
+        bad = []
+        for name in ("python", "c"):
+            for k, (df, ca, tc, sup_a, bit20, want) in enumerate(cases):
+                icao = 0xB50400 + k
+                status = message(put(opstatus_me(0, 2, sup_a, 9), 19, 19, bit20), icao=icao, df=df, ca=ca)
+                pos = airborne_pair(*ORIGIN, 4500, tc=tc, flag48=0, icao=icao, df=df, ca=ca)
+                reps = bridge_reports(name, [status] + pos + [status] + pos, icao)
+                if [r.nic for r in reps] != [want]:
+                    bad.append((name, df, tc, sup_a, bit20, want, [r.nic for r in reps]))
+        self.assertEqual(bad, [])
 
 
 # ------------------------------------------------------------------ downlink format, CA, CF, address type

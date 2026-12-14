@@ -161,7 +161,7 @@ It is not a claim of conformance to DO-282B. Open questions:
 | UAT-LENGTH-TYPE-MISMATCH | May a Basic (18-byte) payload carry a type other than 0, or a Long payload type 0? | Rejected |
 | UAT-RESERVED-PAYLOAD-TYPE | Are payload types 11 to 31 reserved, and should their header be used? | Rejected |
 | UAT-GROUND-SPEED-SPARE-BIT | Ground speed magnitude code 0 with the spare bit set | No speed (dump978 reads 65535 kt; judged an oracle defect, unconfirmed) |
-| (no entry) | Emitter category coding, NIC from the UAT header, vertical-rate source bit, TIS-B and ADS-R qualifiers | Checked against dump978 only |
+| (no entry) | Emitter category coding, NIC from the UAT header, vertical-rate source bit | Checked against dump978 only (address qualifiers: ICAO Doc 9861 Table I-2-4, see O6) |
 | (no entry) | FIS-B uplink content (weather, NOTAMs) | Passed through, not decoded; Reed-Solomon only |
 
 ## 6. Boundary conventions and documentation gaps (pass 4; ratified after the closure phase, provisional where a standards question is open)
@@ -173,7 +173,7 @@ are listed as open.
 
 **Status.** The general conventions and the specific values below are ratified. They stay provisional where they
 rest on a standards question that is still open: open items O5 (ADS-B versions 3 to 7, awaiting ICAO Doc 9871
-Amendment 2) and O6 (UAT qualifier 6, awaiting ICAO Doc 9861). An authoritative document that disagrees with a
+Amendment 2). O6 (UAT qualifier 6) was settled by ICAO Doc 9861. An authoritative document that disagrees with a
 value here replaces it.
 
 **General conventions.**
@@ -223,14 +223,15 @@ value here replaces it.
 | O1 (resolved, closure phase: fixed in both bridges; fix accepted; see Surface placement above) | Surface targets are placed only from single messages, under 40 NM of a reference. One surface CPR zone is 90 NM, so a surface target heard beyond 50 NM is shown about 90 NM minus its distance from the reference, wrong by 35 NM or more. From an aircraft at altitude, surface traffic 55 NM away can be received | `test_p4_surface.TestSurfaceRange` (expected failures): 55 to 200 NM misplaced by 90 to 185 NM; pairs at 59 NM misplaced by 90 to 94 NM | Decode surface even/odd pairs (the pair resolves the zone with any reference within about 2,700 NM), and accept single-message placement only against the target's own recent position. Cost: a surface target appears after a pair instead of after one message |
 | O2 (resolved and accepted, closure phase: a new airborne target needs an even/odd pair in both bridges and sbdecode; a target beyond 300 NM is then not shown instead of shown 0 to 60 NM from the reference) | Single-message airborne placement accepts 60 NM from the reference because a target beyond 300 NM is assumed out of radio range (60 + 300 = one zone, 360 NM). A target received from beyond 300 NM is shown about 360 NM from where it is | `test_p4_tracker.TestNoAliasPlacement` (expected failure): 302 to 418 NM shown 12 to 60 NM from the reference | Document the assumption for users, or require a pair before first placement (cost: a target appears after a pair) |
 | O3 (resolved and accepted, closure phase: exact comparison in both bridges, the Python bridge now has its own CPR decoding; the misplacement in the band was up to about 280 NM of longitude, not only a narrow band of latitude) | NL near 87 degrees: both bridges use NL 2 within 0.00087 degrees of 87 (pyModeS's tolerance, which the Python reference uses); DO-260B gives NL 1 above 87 | `test_p4_cpr.TestPolar.test_just_above_87` (expected failure) | Exact comparison in both bridges (Python would need its own NL instead of pyModeS's); exposure is a band about 0.05 NM wide at 87 degrees |
-| O4 (resolved after the closure phase by ICAO Doc 9871, 2nd edition with Amendment 1: Table C-37 and C.3.4, C.4.4. Fixed in both bridges and sbdecode: the IMF is read from the bit each message carries it in (ME bit 8 airborne position, 21 surface position, 9 velocity, 56 ADS-R operational status; identification messages are for ICAO addresses only; ADS-R status and target state, TC 28 and 29, are not decoded). CF 2 with IMF 1 is GDL90 address type 3 (Mode A code and track file number), CF 6 with IMF 1 type 1 (anonymous or ground vehicle address), CF 5 with IMF 1 (reserved) is not decoded. ME bit 8 is no longer read as NIC supplement-B in TIS-B or ADS-R; ADS-R's supplement-B, sent in its operational status, is not read, which keeps the lower NIC) | DF18 CF 2 (and CF 6) with IMF = 1: a track-file number is reported as an ICAO address | `test_p4_modes_typecodes.test_df18_fine_tisb_imf` (now a passing check, ADS-R included) | Done |
-| O5 (version 2 resolved after the closure phase by ICAO Doc 9871 Table C-28, version 1 by B.2.3.10.6; fixed in both bridges. Surface TC 7 with supplement-A is NIC 9 (version 2: with supplement-C 0); version 2 TC 8 is NIC 7 (A1 C1), 6 (A1 C0 or A0 C1) or 0 (A0 C0); supplement-C is ME bit 20 of the surface operational status. Combinations no table lists keep the lower value. Still open: versions 3 to 7, which this edition reserves (Table C-27); awaiting Amendment 2) | Surface NIC in version 2 ignored supplements A and C (reported NIC lower than true); version 3 to 7 handling | `test_p4_modes_typecodes.test_version_2_surface_supplement_a` (now a passing check, supplement-C and version 1 included) | Versions 3 to 7: needs Doc 9871 Amendment 2 or DO-260C |
-| O6 (open after the closure phase: DO-282B not in hand; the only evidence, dump978, calls 6 reserved) | UAT qualifier 6 is treated as an ICAO address for ownship exclusion; dump978 calls 6 reserved | `test_p4_ownship` (expected failure) | Needs DO-282B |
+| O4 (resolved after the closure phase by ICAO Doc 9871, 2nd edition with Amendment 1: Table C-37 and C.3.4, C.4.4. Fixed in both bridges and sbdecode: the IMF is read from the bit each message carries it in (ME bit 8 airborne position, 21 surface position, 9 velocity, 56 ADS-R operational status; identification messages are for ICAO addresses only; ADS-R status and target state, TC 28 and 29, are not decoded). CF 2 with IMF 1 is GDL90 address type 3 (Mode A code and track file number), CF 6 with IMF 1 type 1 (anonymous or ground vehicle address), CF 5 with IMF 1 (reserved) is not decoded. ME bit 8 is no longer read as NIC supplement-B in TIS-B or ADS-R. Follow-up round: ADS-R's supplement-B is read from ME bit 20 of its version 2 airborne operational status (C.4.4.7; Table C-23 marks that bit "reserved for ADS-R") and applied to ADS-R airborne positions; TIS-B sends none and keeps the lower NIC) | DF18 CF 2 (and CF 6) with IMF = 1: a track-file number is reported as an ICAO address | `test_p4_modes_typecodes.test_df18_fine_tisb_imf` (now a passing check, ADS-R included); `test_adsr_supplement_b_from_operational_status` (follow-up round) | Done; surface ADS-R see O12 |
+| O5, split. **Resolved** (ICAO Doc 9871, 2nd edition with Amendment 1, in hand; fixed in both bridges after the closure phase): version 2 surface NIC from Table C-28 (TC 7 with supplement-A is NIC 9 when supplement-C is 0; TC 8 is NIC 7 for A1 C1, 6 for A1 C0 or A0 C1, 0 for A0 C0); supplement-C is ME bit 20 of the version 2 surface operational status (Table C-24); version 1 surface NIC from B.2.3.10.6 (TC 7 with its supplement is NIC 9); airborne versions 1 and 2 as before. Combinations no table lists keep the lower value. **Open, awaiting authoritative documentation** (Doc 9871 Amendment 2 or RTCA DO-260C, not in hand): versions 3 to 7, which this edition reserves (Table C-27); the bridges treat them as an unknown version (the lower NIC). Nothing in the open part was decided from secondary sources | Surface NIC in version 2 ignored supplements A and C (reported NIC lower than true); version 3 to 7 handling | `test_p4_modes_typecodes.test_version_2_surface_supplement_a` (now a passing check, supplement-C and version 1 included) | Versions 3 to 7: needs Doc 9871 Amendment 2 or DO-260C |
+| O6, **resolved** (ICAO Doc 9861, Part I, Chapter 2, in hand; fixed in both bridges after the closure phase): Table I-2-4 and 2.1.5.1.3.7 define address qualifier 6 as an ADS-R target with a non-ICAO address. It now maps to GDL90 address type 1 (like DF18 CF 6 with IMF 1), takes no part in Ownship exclusion or the ghost-target hint, and is kept apart from an ICAO target with the same 24-bit number | Qualifier 6 was treated as an ICAO address: hidden when its address equalled the Ownship ICAO, reported as address type 0, and merged with an ICAO target of the same number | `test_p4_ownship.test_uat_qualifier_6` (now a passing check), `test_features.TestFeedFields` (qualifier 6 reported as a non-ICAO address) | None |
 | O7 (decided: a documented deviation, docs/Command-Line.md. The type follows the GDL90 address type, so DF18 CF 0 is `adsb_icao` and ADS-R is not told apart. Downstream: tar1090 (the web map the documentation names) reads every `adsb*` type as ADS-B; only its optional ground-vehicle and non-transponder-only filters look for `adsb_icao_nt`, so such a target on the ground is not hidden by the first and not shown by the second) | aircraft.json `type` for DF18 CF 0 is `adsb_icao`; dump1090's README-json gives `adsb_icao_nt` | `test_p4_feeds` (checks the documented value) | Done; track the DF per target if the filters matter |
 | O8 (decided with O9: invalid JSON, so the label is unspecified beyond the O9 conditions) | EFB announcement app label: an incomplete `\u` escape at the end of the label drops what follows it (`"X\u12"` gives `X`) | `test_p4_gaps_f` (checks the O9 conditions) | Done; display text only |
 | O9 (decided: the bridges need not agree on announcements that are not valid JSON, provided both stay memory safe and neither gives a plausible wrong value. The port is taken only as a whole JSON number or a string of its digits, 1 to 5 digits without a leading zero, followed by `,` or `}`; so `40 00`, `4000x` and a cut-off `4000` are rejected, not read as 40 or 4000. Found while checking this, on valid JSON: `4e3` was port 4 in C and 4000 in Python, `4000.5` was 4000 in both, and Python accepted `" 4000"`, `"+4000"` and `"4_000"`; all are now rejected by both) | EFB announcement parsing differs between the bridges: the Python bridge rejects announcements that are not valid JSON (for example `\uZZZZ`) and truncated settings, the C core accepts some | `test_core_parity.test_helpers`; the libFuzzer replay (memory safety) | Done |
 | O10 (resolved and accepted, closure phase: the C core rejects a port of more than 5 digits; `0004000` is now rejected, as the Python bridge rejects it as invalid JSON) | `"port":0004000` in an EFB announcement is read as port 400 (an unquoted number is cut after 6 digits) | Survivor analysis, pass 4 (confirmed on the build) | Reject numbers with leading zeros (not valid JSON) or longer than 5 digits |
-| O11 (resolved after the closure phase, in the C core, bridge.py and the GUI's copy, tools/discovery.py) | On valid JSON that nested or repeated the keys, the bridges read different ports. Now all three read only the top-level object's own `GDL90` member, which must be an object, and that object's own `port`; a repeated `GDL90`, `App` or `port` is ambiguous and rejects the announcement; key names are compared after decoding escapes (`"GDL\u0039\u0030"` is `GDL90`); the label is the top-level `App` string only (any other value gives `?`); nothing but white space may follow the object | `test_core_parity.test_helpers` (fixed cases) and `test_announcement_structure_fuzz` (random nested, repeated and escaped keys, and cut-off announcements, the three readers compared) | Done |
+| O11 (resolved after the closure phase, in the C core, bridge.py and the GUI's copy, tools/discovery.py) | On valid JSON that nested or repeated the keys, the bridges read different ports. Now all three read only the top-level object's own `GDL90` member, which must be an object, and that object's own `port`; a repeated `GDL90`, `App` or `port` is ambiguous and rejects the announcement; key names are compared after decoding escapes (`"GDL\u0039\u0030"` is `GDL90`); the label is the top-level `App` string only (any other value gives `?`); nothing but white space may follow the object. The receiver's Power Savings setting follows the same rule since the follow-up round (only the top-level `Power` object's own `powerSavings`; before, C read the keys anywhere in the document and could warn that Power Savings was on when bridge.py read no setting) | `test_core_parity.test_helpers` (fixed cases) and `test_announcement_structure_fuzz` (random nested, repeated and escaped keys, and cut-off announcements, the three readers compared) | Done |
+| O12 (open, follow-up round: Doc 9871 is not self-consistent here) | ADS-R surface operational status, ME bit 20: C.4.4.7 says bit 20 of the ADS-R capability class conveys NIC supplement-B, for the operational status in general; Table C-24 makes ME bit 20 of every version 2 surface status NIC supplement-C. Surface NIC uses supplements A and C, not B. The bridges read it as supplement-C for ADS-R as for ADS-B (unchanged) | Doc 9871 C.4.4.7, Tables C-23, C-24 and C-28 | Needs Doc 9871 Amendment 2, DO-260B/C, or an ADS-R ground-station recording to decide; until then the Table C-24 reading stands |
 
 ## 7. Target table: admission and eviction (pass 4, recorded from the design; provisionally ratified after the closure phase)
 
@@ -245,15 +246,38 @@ silent for more than 60 s is removed. When a message arrives from an address not
    a. a target not being reported (lost, stale beyond the output staleness, or never positioned and first heard
       10 s ago or more), the one heard least recently;
    b. when more than 32 targets in the table (the newcomer not counted) are still collecting their first
-      position (first heard under 10 s ago, no position yet: "acquiring"), the acquiring target first heard
-      earliest;
+      position (first heard under 10 s ago, no position yet: "acquiring"), an acquiring target: one admitted
+      without a sure distance (rule 4) before one admitted with it, then the one first heard earliest;
    c. a positioned, reported target: the one farthest from the reference (ownship or `--ref`); without a reference,
       the one heard least recently;
-   d. an acquiring target (when 32 or fewer are acquiring), the one first heard earliest.
+   d. an acquiring target (when 32 or fewer are acquiring), in the order of 2b.
 3. When the victim chosen under 2b was first heard under 2 s ago, the newcomer is refused instead (so newcomers
    cannot evict each other faster than any can collect a pair), unless the newcomer's own message places it at
-   once (only UAT since the closure phase: a 1090ES newcomer needs an even/odd pair, section 6). After a refusal, newcomers that
-   cannot be placed at once are refused without a scan until that victim has had its 2 s.
+   once (only UAT since the closure phase: a 1090ES newcomer needs an even/odd pair, section 6), or (follow-up
+   round) the newcomer's distance is sure and the victim's was not (rule 4). After a refusal, newcomers that
+   cannot be placed at once are refused without a scan until that victim has had its 2 s, unless their distance
+   is sure.
+4. (Follow-up round; proposed for owner ratification.) With a reference, when the victim chosen under 2c is a reported target
+   (the farthest), the newcomer is admitted only if it is known to be nearer than that victim; otherwise it is
+   refused and nothing changes. Its distance comes from the message itself: a UAT position, or one 1090ES
+   airborne or surface position decoded against the reference (`newcomer_nm`). A message without a position
+   (identification, velocity, status), or one that decodes outside the coordinate range, is refused; the
+   aircraft is admitted at its next position message. The one-message decode picks the candidate nearest the
+   reference, so the aircraft is at least that far; it is exactly that far within half a CPR zone (180 NM
+   airborne, 45 NM surface), else one zone (360 or 90 NM) farther. The distance is **sure** for UAT, and for an
+   airborne message under 60 NM: an alias would then lie beyond 300 NM, outside radio range (the global-fix
+   limit). A surface estimate is never sure. The estimate only ranks the newcomer and is never reported (O2
+   stands). Without a reference rule 4 does not apply and no distance is sure.
+   Why: before rule 4, every newcomer replaced the farthest reported target, whatever its own distance. In a sky
+   with more aircraft than slots the far aircraft displaced each other, the table filled with targets that had
+   no position yet (2b), and a near newcomer waited for a slot behind them (median 21 s at 1.5 times the
+   1024-slot capacity, 56 s at 3 times). Rule 4 ranks admission by the same measure as eviction (distance), so a
+   far aircraft cannot displace a nearer one, and an aircraft is kept out only while every reported target is
+   nearer. An unsure estimate can be the alias of an aircraft beyond 180 NM that looks nearer than the farthest
+   reported target; such aliases still cycle through the table, as before, but under rules 2b and 3 they give way
+   to any newcomer with a sure distance, so they cannot hold up near traffic. That is the intended priority, not starvation: an aircraft closing in is admitted once it is nearer
+   than the farthest reported target, and any free slot (rule 1) or unreported victim (2a) is taken by whoever
+   arrives first.
 The newcomer takes the victim's slot. "Lost" applies to 1090ES only (`core/sbcore.h`); a rejected UAT position
 is dropped and the target keeps its last one. Removal after 60 s of silence happens at the output tick.
 **Saturation evidence** (after the closure phase; a busy sky simulated against the C core for both capacities,
@@ -261,9 +285,13 @@ is dropped and the target keeps its last one. Removal after 60 s of silence happ
 0.5% per second): an aircraft within 20 NM that was being reported was never dropped while it kept transmitting,
 in every scenario; the table gives way at the far end (beyond 100 NM at 1.5 times the capacity; beyond 50 NM
 with 1024 slots and beyond 20 NM with 256 slots at three times).
-What saturation costs is admission: a newcomer near ownship waits behind far aircraft that are evicted and come
-straight back, a median of 21 s at 1.5 times the 1024-slot capacity and 56 s at 3 times (11 s and 34 s for 256
-slots at 1.5 and 3 times; few samples). Below capacity every aircraft was reported within a second. Recorded as evidence for
-the owner; the design is unchanged.
+What saturation cost before rule 4 was admission: a newcomer near ownship waited behind far aircraft that were
+evicted and came straight back, a median of 21 s at 1.5 times the 1024-slot capacity and 56 s at 3 times (11 s and
+34 s for 256 slots at 1.5 and 3 times; few samples). With rule 4 (follow-up round; same simulation, 300 s per
+scenario, both churn rates): every aircraft appearing within 50 NM was reported within 4 s (median 1 s) in every
+scenario, coverage within 50 NM is 100% (98.2% in 20 to 50 NM with 256 slots at 3 times, where the table's far edge
+lies), no reported aircraft within 50 NM was dropped except at that edge; at 1.5 times, coverage from 50 to 100 NM
+is 97 to 100% (90 to 98% before); at 3 times, aircraft beyond about 50 NM (1024 slots) or 20 NM (256 slots) are
+kept out while nearer ones fill the table, as the priority intends. Below capacity nothing changes.
 Boundaries: 32 and 33 acquiring targets; first heard 10 s ago (acquiring ends at 10 s); residence 2 s; 60 s silence;
 the output staleness; equal keys (lowest slot).

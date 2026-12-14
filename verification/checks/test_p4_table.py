@@ -126,6 +126,12 @@ def nc_ident(addr=NEW):
     return Newcomer(addr, dg_ident(addr), "1090")
 
 
+def nc_even(addr=NEW, pos=NEW_POS):
+    """One even airborne position: it does not place the newcomer (O2), but tells a full table with a reference
+    how far it is (section 7, rule 4). Its identification follows in the same datagram, so a probe can name it."""
+    return Newcomer(addr, dg_pair(addr, pos)[0] + dg_ident(addr), "1090")
+
+
 def nc_uat(addr=NEW, pos=NEW_POS):
     return Newcomer(addr, dg_uat(addr, pos), "uat", pos)
 
@@ -144,7 +150,8 @@ class Target(ctypes.Structure):
         + [("adsb_version", ctypes.c_int8), ("nic_sup_a", ctypes.c_uint8), ("even", ctypes.c_uint8 * 14),
            ("odd", ctypes.c_uint8 * 14), ("even_t", ctypes.c_double), ("odd_t", ctypes.c_double),
            ("msgs", ctypes.c_uint32), ("ghost_hits", ctypes.c_uint16), ("ghost_reported", ctypes.c_uint8),
-           ("called", ctypes.c_uint8), ("nic_sup_c", ctypes.c_uint8)])   # nic_sup_c: added after the closure
+           ("called", ctypes.c_uint8), ("nic_sup_c", ctypes.c_uint8), ("nic_sup_b", ctypes.c_uint8),
+           ("sure", ctypes.c_uint8)])   # nic_sup_c: added after the closure
                                                                             # phase (O5), following the header
 
 
@@ -757,16 +764,17 @@ class TestRefusal(unittest.TestCase):
                 if "own" in label:
                     rig.own(REF, 1098.75)
                     rig.run()
-                nc = Newcomer(NEW, make(NEW, codes, odd), "1090", pos if placed else None)
+                nc = Newcomer(NEW, make(NEW, codes, odd), "1090")   # one 1090ES message places nothing (O2)
                 case = (label, round(d, 9), odd)
-                bad += [case + e for e in rig.event(1099.0, nc, ACQ if placed else None)]
+                bad += [case + e for e in rig.event(1099.0, nc, ACQ if placed else None)]   # placed: admitted
                 bad += [case + e for e in rig.probes(1099.0, [(ACQ, not placed)])]
 
     def test_airborne_within_60_nm(self):
         """The newcomer's single airborne message decodes nearest below 60 NM from the reference or nearest above.
         --ref, bearings 0, 90, 225, even and odd; and the Sentry's fix (NIC 8) as the reference, bearings 0 and 225.
         Changed in the closure phase (open item O2): a single airborne message never places a new target against
-        the reference, so the newcomer is refused on both sides of the old 60 NM limit, as on the surface."""
+        the reference. Changed in the follow-up round (section 7 rule 3): below 60 NM its distance is sure, so the
+        newcomer is admitted in place of A0 (admitted on no distance), still without a position; above, refused."""
         bad, skipped = [], 0
         for label, ref, bearings, kw in (("ref", REF, (0.0, 90.0, 225.0), {"ref": REF}),
                                          ("own", pb.gdl90_quantized(REF), (0.0, 225.0), {})):
@@ -776,7 +784,7 @@ class TestRefusal(unittest.TestCase):
                     below, above, sk = pb.straddle(pb.cpr_local_cands(pb.offset(ref, bearing, AIR_NM), odd, ref),
                                                    ref, AIR_NM)
                     skipped += sk
-                    sides += [(below, False, odd), (above, False, odd)]
+                    sides += [(below, True, odd), (above, False, odd)]
             self.boundary(sides, bad, dg_airborne, label, **kw)
         self.assertEqual(skipped, 0)
         self.assertEqual(bad, [])

@@ -87,12 +87,9 @@ class TestOwnshipExclusion(unittest.TestCase):
         self.assertEqual(self.non_icao(NON_ICAO_SHOWN + NON_ICAO_OTHER), [],
                          "(impl, class, shown with the own number, shown with another number)")
 
-    @unittest.expectedFailure
     def test_uat_qualifier_6(self):
-        # SUSPECTED DEFECT: no source in hand makes UAT address qualifier 6 an ICAO address (the pinned dump978
-        # oracle, uat_decode.h, names it AQ_RESERVED_6; DO-282B, which assigns it, is not in hand). Expected: a
-        # qualifier-6 target whose address equals the Ownship ICAO is treated like any other address. Observed
-        # in both bridges: it is hidden, while the same target with an address one bit different is shown.
+        # ICAO Doc 9861 Part I, Table I-2-4 and 2.1.5.1.3.7: address qualifier 6 is an ADS-R target with a non-ICAO
+        # address. A qualifier-6 target whose address equals the Ownship ICAO is treated like any other address.
         self.assertEqual(self.non_icao(("uatq6",)), [])
 
     def non_icao(self, kinds):

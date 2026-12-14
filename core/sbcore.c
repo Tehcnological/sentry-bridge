@@ -539,13 +539,14 @@ static int acquiring(const sb_target *t, double now) { return !t->has_pos && now
 
 /* Eviction order when the table is full (bridge.py _target): a target not being reported (lost, stale, or
    never positioned and older than ACQUIRE_S) heard least recently; when more than ACQUIRE_SLOTS new targets
-   are still collecting their first position, the oldest of those; a positioned target, the farthest from
-   the reference (without one, the one heard least recently); last, the oldest new target. Smaller key goes
+   are still collecting their first position, one of those (admitted on an unsure distance first, then the
+   oldest); a positioned target, the farthest from
+   the reference (without one, the one heard least recently); last, a new target (in the same order). Smaller key goes
    first; the lowest slot wins a tie. */
 static void evict_key(const sb_bridge *b, sb_target *t, double now, int crowded, int has_ref, double rlat,
                       double rlon, double k[3]) {
     if (acquiring(t, now)) {
-        k[0] = crowded ? 1 : 3; k[1] = t->first_seen; k[2] = 0;
+        k[0] = crowded ? 1 : 3; k[1] = t->sure; k[2] = t->first_seen; /* unsure ones first */
     } else if (!t->has_pos || t->lost || now - t->pos_t > b->cfg.stale_s) {
         k[0] = 0; k[1] = t->last_seen; k[2] = 0;
     } else {
@@ -561,21 +562,51 @@ static void evict_key(const sb_bridge *b, sb_target *t, double now, int crowded,
 
 static int is_air_tc(int tc) { return (tc >= 9 && tc <= 18) || (tc >= 20 && tc <= 22); }
 
-/* The new target, or NULL when a crowded full table turns it away: the victim would be a new target that
-   has had less than MIN_RESIDENCE_S to collect its CPR pair, and the newcomer is a 1090ES target (m), which
-   needs a pair too; a UAT message (m NULL) positions its target at once. Without that, newcomers evict each
-   other faster than any can pair. */
-static sb_target *new_target(sb_bridge *b, uint32_t icao, int addr_type, double now, const uint8_t *m) {
-    int i, victim = -1;
+#define SURE_NM (360.0 - MAX_GLOBAL_REF_NM) /* an airborne alias inside radio range is at least this far */
+
+/* A newcomer's distance from the reference, for admission only: a UAT position (pos), or one 1090ES position
+   message decoded against the reference. The decode picks the candidate nearest the reference, so the newcomer is
+   at least that far; it is that far when within half a CPR zone (180 NM airborne, 45 NM surface), else one zone
+   farther. *sure: the estimate is the distance (UAT; airborne under SURE_NM, as an alias would lie beyond radio
+   range). Never reported (O2). HUGE_VAL when the message carries no position. */
+static double newcomer_nm(const uint8_t *m, const double *pos, double rlat, double rlon, int *sure) {
+    double lat, lon, d;
+    int tc;
+    *sure = 0;
+    if (pos) { *sure = 1; return dist_nm(rlat, rlon, pos[0], pos[1]); }
+    tc = m[4] >> 3;
+    if (is_air_tc(tc)) sbd_cpr_local(m, 360.0, rlat, rlon, &lat, &lon);
+    else if (tc >= 5 && tc <= 8) sbd_cpr_local(m, 90.0, rlat, rlon, &lat, &lon);
+    else return HUGE_VAL;
+    if (!(lat >= -90 && lat <= 90)) return HUGE_VAL; /* a decode no position passes (accept_pos) tells nothing */
+    d = dist_nm(rlat, rlon, lat, lon);
+    *sure = is_air_tc(tc) && d < SURE_NM;
+    return d;
+}
+
+/* The new target, or NULL when a full table turns it away (SPECIFICATION-DECISIONS section 7):
+   - the victim would be a reported target, the farthest, and the newcomer is not known to be nearer (with a
+     reference): otherwise far aircraft displace each other, crowd the table with targets that have no
+     position yet, and a near newcomer waits for a slot;
+   - or the table is crowded and the victim would be a new target that has had less than MIN_RESIDENCE_S to
+     collect its CPR pair, and the newcomer is a 1090ES target (m), which needs a pair too; a UAT message
+     (pos) positions its target at once. Without that, newcomers evict each other faster than any can pair.
+     A newcomer whose distance is sure still replaces such a target admitted on an unsure one (a possible alias
+     of a far aircraft), which new targets with a sure distance are kept ahead of. */
+static sb_target *new_target(sb_bridge *b, uint32_t icao, int addr_type, double now, const uint8_t *m,
+                             const double *pos) {
+    int i, victim = -1, sure = 0, has_ref;
+    double rlat = 0, rlon = 0, est = HUGE_VAL;
     sb_target *t;
+    has_ref = ref_position(b, now, &rlat, &rlon);
+    if (has_ref) est = newcomer_nm(m, pos, rlat, rlon, &sure);
     for (i = 0; i < SB_MAX_TARGETS; i++)
         if (!b->targets[i].used) { victim = i; break; }
     if (victim < 0) {
-        double rlat = 0, rlon = 0, best[3], k[3];
-        int has_ref, crowded, n_acquiring = 0;
+        double best[3], k[3];
+        int crowded, n_acquiring = 0;
         /* Turned-away aircraft keep sending: skip the full scan until the newest refusal's victim is due. */
-        if (now < b->refuse_until && m) return NULL;
-        has_ref = ref_position(b, now, &rlat, &rlon);
+        if (now < b->refuse_until && m && !sure) return NULL;
         if (has_ref && (!b->ref_gen || rlat != b->ref_at_lat || rlon != b->ref_at_lon)) {
             b->ref_at_lat = rlat; b->ref_at_lon = rlon;
             if (!++b->ref_gen) b->ref_gen = 1; /* 0 means never measured */
@@ -592,10 +623,11 @@ static sb_target *new_target(sb_bridge *b, uint32_t icao, int addr_type, double 
             }
         }
         if (crowded && acquiring(&b->targets[victim], now) &&
-            now - b->targets[victim].first_seen < MIN_RESIDENCE_S && m) {
+            now - b->targets[victim].first_seen < MIN_RESIDENCE_S && m && !(sure && !b->targets[victim].sure)) {
             b->refuse_until = b->targets[victim].first_seen + MIN_RESIDENCE_S;
             return NULL;
         }
+        if (has_ref && best[0] == 2 && !(est < -best[1])) return NULL;
     }
     t = &b->targets[victim];
     memset(t, 0, sizeof *t);
@@ -607,6 +639,7 @@ static sb_target *new_target(sb_bridge *b, uint32_t icao, int addr_type, double 
     t->adsb_version = -1;
     t->first_seen = now;
     t->airborne = 1;
+    t->sure = (uint8_t)sure;
     return t;
 }
 
@@ -635,10 +668,11 @@ static void set_pos(sb_bridge *b, sb_target *t, double lat, double lon, const ui
     t->pos_t = now;
     t->pos_hb = b->heartbeats;
     t->ref_gen = 0;
-    /* ME bit 8 is supplement-B in ADS-B; in TIS-B and ADS-R it is the IMF (ADS-R sends supplement-B in its
-       operational status, which is not read: the lower NIC) */
+    /* ME bit 8 is supplement-B in ADS-B; in TIS-B and ADS-R it is the IMF. ADS-R sends supplement-B in its
+       operational status (Doc 9871 C.4.4.7); TIS-B sends none, so it keeps the lower NIC */
     t->nic = (uint8_t)nic_for(tc, t->adsb_version, t->nic_sup_a,
-                              ((m[0] >> 3) == 17 || (m[0] & 7) <= 1) && (m[4] & 1), t->nic_sup_c);
+                              ((m[0] >> 3) == 17 || (m[0] & 7) <= 1) ? (m[4] & 1) : (m[0] & 7) == 6 && t->nic_sup_b,
+                              t->nic_sup_c);
     b->stats.pos_decoded++;
     if ((m[0] >> 3) == 17 || (m[0] & 7) <= 1) note_range(b, 0, lat, lon, now);
 }
@@ -743,7 +777,7 @@ static void raw_modes(sb_bridge *b, const uint8_t *msg, size_t len, double now) 
     b->stats.modes_msgs++;
     memcpy(m, body, 14);
     t = find_target(b, icao, addr_type);
-    if (!t && !(t = new_target(b, icao, addr_type, now, m))) return;
+    if (!t && !(t = new_target(b, icao, addr_type, now, m, NULL))) return;
     t->last_seen = now;
     t->msgs++;
     tc = body[4] >> 3;
@@ -780,23 +814,30 @@ static void raw_modes(sb_bridge *b, const uint8_t *msg, size_t len, double now) 
             t->nacp = (uint8_t)ME(m, 44, 4);
         }
         if (t->adsb_version == 2 && ME(m, 5, 3) == 1) t->nic_sup_c = (uint8_t)ME(m, 19, 1); /* surface CC, ME bit 20 */
+        /* ADS-R airborne CC: ME bit 20 ("reserved for ADS-R", Table C-23) is supplement-B (C.4.4.7) */
+        if (t->adsb_version == 2 && ME(m, 5, 3) == 0 && (m[0] >> 3) == 18 && (m[0] & 7) == 6)
+            t->nic_sup_b = (uint8_t)ME(m, 19, 1);
     }
 }
 
 static void track_uat(sb_bridge *b, const sbd_uat *rp, double now) {
     sbd_uat r = *rp;
     int addr_type;
+    double pos[2];
     sb_target *t;
-    static const int qmap[8] = {0, 1, 2, 3, 4, -1, 0, -1};
+    /* qualifier 6: ADS-R with a non-ICAO address (ICAO Doc 9861 Table I-2-4), like DF18 CF 6 with IMF 1 */
+    static const int qmap[8] = {0, 1, 2, 3, 4, -1, 1, -1};
     b->stats.uat_msgs++;
     if (r.fec_errors) b->stats.uat_fixed++;
     addr_type = qmap[r.qualifier];
     if (addr_type < 0 || !r.has_pos) { b->stats.uat_skipped++; return; }
-    if ((r.qualifier == 0 || r.qualifier == 2 || r.qualifier == 6) && b->cfg.ownship_icao >= 0 &&
+    if ((r.qualifier == 0 || r.qualifier == 2) && b->cfg.ownship_icao >= 0 &&
         r.address == (uint32_t)b->cfg.ownship_icao)
         return;
+    pos[0] = r.lat;
+    pos[1] = r.lon;
     t = find_target(b, r.address, addr_type);
-    if (!t && !(t = new_target(b, r.address, addr_type, now, NULL))) return;
+    if (!t && !(t = new_target(b, r.address, addr_type, now, NULL, pos))) return;
     t->last_seen = now;
     t->msgs++;
     t->uat = 1;
@@ -1411,25 +1452,6 @@ static const char *skip_ws(const char *p, const char *e) {
     return p;
 }
 
-/* finds "key" followed by ':' and returns a pointer to the value, or NULL. A non-NULL result is
-   always before e, so callers may read one byte; data need not be NUL-terminated. */
-static const char *find_key(const char *p, const char *e, const char *key) {
-    size_t kl = strlen(key);
-    while (p < e) {
-        const char *q = memchr(p, '"', (size_t)(e - p));
-        if (!q || (size_t)(e - q) < kl + 2) return NULL;
-        if (memcmp(q + 1, key, kl) == 0 && q[kl + 1] == '"') {
-            const char *v = skip_ws(q + kl + 2, e);
-            if (v < e && *v == ':') {
-                v = skip_ws(v + 1, e);
-                return v < e ? v : NULL; /* "key": with no value before the end */
-            }
-        }
-        p = q + 1;
-    }
-    return NULL;
-}
-
 #define ANNOUNCE_MAX_DEPTH 32 /* objects and arrays: an announcement nests two (bridge.py ANNOUNCE_MAX_DEPTH) */
 
 /* The next character of a JSON string, at *s inside its quotes, with escapes decoded ("\u0034" is '4'); *s moves
@@ -1602,14 +1624,15 @@ int sb_parse_announce(const char *data, size_t len, char *app, size_t app_cap) {
 }
 
 int sb_power_savings_on(const char *json, size_t len) {
-    const char *e = json + len;
-    const char *p = find_key(json, e, "Power");
-    const char *v;
-    if (!p || *p != '{') return -1;
-    v = find_key(p, e, "powerSavings");
-    if (!v) return -1;
-    if (e - v >= 4 && memcmp(v, "true", 4) == 0) return 1;
-    if (e - v >= 5 && memcmp(v, "false", 5) == 0) return 0;
+    const char *e = json + len, *p = skip_ws(json, e), *pw, *v, *end;
+    /* The top-level "Power" object's own "powerSavings" (not a key of the same name nested elsewhere), as
+       bridge.py reads it; a repeated key is ambiguous and gives -1; nothing may follow the object */
+    if (p >= e || *p != '{' || !json_depth_ok(p, e, ANNOUNCE_MAX_DEPTH)) return -1;
+    if (json_member(p, e, "Power", &pw, &end) != 1 || *pw != '{' || skip_ws(end, e) != e) return -1;
+    if (json_member(pw, e, "powerSavings", &v, NULL) != 1) return -1;
+    end = json_value(v, e); /* the whole token: "trueX" is no literal */
+    if (end - v == 4 && memcmp(v, "true", 4) == 0) return 1;
+    if (end - v == 5 && memcmp(v, "false", 5) == 0) return 0;
     return -1;
 }
 

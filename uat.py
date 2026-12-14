@@ -172,7 +172,8 @@ _BASE40 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ  .."
 
 AG_SUBSONIC, AG_SUPERSONIC, AG_GROUND = 0, 1, 2
 # address qualifier -> GDL90 traffic address type (None = do not report as traffic)
-GDL90_ADDR_TYPE = {0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: None, 6: 0, 7: None}
+# 6 is ADS-R with a non-ICAO address (ICAO Doc 9861 Table I-2-4), like DF18 CF 6 with IMF 1
+GDL90_ADDR_TYPE = {0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: None, 6: 1, 7: None}
 QUALIFIER_NAME = {0: "ADS-B", 1: "ADS-B anon", 2: "TIS-B", 3: "TIS-B track", 4: "vehicle",
                   5: "beacon", 6: "ADS-R", 7: "reserved"}
 

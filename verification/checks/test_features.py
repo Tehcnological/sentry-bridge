@@ -559,7 +559,7 @@ class TestFeedFields(unittest.TestCase):
     alt_baro ("ground" on the ground), gs or ias/tas, track or mag_heading/true_heading, baro_rate, lat, lon."""
 
     TYPES = {0: ("adsb_icao", ""), 1: ("adsb_other", "~"), 2: ("tisb_icao", ""), 3: ("tisb_other", "~"),
-             4: ("adsb_other", "~")}
+             4: ("adsb_other", "~"), 6: ("adsb_other", "~")}     # 6: ADS-R, non-ICAO address (ICAO Doc 9861 Table I-2-4)
 
     def payload(self, address, qualifier=0, airground=0, vel_a=signed11(100), vel_b=signed11(50), vv_raw=0x400 | 3,
                 emergency=0, callsign="FEED1"):

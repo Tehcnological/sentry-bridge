@@ -24,7 +24,7 @@ from independent import cpr_reference as cpr
 from independent import p4a_boundary as pb
 from test_p4_table import (ACQ, C_IMPLS, FAR, IMPLS, MID, NEAR, NEW, NEW2, REF, X_POS, X2_POS, F, L,
                            P0, S, X, X1, X2, Y, Newcomer, Rig, Target, after, before, dg_ident, full,
-                           nc_ident, nc_uat)
+                           nc_even, nc_ident, nc_uat)
 
 HALF_CODE = 90.0 / (1 << 23) + 1e-12
 BITS = 131072.0
@@ -156,17 +156,17 @@ class TestModesPositionTypeCodes(unittest.TestCase):
         from the reference is refused; the same bits as TC 11 are admitted (control). Changed in the closure phase
         (open item O2): one TC 11 message no longer places a newcomer against the reference, so it is refused too;
         the type-code control is now an uncrowded table, where a TC 11 even/odd pair is placed and a TC 23 pair
-        (the same bits) is not."""
+        (the same bits) is not. Changed in the follow-up round (section 7 rule 3): the TC 11 message's distance
+        (10 NM) is sure, so it is admitted in place of ACQ (admitted on no distance), still without a position."""
         Q = pb.offset(REF, 45.0, 10.0)
         bad = []
         for impl in IMPLS:
-            for tc, placed in ((23, False), (11, False)):
+            for tc, admitted in ((23, False), (11, True)):
                 rig = crowded(impl, ref=REF)
-                yz, xz = adsb.cpr_airborne(*Q, 0)
-                pos = spec_local(yz, xz, 0, *REF)
-                nc = Newcomer(NEW, harness.sentry_modes_datagram(adsb.df17(NEW, position_bits(tc, Q, 0))), "1090",
-                              pos if placed else None)
-                bad += [(tc,) + e for e in rig.event(1099.0, nc, ACQ if placed else None)]
+                nc = Newcomer(NEW, harness.sentry_modes_datagram(adsb.df17(NEW, position_bits(tc, Q, 0))), "1090")
+                bad += [(tc,) + e for e in rig.event(1099.0, nc, ACQ if admitted else None)]
+                if report_pos(rig.b, NEW, 1099.0) is not None:
+                    bad.append((impl, tc, "placed by one message"))
         for impl in ("python", "c"):
             for tc in (23, 11):
                 b = harness.both_bridges(ref=REF)[impl]
@@ -239,13 +239,15 @@ class TestPositionCoordinateRange(unittest.TestCase):
 
     def test_crowded_newcomer(self):
         """Changed in the closure phase (open item O2): a single 1090ES message never places a crowded-table
-        newcomer, so every case is refused, whatever its coordinates."""
+        newcomer, whatever its coordinates. Changed in the follow-up round (section 7 rule 3): a newcomer whose
+        message decodes to a valid position near the reference has a sure distance and is admitted in place of ACQ
+        (admitted on no distance); one decoding beyond the coordinate range tells no distance and is refused."""
         bad = []
         for label, odd, yz, xz, ref, own, ok in COORD_CASES:
             for impl in IMPLS:
                 rig = crowded(impl, fill_pos=pb.offset(ref, 180.0 if ref[0] > 0 else 0.0, 2.0), ref=ref)
                 nc = Newcomer(NEW, msg_airborne(NEW, yz, xz, odd), "1090")
-                bad += [(label,) + e for e in rig.event(1099.0, nc, None)]
+                bad += [(label,) + e for e in rig.event(1099.0, nc, ACQ if ok else None)]
                 if report_pos(rig.b, NEW, 1099.0) is not None:
                     bad.append((impl, label, "position", report_pos(rig.b, NEW, 1099.0)))
         self.assertEqual(bad, [])
@@ -385,9 +387,10 @@ class TestAdmissionSingleMessagePlacement(unittest.TestCase):
     before, under 40 NM placed it). Distances are those of the decoded positions (section 6 metric), asserted on
     the stated side of each airborne limit.
 
-    Changed in the closure phase (open item O2): one airborne message never places a new target either, so airborne
-    newcomers are refused at every distance, like surface ones; the last field of each case now says only on which
-    side of the old 60 NM limit its decoded position lies."""
+    Changed in the closure phase (open item O2): one airborne message never places a new target either; the last
+    field of each case says on which side of 60 NM its decoded position lies. Changed in the follow-up round (section
+    7 rule 3): below 60 NM an airborne message's distance is sure, so the newcomer is admitted in place of ACQ
+    (admitted on no distance), still without a position; beyond 60 NM, and on the surface, it is refused."""
 
     def cases(self):
         out = []
@@ -418,7 +421,8 @@ class TestAdmissionSingleMessagePlacement(unittest.TestCase):
             data = msg_surface(NEW, yz, xz, odd, tc=tc) if kind == "s" else msg_airborne(NEW, yz, xz, odd, tc=tc)
             for impl in IMPLS:
                 rig = crowded(impl, ref=REF)
-                bad += [(label,) + e for e in rig.event(1099.0, Newcomer(NEW, data, "1090"), None)]
+                bad += [(label,) + e for e in rig.event(1099.0, Newcomer(NEW, data, "1090"), ACQ if below and kind == "a"
+                                                        else None)]
                 if report_pos(rig.b, NEW, 1099.0) is not None:
                     bad.append((impl, label, "position", report_pos(rig.b, NEW, 1099.0), want))
         self.assertEqual(bad, [])
@@ -522,8 +526,9 @@ class TestTableClassOrder(unittest.TestCase):
     """TABLE-CLASS-ORDER. Evidence: documented requirement (SPECIFICATION-DECISIONS section 7: 2c before 2d with 32
     or fewer acquiring; core/sbcore.h: now is any monotonic clock). Clocks starting at 0, at -1000 and at -5.5: k = 1
     or 32 acquiring targets, the first first heard at T0; P0 positioned (10 NM) heard at T0 + 0.5; F positioned 50 NM
-    away and the fillers (2 NM) heard at T0 + 1. An unplaceable newcomer at T0 + 5 evicts a positioned target: P0
-    (heard least recently) without a reference, F (farthest) with --ref. No acquiring target is evicted. Note: the
+    away and the fillers (2 NM) heard at T0 + 1. A newcomer at T0 + 5 evicts a positioned target: without a
+    reference an identification evicts P0 (heard least recently); with --ref one even position 3 NM away (nearer
+    than F, rule 4 since the follow-up round) evicts F (farthest). No acquiring target is evicted. Note: the
     "negative now" part rests on reading "any monotonic clock" as allowing negative values; section 6 item 4 only
     excludes times earlier than the previous one."""
 
@@ -543,7 +548,9 @@ class TestTableClassOrder(unittest.TestCase):
                         full(rig)
                         t = T0 + 5.0
                         case = (T0, k, with_ref)
-                        bad += [case + e for e in rig.event(t, nc_ident(), victim)]
+                        # with --ref only a newcomer known to be nearer than F replaces it (rule 4, follow-up round)
+                        nc = nc_even() if with_ref else nc_ident()
+                        bad += [case + e for e in rig.event(t, nc, victim)]
                         bad += [case + e for e in rig.probes(t, [(ACQ, True), (NEW, True)])]
         return bad
 

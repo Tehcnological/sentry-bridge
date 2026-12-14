@@ -20,7 +20,6 @@
       "write_track": "flight log export",
       "sb_flight_export": "flight log export",
       "skip_ws": "EFB announcement parsing: a defect means the EFB is not found, which is visible (no data)",
-      "find_key": "EFB announcement parsing",
       "sb_parse_announce": "EFB announcement parsing",
       "sb_power_savings_on": "Sentry power-savings status: device setting, not traffic",
       "sb_parse_ipv4": "address parsing for routing: a defect means no data reaches the EFB, which is visible"

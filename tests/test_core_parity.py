@@ -656,7 +656,13 @@ class TestParity(unittest.TestCase):
         self.assertEqual(LIB.sb_parse_announce(data, len(data), app, 64), -1)
         for js in ('{"Power":{"autoOnEnabled":false,"powerSavings":true}}', '{"Power":{"powerSavings":false}}',
                    '{"Power":', '{"Power":{"powerSavings":',
-                   "null pagebuffer", '{"Power":{}}', '{"client":{"powerSavings":true}}'):
+                   "null pagebuffer", '{"Power":{}}', '{"client":{"powerSavings":true}}',
+                   # valid JSON with the keys nested or repeated: only the top-level Power's own member counts
+                   '{"Power":{},"x":{"powerSavings":true}}', '{"a":{"Power":{"powerSavings":true}}}',
+                   '{"Power":{"a":{"powerSavings":true}}}', '{"Power":{"powerSavings":true},"Power":{}}',
+                   '{"Power":{"powerSavings":true,"powerSavings":false}}', '{"Power":{"powerSavings":true}} x',
+                   '{"Power":{"powerSavings":trueX}}', ' {"Power": {"powerSavings" : false} } ',
+                   '{"x":' + '[' * 40 + ']' * 40 + ',"Power":{"powerSavings":true}}'):
             py = bridge.power_savings_on(js)
             c = LIB.sb_power_savings_on(js.encode(), len(js))
             self.assertEqual(py, {1: True, 0: False, -1: None}[c], js)

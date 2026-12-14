@@ -87,6 +87,8 @@ typedef struct {
     uint8_t ghost_reported;
     uint8_t called; /* sb_callouts announced it and it has not left the callout zone since */
     uint8_t nic_sup_c; /* NIC supplement-C (surface, version 2), from operational status */
+    uint8_t nic_sup_b; /* ADS-R NIC supplement-B (version 2), from its airborne operational status */
+    uint8_t sure;      /* admitted to a full table on a sure distance (SPECIFICATION-DECISIONS section 7, rule 4) */
 } sb_target;
 
 typedef struct {

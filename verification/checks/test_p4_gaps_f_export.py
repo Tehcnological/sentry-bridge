@@ -465,15 +465,16 @@ class TestPowerSavings(unittest.TestCase):
         self.assertEqual(c_power(full, full.index(b"false") + 4), -1)
 
     def test_literal_at_end_of_data(self):
-        """Evidence: proposed requirement. sb_power_savings_on (C; the statement is about its len): the literal may
-        be the last bytes of the data: a buffer or a len that ends right after "true" gives 1, after "false" 0. The
-        Python bridge parses JSON text, where such a truncated document is not JSON (it gives None); not covered by
-        the statement."""
+        """Evidence: reference implementation. sb_power_savings_on reads len bytes only and, like the Python bridge,
+        reads the top-level Power object only when the document is whole: a buffer or a len that ends right after
+        "true" or "false" is cut off and gives -1 (Python None); the whole document gives 1 or 0."""
         for lit, want in ((b"true", 1), (b"false", 0)):
             full = b'{"Power":{"powerSavings":' + lit + b"}}"
             end = full.index(lit) + len(lit)
-            self.assertEqual(c_power(full, end), want, lit)
-            self.assertEqual(c_power(full[:end]), want, lit)
+            self.assertEqual(c_power(full, end), -1, lit)
+            self.assertEqual(c_power(full[:end]), -1, lit)
+            self.assertIsNone(py_power(full[:end].decode()), lit)
+            self.assertEqual(c_power(full), want, lit)
 
 
 if __name__ == "__main__":

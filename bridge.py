@@ -207,6 +207,29 @@ def cpr_local(hexmsg: str, span: float, lat_ref: float, lon_ref: float):
     return lat, fold_lon(dlon * (math.floor(0.5 + lon_ref / dlon - xz) + xz))
 
 
+SURE_NM = 360.0 - MAX_GLOBAL_REF_NM   # an airborne alias inside radio range is at least this far
+
+
+def newcomer_nm(hexmsg: str, ref):
+    """(distance, sure): a newcomer's distance from the reference, for admission only (sbcore.c newcomer_nm). One
+    position message decoded against it gives the candidate nearest the reference, so the newcomer is at least
+    that far; it is that far when within half a CPR zone (180 NM airborne, 45 NM surface), else one zone farther.
+    sure: airborne and under SURE_NM, as an alias would lie beyond radio range. Never reported (O2). Infinite
+    without a position."""
+    tc = int(hexmsg[8:10], 16) >> 3
+    air = 9 <= tc <= 18 or 20 <= tc <= 22
+    if air:
+        lat, lon = cpr_local(hexmsg, 360.0, *ref)
+    elif 5 <= tc <= 8:
+        lat, lon = cpr_local(hexmsg, 90.0, *ref)
+    else:
+        return math.inf, False
+    if not -90 <= lat <= 90:   # a decode no position passes (_accept) tells nothing
+        return math.inf, False
+    d = dist_nm(ref[0], ref[1], lat, lon)
+    return d, air and d < SURE_NM
+
+
 def dist_nm(lat1, lon1, lat2, lon2) -> float:
     p1, p2 = math.radians(lat1), math.radians(lat2)
     dp, dl = p2 - p1, math.radians(lon2 - lon1)
@@ -247,6 +270,8 @@ class Target:
     adsb_version: int = -1      # from operational status; -1 until one arrives
     nic_sup_a: bool = False     # NIC supplement-A, from operational status
     nic_sup_c: bool = False     # NIC supplement-C (surface, version 2), from operational status
+    nic_sup_b: bool = False     # ADS-R NIC supplement-B (version 2), from its airborne operational status
+    sure: bool = False          # admitted on a sure distance (SPECIFICATION-DECISIONS section 7, rule 4)
     last_seen: float = 0.0
     first_seen: float = 0.0     # when this table entry was created
     ref_nm: float = 0.0         # distance from the reference, cached for eviction scans; valid while
@@ -461,9 +486,10 @@ class Bridge:
         if addr_type is None or r.lat is None:
             self.stats.uat_skipped += 1
             return
-        if r.qualifier in (0, 2, 6) and self.ownship_icao is not None and r.address == self.ownship_icao:
+        if r.qualifier in (0, 2) and self.ownship_icao is not None and r.address == self.ownship_icao:
             return
-        t = self._target(addr_type, r.address, now)   # always positioned at once: it carries a position
+        # always positioned at once: it carries a position
+        t = self._target(addr_type, r.address, now, nm=lambda ref: (dist_nm(ref[0], ref[1], r.lat, r.lon), True))
         if t is None:
             return
         t.last_seen = now
@@ -499,7 +525,8 @@ class Bridge:
         else:
             self.stats.pos_rejected += 1
 
-    def _target(self, addr_type: int, icao: int, now: float, placed=lambda: True) -> Target | None:
+    def _target(self, addr_type: int, icao: int, now: float, placed=lambda: True,
+                nm=lambda ref: (math.inf, False)) -> Target | None:
         """The target for an address, or None when a full table turns a newcomer away (see below). A new
         one takes the lowest free slot. When all MAX_TARGETS are
         in use it replaces, in this order: a target not being reported (lost, stale, or never positioned
@@ -512,18 +539,23 @@ class Bridge:
         each other before either has a pair. When the victim would be such a newcomer, in the table for less
         than MIN_RESIDENCE_S, the message is dropped instead, unless placed() says this one message positions
         the newcomer at once (UAT; a 1090ES target needs a pair): otherwise newcomers evict each other faster
-        than any can pair."""
+        than any can pair. When the victim would be a reported target, the farthest, a newcomer is admitted
+        only if nm(ref), its distance from the reference by this one message (newcomer_nm), is smaller:
+        otherwise far aircraft displace each other, crowd the table with targets that have no position yet,
+        and a near newcomer waits for a slot. A newcomer whose distance is sure still replaces a new target
+        admitted on an unsure one (a possible alias of a far aircraft), and those go first among new targets."""
         key = (addr_type, icao)
         t = self.targets.get(key)
         if t is None:
+            ref = self.ref_position(now)
+            est, sure = nm(ref) if ref is not None else (math.inf, False)
             if len(self.targets) < MAX_TARGETS:
                 used = {other.slot for other in self.targets.values()}
                 slot = next(i for i in range(MAX_TARGETS) if i not in used)
             else:
                 # Turned-away aircraft keep sending: skip the full scan until the newest refusal's victim is due.
-                if now < self._refuse_until and not placed():
+                if now < self._refuse_until and not placed() and not sure:
                     return None
-                ref = self.ref_position(now)
                 if ref is not None and ref != self._ref_at:
                     self._ref_at, self._ref_gen = ref, self._ref_gen + 1
                 acquiring = lambda o: o.lat is None and now - o.first_seen < ACQUIRE_S
@@ -531,7 +563,7 @@ class Bridge:
 
                 def order(o):
                     if acquiring(o):
-                        return (1 if crowded else 3, o.first_seen, 0, o.slot)
+                        return (1 if crowded else 3, o.sure, o.first_seen, o.slot)   # unsure ones first
                     if o.lat is None or o.lost or now - o.pos_t > self.stale_s:
                         return (0, o.last_seen, 0, o.slot)
                     if ref is None:
@@ -542,12 +574,15 @@ class Bridge:
                         o.ref_nm, o.ref_gen = dist_nm(ref[0], ref[1], o.lat, o.lon), self._ref_gen
                     return (2, -o.ref_nm, o.last_seen, o.slot)
                 victim = min(self.targets.values(), key=order)
-                if crowded and acquiring(victim) and now - victim.first_seen < MIN_RESIDENCE_S and not placed():
+                if (crowded and acquiring(victim) and now - victim.first_seen < MIN_RESIDENCE_S and not placed()
+                        and not (sure and not victim.sure)):
                     self._refuse_until = victim.first_seen + MIN_RESIDENCE_S
+                    return None
+                if ref is not None and order(victim)[0] == 2 and not (est < victim.ref_nm):
                     return None
                 self._forget((victim.addr_type, victim.icao))
                 slot = victim.slot
-            t = self.targets[key] = Target(icao=icao, addr_type=addr_type, slot=slot, first_seen=now)
+            t = self.targets[key] = Target(icao=icao, addr_type=addr_type, slot=slot, first_seen=now, sure=sure)
         return t
 
     def _forget(self, key):
@@ -606,7 +641,7 @@ class Bridge:
             return
         self.stats.modes_msgs += 1
         tc = body[4] >> 3
-        t = self._target(addr_type, icao, now, lambda: False)   # a 1090ES target needs a CPR pair
+        t = self._target(addr_type, icao, now, lambda: False, lambda ref: newcomer_nm(hexmsg, ref))   # needs a CPR pair
         if t is None:
             return
         t.last_seen = now
@@ -645,6 +680,10 @@ class Bridge:
                         t.nacp = (me >> 8) & 0xF
                     if version == 2 and subtype == 1:
                         t.nic_sup_c = bool((me >> 36) & 1)   # surface capability class, ME bit 20
+                    # ADS-R airborne CC: ME bit 20 ("reserved for ADS-R", Table C-23) is supplement-B (C.4.4.7)
+                    b0 = int(hexmsg[:2], 16)
+                    if version == 2 and subtype == 0 and b0 >> 3 == 18 and b0 & 7 == 6:
+                        t.nic_sup_b = bool((me >> 36) & 1)
         except Exception as e:  # malformed or unexpected message: count and move on
             self.stats.modes_other += 1
             self.log(f"decode error {icao:06X} tc={tc}: {e}")
@@ -668,10 +707,10 @@ class Bridge:
 
     def _set_pos(self, t: Target, lat, lon, tc, hexmsg, now):
         t.lat, t.lon, t.pos_t, t.lost, t.ref_gen, t.pos_hb = lat, lon, now, False, 0, self.heartbeats
-        # ME bit 8 is NIC supplement-B in ADS-B; in TIS-B and ADS-R it is the IMF (ADS-R sends supplement-B in its
-        # operational status, which is not read: the lower NIC)
+        # ME bit 8 is NIC supplement-B in ADS-B; in TIS-B and ADS-R it is the IMF. ADS-R sends supplement-B in its
+        # operational status (Doc 9871 C.4.4.7); TIS-B sends none, so it keeps the lower NIC
         b0 = int(hexmsg[:2], 16)
-        sup_b = (b0 >> 3 == 17 or b0 & 7 <= 1) and bool(int(hexmsg[9], 16) & 1)
+        sup_b = bool(int(hexmsg[9], 16) & 1) if (b0 >> 3 == 17 or b0 & 7 <= 1) else (b0 & 7 == 6 and t.nic_sup_b)
         t.nic = nic_for(tc, t.adsb_version, t.nic_sup_a, sup_b, t.nic_sup_c)
         self.stats.pos_decoded += 1
         if b0 >> 3 == 17 or b0 & 7 <= 1:
@@ -1122,12 +1161,19 @@ POWER_SAVINGS_WARNING = (
 
 
 def power_savings_on(settings_json: str) -> bool | None:
-    """True/False from the Sentry's settings JSON, None if it can't be read."""
+    """True/False from the Sentry's settings JSON: the top-level "Power" object's own "powerSavings". None if it
+    can't be read or "Power" or "powerSavings" is repeated (ambiguous). Kept identical to sb_power_savings_on."""
     try:
-        v = json.loads(settings_json)["Power"]["powerSavings"]
-    except (ValueError, KeyError, TypeError):
+        top = json.loads(settings_json, object_pairs_hook=_Members)
+        if not isinstance(top, _Members) or _json_depth(top) > ANNOUNCE_MAX_DEPTH:
+            return None
+        power = [v for k, v in top if k == "Power"]
+        if len(power) != 1 or not isinstance(power[0], _Members):
+            return None
+        v = [x for k, x in power[0] if k == "powerSavings"]
+    except (ValueError, TypeError, RecursionError):
         return None
-    return v if isinstance(v, bool) else None
+    return v[0] if len(v) == 1 and isinstance(v[0], bool) else None
 
 
 def check_power_savings(host: str, log, timeout: float = 3.0) -> bool | None:

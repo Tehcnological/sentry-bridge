@@ -478,10 +478,16 @@ class FrameRules:
             for odd in (0, 1):
                 b.feed(modes(sim.me_airborne_position(lat, sim.ORIGIN[1], 5000, odd), addr=nm), SENTRY, t)
 
+    @staticmethod
+    def near(addr, south_nm=0.5, odd=0):
+        """One position message of a newcomer south_nm south of the origin: it places nothing (O2), but tells a
+        full table how far the newcomer is."""
+        return modes(sim.me_airborne_position(sim.ORIGIN[0] - south_nm / 60.0, sim.ORIGIN[1], 3000, odd), addr=addr)
+
     def test_full_table_evicts_the_farthest_positioned_target(self):
         b = self.make_bridge()
         self.fill_table(b)
-        b.feed(modes(sim.me_identification("NEW")), SENTRY, 1)
+        b.feed(self.near(0xABCDE0), SENTRY, 1)
         b.feed(gdl90.encode_report(gdl90.Report(address=0, lat=sim.ORIGIN[0], lon=sim.ORIGIN[1], alt_ft=1000,
                                                 nic=9), gdl90.MSG_OWNSHIP), SENTRY, 1)
         addresses = {r.address for r in self.reports(b, 1)}
@@ -494,10 +500,10 @@ class FrameRules:
         every target from the new position, not reuse distances measured from the old one."""
         b = self.make_bridge()
         self.fill_table(b)
-        b.feed(modes(sim.me_identification("NEW1"), addr=0xABCDE0), SENTRY, 1)       # evicts N, the farthest
+        b.feed(self.near(0xABCDE0), SENTRY, 1)                                       # evicts N, the farthest
         b.feed(gdl90.encode_report(gdl90.Report(address=0, lat=sim.ORIGIN[0] - 200 / 60.0, lon=sim.ORIGIN[1],
                                                 alt_ft=1000, nic=9), gdl90.MSG_OWNSHIP), SENTRY, 1.1)
-        b.feed(modes(sim.me_identification("NEW2"), addr=0xABCDE1), SENTRY, 1.2)     # now 1 is the farthest
+        b.feed(self.near(0xABCDE1, 200), SENTRY, 1.2)                               # now 1 is the farthest
         addresses = {r.address for r in self.reports(b, 1.3)}
         self.assertNotIn(1, addresses)
         self.assertIn(self.N - 1, addresses)
@@ -507,12 +513,12 @@ class FrameRules:
         so N-2 is now the farthest."""
         b = self.make_bridge(ref=sim.ORIGIN)
         self.fill_table(b, with_ownship=False)
-        b.feed(modes(sim.me_identification("NEW1"), addr=0xABCDE0), SENTRY, 1)       # evicts N, caches all
+        b.feed(self.near(0xABCDE0), SENTRY, 1)                                       # evicts N, caches all
         moved = ((self.N - 1) * self.STEP - 2) / 60
         for odd in (0, 1):
             b.feed(modes(sim.me_airborne_position(sim.ORIGIN[0] - moved, sim.ORIGIN[1], 5000, odd), addr=self.N - 1),
                    SENTRY, 10)
-        b.feed(modes(sim.me_identification("NEW2"), addr=0xABCDE1), SENTRY, 10.1)
+        b.feed(self.near(0xABCDE1), SENTRY, 10.1)
         addresses = {r.address for r in self.reports(b, 10.2)}
         self.assertIn(self.N - 1, addresses)
         self.assertNotIn(self.N - 2, addresses)
@@ -526,9 +532,9 @@ class FrameRules:
             sim.uat_payload(0xABC000, sim.ORIGIN[0] - nm / 60, sim.ORIGIN[1], 5000, 100, 180, 0), uat.LONG_ROOTS))
         near = (self.N - 2) * self.STEP - 0.2   # nearer than N-2, so N-1 is the next farthest
         b.feed(uat_at(near), SENTRY, 0.5)                                            # evicts N
-        b.feed(modes(sim.me_identification("NEW1"), addr=0xABCDE0), SENTRY, 1)       # evicts N-1, caches all
+        b.feed(self.near(0xABCDE0), SENTRY, 1)                                       # evicts N-1, caches all
         b.feed(uat_at(near + 2), SENTRY, 10)
-        b.feed(modes(sim.me_identification("NEW2"), addr=0xABCDE1), SENTRY, 10.1)
+        b.feed(self.near(0xABCDE1), SENTRY, 10.1)
         addresses = {r.address for r in self.reports(b, 10.2)}
         self.assertNotIn(0xABC000, addresses)
         self.assertIn(self.N - 2, addresses)
@@ -536,11 +542,11 @@ class FrameRules:
     def test_full_table_evicts_an_unreported_target_first(self):
         b = self.make_bridge()
         self.fill_table(b)
-        b.feed(modes(sim.me_identification("NOPOS"), addr=0xABCDE0), SENTRY, 0.5)   # evicts N
-        b.feed(modes(sim.me_identification("NEW"), addr=0xABCDE1), SENTRY, 0.6)     # NOPOS is new: N-1 goes
+        b.feed(self.near(0xABCDE0), SENTRY, 0.5)     # evicts N; one message, so it never gets a position
+        b.feed(self.near(0xABCDE1), SENTRY, 0.6)     # NOPOS is new: N-1 goes
         self.assertEqual(len(self.reports(b, 1)), bridge.MAX_TARGETS - 2)
         late = bridge.ACQUIRE_S + 0.6                # NOPOS never got a position: now it goes first
-        b.feed(modes(sim.me_identification("LATE"), addr=0xABCDE2), SENTRY, late)
+        b.feed(modes(sim.me_identification("LATE"), addr=0xABCDE2), SENTRY, late)   # whatever its distance
         addresses = {r.address for r in self.reports(b, late)}
         self.assertEqual(len(addresses), bridge.MAX_TARGETS - 2)
         self.assertIn(self.N - 2, addresses)
@@ -580,10 +586,10 @@ class FrameRules:
         self.assertTrue(set(new) <= addresses)
 
     def crowd_with_newcomers(self, b, t):
-        """A full table plus ACQUIRE_SLOTS + 1 new targets without a position (identifications), first heard
-        at t, so it is crowded: the next victim would be one of them."""
+        """A full table plus ACQUIRE_SLOTS + 1 new targets without a position (one near message each), first
+        heard at t, so it is crowded: the next victim would be one of them."""
         for n in range(bridge.ACQUIRE_SLOTS + 1):
-            b.feed(modes(sim.me_identification("NEW"), addr=0xB00000 + n), SENTRY, t)
+            b.feed(self.near(0xB00000 + n), SENTRY, t)
 
     def test_crowded_table_keeps_new_targets_long_enough_to_pair(self):
         """A crowded full table drops a newcomer's message rather than evict a new target that has had less
