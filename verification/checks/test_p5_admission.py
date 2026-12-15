@@ -135,6 +135,22 @@ class TestAdmissionByDistance(unittest.TestCase):
             bad += rig.probes(1099.25, [(NEW, True), (ACQ, False)])
         self.assertEqual(bad, [])
 
+    def test_without_a_reference_no_newcomer_is_sure(self):
+        """Rule 3 without a reference: no distance is sure (section 7, rule 4), so the even position that would be
+        sure 3 NM from a reference gets no exemption. 33 targets admitted on an identification, the earliest (ACQ)
+        first heard at 1098.5: the 1090ES newcomer at 1099.25 is refused (ACQ has had under 2 s)."""
+        bad = []
+        for impl in IMPLS:
+            rig = Rig(impl)
+            rig.fill(1097.0, rig.n - 33)
+            for i in range(33):
+                rig.ident(ACQ + i, 1098.5 + i / 128)
+            rig.run()
+            full(rig)
+            bad += rig.event(1099.25, nc_even(), None)
+            bad += rig.probes(1099.25, [(ACQ, True)])
+        self.assertEqual(bad, [])
+
     def test_without_a_reference_the_rule_does_not_apply(self):
         """No ownship, no --ref: an identification still replaces a positioned target (rule 2c, least recently
         heard: F, heard first)."""
