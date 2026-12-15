@@ -541,8 +541,9 @@ class TestNicFromTypeCode(unittest.TestCase):
         status's ME bit 20 changes nothing (TC 11, position ME bit 8 clear: NIC 8)."""
         cases = [(18, 6, 11, 1, 1, 9), (18, 6, 16, 1, 1, 3), (18, 6, 11, 1, 0, 8), (18, 6, 11, 0, 1, 8),
                  (17, 5, 11, 1, 1, 8)]
-        # the subtype is ME bits 6-8 (Table C-23) only: the capability class that follows it may have any bits set
-        cc_set = lambda v: put(v, 8, 15, 0xFF)
+        # the subtype is ME bits 6-8 (Table C-23) only: the capability class that follows it (ME bits 9-24) may
+        # have any bits set; every one but bit 20 (the case's own) is set, so only bit 20 can be supplement-B
+        cc_set = lambda v: put(put(v, 8, 18, 0x7FF), 20, 23, 0xF)
         bad = []
         for name in ("python", "c"):
             for k, (df, ca, tc, sup_a, bit20, want) in enumerate(cases):
