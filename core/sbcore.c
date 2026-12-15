@@ -509,9 +509,10 @@ static int own_for(const sb_bridge *b, double now, int min_nic, int min_nacp) {
 #define OWN_CALLOUT_NACP 5
 #define OWN_GHOST_NACP 7   /* the 0.2 NM ownship-ghost test: accuracy under 0.1 NM */
 
+/* Which reference: 1 ownship, 2 --ref, 0 none */
 static int ref_position(sb_bridge *b, double now, double *lat, double *lon) {
     if (own_for(b, now, OWN_REF_NIC, 0)) { *lat = b->own_lat; *lon = b->own_lon; return 1; }
-    if (b->cfg.has_ref) { *lat = b->cfg.ref_lat; *lon = b->cfg.ref_lon; return 1; }
+    if (b->cfg.has_ref) { *lat = b->cfg.ref_lat; *lon = b->cfg.ref_lon; return 2; }
     return 0;
 }
 
@@ -537,16 +538,21 @@ void sb_range_reset(sb_bridge *b) { memset(b->range_nm, 0, sizeof b->range_nm); 
 
 static int acquiring(const sb_target *t, double now) { return !t->has_pos && now - t->first_seen < ACQUIRE_S; }
 
+/* Rule 4 tier (SPECIFICATION-DECISIONS section 7): the latest position message put the target under SURE_NM of
+   the reference in use now (src, from ref_position). Measured against another reference, or with none, it is
+   not. Read only while the target is acquiring, which bounds the evidence's age by ACQUIRE_S. */
+static int sure_now(const sb_target *t, int src) { return src && t->sure == src; }
+
 /* Eviction order when the table is full (bridge.py _target): a target not being reported (lost, stale, or
    never positioned and older than ACQUIRE_S) heard least recently; when more than ACQUIRE_SLOTS new targets
    are still collecting their first position, one of those (admitted on an unsure distance first, then the
    oldest); a positioned target, the farthest from
    the reference (without one, the one heard least recently); last, a new target (in the same order). Smaller key goes
-   first; the lowest slot wins a tie. */
+   first; the lowest slot wins a tie. has_ref: the reference in use (ref_position). */
 static void evict_key(const sb_bridge *b, sb_target *t, double now, int crowded, int has_ref, double rlat,
                       double rlon, double k[3]) {
     if (acquiring(t, now)) {
-        k[0] = crowded ? 1 : 3; k[1] = t->sure; k[2] = t->first_seen; /* unsure ones first */
+        k[0] = crowded ? 1 : 3; k[1] = sure_now(t, has_ref); k[2] = t->first_seen; /* unsure ones first */
     } else if (!t->has_pos || t->lost || now - t->pos_t > b->cfg.stale_s) {
         k[0] = 0; k[1] = t->last_seen; k[2] = 0;
     } else {
@@ -567,13 +573,14 @@ static int is_air_tc(int tc) { return (tc >= 9 && tc <= 18) || (tc >= 20 && tc <
 /* A newcomer's distance from the reference, for admission only: a UAT position (pos), or one 1090ES position
    message decoded against the reference. The decode picks the candidate nearest the reference, so the newcomer is
    at least that far; it is that far when within half a CPR zone (180 NM airborne, 45 NM surface), else one zone
-   farther. *sure: the estimate is the distance (UAT; airborne under SURE_NM, as an alias would lie beyond radio
-   range). Never reported (O2). HUGE_VAL when the message carries no position. */
+   farther. *sure (1090ES only): airborne under SURE_NM, so the estimate is the distance, as an alias would lie
+   beyond radio range. A UAT newcomer is positioned at once, so it never needs the tier. Never reported (O2).
+   HUGE_VAL when the message carries no position. */
 static double newcomer_nm(const uint8_t *m, const double *pos, double rlat, double rlon, int *sure) {
     double lat, lon, d;
     int tc;
     *sure = 0;
-    if (pos) { *sure = 1; return dist_nm(rlat, rlon, pos[0], pos[1]); }
+    if (pos) return dist_nm(rlat, rlon, pos[0], pos[1]);
     tc = m[4] >> 3;
     if (is_air_tc(tc)) sbd_cpr_local(m, 360.0, rlat, rlon, &lat, &lon);
     else if (tc >= 5 && tc <= 8) sbd_cpr_local(m, 90.0, rlat, rlon, &lat, &lon);
@@ -591,8 +598,8 @@ static double newcomer_nm(const uint8_t *m, const double *pos, double rlat, doub
    - or the table is crowded and the victim would be a new target that has had less than MIN_RESIDENCE_S to
      collect its CPR pair, and the newcomer is a 1090ES target (m), which needs a pair too; a UAT message
      (pos) positions its target at once. Without that, newcomers evict each other faster than any can pair.
-     A newcomer whose distance is sure still replaces such a target admitted on an unsure one (a possible alias
-     of a far aircraft), which new targets with a sure distance are kept ahead of. */
+     A newcomer whose distance is sure still replaces such a target that is not sure now (a possible alias of a
+     far aircraft), which sure ones are kept ahead of (sure_now). */
 static sb_target *new_target(sb_bridge *b, uint32_t icao, int addr_type, double now, const uint8_t *m,
                              const double *pos) {
     int i, victim = -1, sure = 0, has_ref;
@@ -623,7 +630,7 @@ static sb_target *new_target(sb_bridge *b, uint32_t icao, int addr_type, double 
             }
         }
         if (crowded && acquiring(&b->targets[victim], now) &&
-            now - b->targets[victim].first_seen < MIN_RESIDENCE_S && m && !(sure && !b->targets[victim].sure)) {
+            now - b->targets[victim].first_seen < MIN_RESIDENCE_S && m && !(sure && !sure_now(&b->targets[victim], has_ref))) {
             b->refuse_until = b->targets[victim].first_seen + MIN_RESIDENCE_S;
             return NULL;
         }
@@ -639,8 +646,15 @@ static sb_target *new_target(sb_bridge *b, uint32_t icao, int addr_type, double 
     t->adsb_version = -1;
     t->first_seen = now;
     t->airborne = 1;
-    t->sure = (uint8_t)sure;
     return t;
+}
+
+/* Rule 4 tier of a target without a position: each 1090ES position message measures it against the reference in
+   use, so the latest one decides, either way. A message without a position, or no reference, changes nothing. */
+static void note_estimate(sb_bridge *b, sb_target *t, const uint8_t *m, double now) {
+    double rlat = 0, rlon = 0;
+    int sure, src = ref_position(b, now, &rlat, &rlon);
+    if (src && newcomer_nm(m, NULL, rlat, rlon, &sure) != HUGE_VAL) t->sure = (uint8_t)(sure ? src : 0);
 }
 
 static int accept_pos(const sb_bridge *b, const sb_target *t, double lat, double lon, double now, int has_ref,
@@ -780,6 +794,7 @@ static void raw_modes(sb_bridge *b, const uint8_t *msg, size_t len, double now) 
     if (!t && !(t = new_target(b, icao, addr_type, now, m, NULL))) return;
     t->last_seen = now;
     t->msgs++;
+    if (!t->has_pos) note_estimate(b, t, m, now);
     tc = body[4] >> 3;
     if (tc >= 1 && tc <= 4) {
         sbd_callsign(m, t->callsign);

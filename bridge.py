@@ -215,7 +215,7 @@ def newcomer_nm(hexmsg: str, ref):
     position message decoded against it gives the candidate nearest the reference, so the newcomer is at least
     that far; it is that far when within half a CPR zone (180 NM airborne, 45 NM surface), else one zone farther.
     sure: airborne and under SURE_NM, as an alias would lie beyond radio range. Never reported (O2). Infinite
-    without a position."""
+    without a position. A UAT newcomer is positioned at once, so it never needs the tier (sbcore.c newcomer_nm)."""
     tc = int(hexmsg[8:10], 16) >> 3
     air = 9 <= tc <= 18 or 20 <= tc <= 22
     if air:
@@ -271,7 +271,8 @@ class Target:
     nic_sup_a: bool = False     # NIC supplement-A, from operational status
     nic_sup_c: bool = False     # NIC supplement-C (surface, version 2), from operational status
     nic_sup_b: bool = False     # ADS-R NIC supplement-B (version 2), from its airborne operational status
-    sure: bool = False          # admitted on a sure distance (SPECIFICATION-DECISIONS section 7, rule 4)
+    sure: int = 0               # rule 4 (SPECIFICATION-DECISIONS section 7): the reference (1 ownship, 2 fixed)
+                                # the latest position message placed this target airborne under SURE_NM of; else 0
     last_seen: float = 0.0
     first_seen: float = 0.0     # when this table entry was created
     ref_nm: float = 0.0         # distance from the reference, cached for eviction scans; valid while
@@ -351,6 +352,20 @@ class Bridge:
         if self.own_for(now, OWN_REF_NIC):
             return self.own_lat, self.own_lon
         return self.fixed_ref
+
+    def ref_source(self, now: float) -> int:
+        """Which reference ref_position gives: 1 ownship, 2 the fixed one, 0 none (sbcore.c ref_position)."""
+        return 1 if self.own_for(now, OWN_REF_NIC) else 2 if self.fixed_ref is not None else 0
+
+    def _note_estimate(self, t: Target, hexmsg: str, now: float):
+        """Rule 4 tier of a target without a position (sbcore.c note_estimate): each 1090ES position message
+        measures it against the reference in use, so the latest one decides, either way. A message without a
+        position, or no reference, changes nothing."""
+        src = self.ref_source(now)
+        if src:
+            d, sure = newcomer_nm(hexmsg, self.ref_position(now))
+            if d != math.inf:
+                t.sure = src if sure else 0
 
     def _note_range(self, band: int, lat: float, lon: float, now: float):
         """Called with every accepted position a target sent directly (DF17, DF18 CF 0/1, UAT qualifier 0, 1, 4)."""
@@ -489,7 +504,7 @@ class Bridge:
         if r.qualifier in (0, 2) and self.ownship_icao is not None and r.address == self.ownship_icao:
             return
         # always positioned at once: it carries a position
-        t = self._target(addr_type, r.address, now, nm=lambda ref: (dist_nm(ref[0], ref[1], r.lat, r.lon), True))
+        t = self._target(addr_type, r.address, now, nm=lambda ref: (dist_nm(ref[0], ref[1], r.lat, r.lon), False))
         if t is None:
             return
         t.last_seen = now
@@ -542,13 +557,15 @@ class Bridge:
         than any can pair. When the victim would be a reported target, the farthest, a newcomer is admitted
         only if nm(ref), its distance from the reference by this one message (newcomer_nm), is smaller:
         otherwise far aircraft displace each other, crowd the table with targets that have no position yet,
-        and a near newcomer waits for a slot. A newcomer whose distance is sure still replaces a new target
-        admitted on an unsure one (a possible alias of a far aircraft), and those go first among new targets."""
+        and a near newcomer waits for a slot. A newcomer whose distance is sure still replaces a new target that
+        is not sure now (a possible alias of a far aircraft), and those go first among new targets. Sure now: the
+        latest position message placed it under SURE_NM of the reference in use (_note_estimate)."""
         key = (addr_type, icao)
         t = self.targets.get(key)
         if t is None:
-            ref = self.ref_position(now)
+            ref, src = self.ref_position(now), self.ref_source(now)
             est, sure = nm(ref) if ref is not None else (math.inf, False)
+            sure_now = lambda o: bool(src) and o.sure == src
             if len(self.targets) < MAX_TARGETS:
                 used = {other.slot for other in self.targets.values()}
                 slot = next(i for i in range(MAX_TARGETS) if i not in used)
@@ -563,7 +580,7 @@ class Bridge:
 
                 def order(o):
                     if acquiring(o):
-                        return (1 if crowded else 3, o.sure, o.first_seen, o.slot)   # unsure ones first
+                        return (1 if crowded else 3, sure_now(o), o.first_seen, o.slot)   # unsure ones first
                     if o.lat is None or o.lost or now - o.pos_t > self.stale_s:
                         return (0, o.last_seen, 0, o.slot)
                     if ref is None:
@@ -575,14 +592,14 @@ class Bridge:
                     return (2, -o.ref_nm, o.last_seen, o.slot)
                 victim = min(self.targets.values(), key=order)
                 if (crowded and acquiring(victim) and now - victim.first_seen < MIN_RESIDENCE_S and not placed()
-                        and not (sure and not victim.sure)):
+                        and not (sure and not sure_now(victim))):
                     self._refuse_until = victim.first_seen + MIN_RESIDENCE_S
                     return None
                 if ref is not None and order(victim)[0] == 2 and not (est < victim.ref_nm):
                     return None
                 self._forget((victim.addr_type, victim.icao))
                 slot = victim.slot
-            t = self.targets[key] = Target(icao=icao, addr_type=addr_type, slot=slot, first_seen=now, sure=sure)
+            t = self.targets[key] = Target(icao=icao, addr_type=addr_type, slot=slot, first_seen=now)
         return t
 
     def _forget(self, key):
@@ -646,6 +663,8 @@ class Bridge:
             return
         t.last_seen = now
         t.msgs += 1
+        if t.lat is None:
+            self._note_estimate(t, hexmsg, now)
         try:
             if 1 <= tc <= 4:
                 t.callsign = pms.adsb.callsign(hexmsg).replace("_", "").strip()

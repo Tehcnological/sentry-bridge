@@ -16,6 +16,9 @@ from independent import adsb_builder as adsb
 from test_p4_table import (ACQ, FAR, IMPLS, NEW, NEW2, NEW_POS, REF, F, Newcomer, Rig, dg_ident, dg_pair, full,
                            nc_even, nc_ident, nc_uat)
 
+SURE_POS = pb.offset(REF, 180.0, 3.0)     # one airborne message here is sure (under 60 NM)
+UNSURE_POS = pb.offset(REF, 180.0, 120.0)  # under half a zone: decoded where it is, but not under 60 NM
+
 T0 = 1000.0
 
 
@@ -143,6 +146,85 @@ class TestAdmissionByDistance(unittest.TestCase):
             rig.run()
             full(rig)
             bad += rig.event(T0 + 2.0, nc_ident(), F)
+        self.assertEqual(bad, [])
+
+
+class TestTierLifecycle(unittest.TestCase):
+    """Rule 4 tier of a target still collecting its first position: the latest position message decides, measured
+    against the reference in use, in either direction (SPECIFICATION-DECISIONS section 7, rule 4, follow-up
+    round 2). Setup as in test_crowded_unsure_acquiring_target_goes_before_a_sure_one: S (NEW2), first heard at
+    t - 9.5, is the earliest of 33 acquiring targets; the 32 others (ACQ first) came by an identification. A
+    newcomer's identification at t evicts S when S is not sure at t, else ACQ. S's messages carry one CPR parity
+    (even), so they never pair and S stays acquiring."""
+    T = 1100.0
+
+    def run_s(self, s_msgs, victim, ref=REF, own=None):
+        """s_msgs: [(seconds before T, datagram)] from S; own: seconds before T of one ownship report at REF
+        (valid for 10 s)."""
+        bad, t = [], self.T
+        for impl in IMPLS:
+            rig = Rig(impl, ref=ref) if ref else Rig(impl)
+            if own is not None:
+                rig.own(REF, t - own)
+            rig.fill(t - 19, rig.n - 33)
+            for dt, d in s_msgs:
+                # each followed by an identification (no position: tier unchanged), so a probe can name S
+                rig.at(t - dt, lambda t, r=rig, d=d: r._msg(t, NEW2, "1090", [d + dg_ident(NEW2)]))
+            for i in range(32):
+                rig.ident(ACQ + i, t - 9 + 0.125 * i)
+            rig.refill(t - 3)
+            rig.run()
+            full(rig)
+            bad += rig.event(t, nc_ident(), victim)
+            keep = ACQ if victim == NEW2 else NEW2
+            bad += rig.probes(t, [(keep, True), (NEW, True), (victim, False)])
+        return bad
+
+    def test_identified_target_becomes_sure_at_its_first_near_position(self):
+        """S came by an identification (unsure), then one airborne position 3 NM away: sure, so ACQ goes."""
+        self.assertEqual(self.run_s([(9.5, dg_ident(NEW2)), (9.4, dg_pair(NEW2, SURE_POS)[0])], ACQ), [])
+
+    def test_sure_target_turns_unsure_when_its_next_position_is_far(self):
+        """Sure at 3 NM, then a position 120 NM away (not under 60 NM): unsure, so S goes."""
+        self.assertEqual(self.run_s([(9.5, dg_pair(NEW2, SURE_POS)[0]), (9.4, dg_pair(NEW2, UNSURE_POS)[0])],
+                                    NEW2), [])
+
+    def test_sure_target_turns_unsure_on_a_surface_position(self):
+        """Sure at 3 NM, then a surface position 3 NM away: a surface estimate is never sure, so S goes."""
+        surf = nc_surface_even(NEW2, SURE_POS).data
+        self.assertEqual(self.run_s([(9.5, dg_pair(NEW2, SURE_POS)[0]), (9.4, surf)], NEW2), [])
+
+    def test_message_without_a_position_keeps_the_tier(self):
+        """Sure at 3 NM, then an identification: no new evidence, still sure, so ACQ goes."""
+        self.assertEqual(self.run_s([(9.5, dg_pair(NEW2, SURE_POS)[0]), (9.4, dg_ident(NEW2))], ACQ), [])
+
+    def test_sure_against_ownship_is_stale_once_the_reference_is_fixed(self):
+        """Ownship (reported at t - 11, so the reference until t - 1) measured S sure; at t the --ref position is
+        the reference, which S was never measured against, so S goes. With the same --ref throughout (no
+        ownship), S stays sure and ACQ goes."""
+        self.assertEqual(self.run_s([(9.5, dg_pair(NEW2, SURE_POS)[0])], NEW2, own=11.0), [])
+        self.assertEqual(self.run_s([(9.5, dg_pair(NEW2, SURE_POS)[0])], ACQ), [])
+
+    def test_sure_against_ownship_lapses_without_a_reference(self):
+        """No --ref: ownship measured S sure; at t there is no reference, so no target is sure and S goes."""
+        self.assertEqual(self.run_s([(9.5, dg_pair(NEW2, SURE_POS)[0])], NEW2, ref=None, own=11.0), [])
+
+    def test_rule_3_uses_the_tier_now(self):
+        """33 targets, each admitted on one even position 3 NM from ownship (reported at t - 11) within the last
+        2 s; at t the --ref position is the reference, so none is sure now, and a sure newcomer (one even
+        position 3 NM from the reference) evicts the earliest (ACQ) instead of being refused (rule 3)."""
+        bad, t = [], self.T
+        for impl in IMPLS:
+            rig = Rig(impl, ref=REF)
+            rig.own(REF, t - 11.0)
+            rig.fill(t - 19, rig.n - 33)
+            for i in range(33):
+                rig.at(t - 1.5 + i / 128, lambda t, r=rig, a=ACQ + i: r._msg(t, a, "1090", [dg_pair(a, SURE_POS)[0] + dg_ident(a)]))
+            rig.refill(t - 3)
+            rig.run()
+            full(rig)
+            bad += rig.event(t, nc_even(), ACQ)
+            bad += rig.probes(t, [(NEW, True), (ACQ, False)])
         self.assertEqual(bad, [])
 
 

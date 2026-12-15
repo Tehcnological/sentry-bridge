@@ -246,15 +246,15 @@ silent for more than 60 s is removed. When a message arrives from an address not
    a. a target not being reported (lost, stale beyond the output staleness, or never positioned and first heard
       10 s ago or more), the one heard least recently;
    b. when more than 32 targets in the table (the newcomer not counted) are still collecting their first
-      position (first heard under 10 s ago, no position yet: "acquiring"), an acquiring target: one admitted
-      without a sure distance (rule 4) before one admitted with it, then the one first heard earliest;
+      position (first heard under 10 s ago, no position yet: "acquiring"), an acquiring target: one not sure now
+      (rule 4) before one that is, then the one first heard earliest;
    c. a positioned, reported target: the one farthest from the reference (ownship or `--ref`); without a reference,
       the one heard least recently;
    d. an acquiring target (when 32 or fewer are acquiring), in the order of 2b.
 3. When the victim chosen under 2b was first heard under 2 s ago, the newcomer is refused instead (so newcomers
    cannot evict each other faster than any can collect a pair), unless the newcomer's own message places it at
    once (only UAT since the closure phase: a 1090ES newcomer needs an even/odd pair, section 6), or (follow-up
-   round) the newcomer's distance is sure and the victim's was not (rule 4). After a refusal, newcomers that
+   round) the newcomer's distance is sure and the victim is not sure now (rule 4). After a refusal, newcomers that
    cannot be placed at once are refused without a scan until that victim has had its 2 s, unless their distance
    is sure.
 4. (Follow-up round; proposed for owner ratification.) With a reference, when the victim chosen under 2c is a reported target
@@ -264,10 +264,20 @@ silent for more than 60 s is removed. When a message arrives from an address not
    (identification, velocity, status), or one that decodes outside the coordinate range, is refused; the
    aircraft is admitted at its next position message. The one-message decode picks the candidate nearest the
    reference, so the aircraft is at least that far; it is exactly that far within half a CPR zone (180 NM
-   airborne, 45 NM surface), else one zone (360 or 90 NM) farther. The distance is **sure** for UAT, and for an
-   airborne message under 60 NM: an alias would then lie beyond 300 NM, outside radio range (the global-fix
+   airborne, 45 NM surface), else one zone (360 or 90 NM) farther. The distance is **sure** for an airborne message
+   under 60 NM: an alias would then lie beyond 300 NM, outside radio range (the global-fix
    limit). A surface estimate is never sure. The estimate only ranks the newcomer and is never reported (O2
    stands). Without a reference rule 4 does not apply and no distance is sure.
+   **Sure now** (follow-up round 2; the owner approved rule 4's intent, not the tier fixed at admission): a target
+   in the table without a position is sure now when its latest 1090ES position message, decoded against the
+   reference in use when it arrived, was sure, and the reference in use now is the same one (ownship, or `--ref`).
+   Each position message measures it again, in either direction: a sure one makes it sure (also a target first
+   heard by an identification), a far one or a surface one makes it unsure. A message without a position leaves
+   it. When the reference changes between ownship and `--ref`, or none is left, the evidence is stale: the target
+   is not sure until a position message measures it against the new reference. The tier is read only while the
+   target is acquiring, so its evidence is never older than 10 s (ownship moving in that time does not count as a
+   change). A UAT newcomer is placed by its own message (its latitude field cannot leave +-90 degrees), so it is
+   never acquiring and needs no tier: the clause that made a UAT distance sure had no effect and was removed.
    Why: before rule 4, every newcomer replaced the farthest reported target, whatever its own distance. In a sky
    with more aircraft than slots the far aircraft displaced each other, the table filled with targets that had
    no position yet (2b), and a near newcomer waited for a slot behind them (median 21 s at 1.5 times the
