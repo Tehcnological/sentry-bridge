@@ -1,4 +1,265 @@
 {
   "_comment": "Mutants judged equivalent (no observable behaviour can differ), approved by the owner. Each entry: file, function, the exact (stripped) line text, column and operator; the reason; the class (PROOF, or DOMAIN with the constraint the code guarantees); and function_sha256 (plus depends_on: {function: sha256} for the functions the argument relies on), from verification/mutation/score.py function_hash. An edit to any bound function retires the entry: the runner then counts the mutant as a survivor and flags it for review. Owner review required (protected path). Emptied in the closure phase: the pass-2 sbd_xz entry was wrong (a bit-exact check kills that mutant), and the other entry needs re-approval after its function changed; both are in the closure approval manifest.",
-  "equivalent": []
+  "equivalent": [
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_init",
+      "text": "b->fresh = 1;",
+      "col": 16,
+      "op": "const 1->0",
+      "class": "PROOF",
+      "reason": "fresh 0 instead of 1 at sb_init: its only reader is set_mode, called only from sb_feed (lines 974, 976) after sb_feed has set fresh to 1 for the first datagram (has_last_rx is still 0 then), so the initial value is never read. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
+      "function_sha256": "d17d45348a6b985bfbbb27888f50e7d8b53ec99a7aa06d09dc8a3fc0ab898ee9"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "evict_key",
+      "text": "if (has_ref && t->ref_gen != b->ref_gen) {",
+      "col": 21,
+      "op": "logic &&->||",
+      "class": "PROOF",
+      "reason": "Eviction cache (core/sbcore.h: working state): with a reference the mutated condition is always true, so every scan recomputes the distances a valid cache holds; without one the cached value is not used (k[1] = 0). Same victim, same outputs. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
+      "function_sha256": "0377ddd691761676d18cd3149b37855d5841044f8db231c21b46548b191fe932"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "new_target",
+      "text": "if (has_ref && (!b->ref_gen || rlat != b->ref_at_lat || rlon != b->ref_at_lon)) {",
+      "col": 21,
+      "op": "logic &&->||",
+      "class": "PROOF",
+      "reason": "Eviction cache generation without a reference: the bumped generation and stored (0, 0) reference only force a recomputation at the next scan with a reference, which yields the same distances. Same outputs. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
+      "function_sha256": "8ee6d30ecd4c3eae128a1d355922a1839cf1e510bca1c22da3e2c56085077b18"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "new_target",
+      "text": "t->used = 1;",
+      "col": 15,
+      "op": "const 1->2",
+      "class": "PROOF",
+      "reason": "Stores 2 instead of 1 in a field core/sbcore.h defines as a truth value; every reader in the core and in the supported platform layers (android sb_jni.c, cli, firmware via the API, tools/libfuzzer, ios adapter) tests it as zero or not, so no output differs. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
+      "function_sha256": "8ee6d30ecd4c3eae128a1d355922a1839cf1e510bca1c22da3e2c56085077b18"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "new_target",
+      "text": "t->nic = 8;",
+      "col": 14,
+      "op": "const 8->9",
+      "class": "DOMAIN",
+      "reason": "Initial nic of a target without a position: a placeholder (core/sbcore.h); set_pos and the UAT path assign nic before any output reads it. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
+      "function_sha256": "8ee6d30ecd4c3eae128a1d355922a1839cf1e510bca1c22da3e2c56085077b18"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "new_target",
+      "text": "t->nic = 8;",
+      "col": 14,
+      "op": "const 8->7",
+      "class": "DOMAIN",
+      "reason": "Initial nic of a target without a position: a placeholder (core/sbcore.h); set_pos and the UAT path assign nic before any output reads it. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
+      "function_sha256": "8ee6d30ecd4c3eae128a1d355922a1839cf1e510bca1c22da3e2c56085077b18"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "new_target",
+      "text": "t->airborne = 1;",
+      "col": 19,
+      "op": "const 1->2",
+      "class": "PROOF",
+      "reason": "Stores 2 instead of 1 in a field core/sbcore.h defines as a truth value; every reader in the core and in the supported platform layers (android sb_jni.c, cli, firmware via the API, tools/libfuzzer, ios adapter) tests it as zero or not, so no output differs. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
+      "function_sha256": "8ee6d30ecd4c3eae128a1d355922a1839cf1e510bca1c22da3e2c56085077b18"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "new_target",
+      "text": "t->airborne = 1;",
+      "col": 19,
+      "op": "const 1->0",
+      "class": "DOMAIN",
+      "reason": "Initial airborne of a target without a position: a placeholder (core/sbcore.h); do_airborne, do_surface and track_uat assign it before the target can be reported, and every output requires a reported target. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
+      "function_sha256": "8ee6d30ecd4c3eae128a1d355922a1839cf1e510bca1c22da3e2c56085077b18"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "set_pos",
+      "text": "t->has_pos = 1;",
+      "col": 18,
+      "op": "const 1->2",
+      "class": "PROOF",
+      "reason": "Stores 2 instead of 1 in a field core/sbcore.h defines as a truth value; every reader in the core and in the supported platform layers (android sb_jni.c, cli, firmware via the API, tools/libfuzzer, ios adapter) tests it as zero or not, so no output differs. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
+      "function_sha256": "93629ff27d767cc37e5e3075c1073c2a146e9e9c875056ac222d837c6bd6d7ff"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_airborne",
+      "text": "t->airborne = 1;",
+      "col": 19,
+      "op": "const 1->2",
+      "class": "PROOF",
+      "reason": "Stores 2 instead of 1 in a field core/sbcore.h defines as a truth value; every reader in the core and in the supported platform layers (android sb_jni.c, cli, firmware via the API, tools/libfuzzer, ios adapter) tests it as zero or not, so no output differs. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
+      "function_sha256": "a57814aa519cde935c6ddf81a21814ee1df3167f8f55047ff90f758d94b15de1"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_airborne",
+      "text": "t->lost = 1;",
+      "col": 19,
+      "op": "const 1->2",
+      "class": "PROOF",
+      "reason": "Stores 2 instead of 1 in a field core/sbcore.h defines as a truth value; every reader in the core and in the supported platform layers (android sb_jni.c, cli, firmware via the API, tools/libfuzzer, ios adapter) tests it as zero or not, so no output differs. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
+      "function_sha256": "a57814aa519cde935c6ddf81a21814ee1df3167f8f55047ff90f758d94b15de1"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_surface",
+      "text": "if (v.has_trk) { t->has_trk = 1; t->track_deg = v.trk; t->track_type = 1; t->trk_t = now; }",
+      "col": 35,
+      "op": "const 1->2",
+      "class": "PROOF",
+      "reason": "Stores 2 instead of 1 in a field core/sbcore.h defines as a truth value; every reader in the core and in the supported platform layers (android sb_jni.c, cli, firmware via the API, tools/libfuzzer, ios adapter) tests it as zero or not, so no output differs. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
+      "function_sha256": "e6be256e320e44c981f228034f6be05a078fb094f242b77b6d2a7dd3aad21724"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_surface",
+      "text": "t->has_vs = 1;",
+      "col": 17,
+      "op": "const 1->2",
+      "class": "PROOF",
+      "reason": "Stores 2 instead of 1 in a field core/sbcore.h defines as a truth value; every reader in the core and in the supported platform layers (android sb_jni.c, cli, firmware via the API, tools/libfuzzer, ios adapter) tests it as zero or not, so no output differs. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
+      "function_sha256": "e6be256e320e44c981f228034f6be05a078fb094f242b77b6d2a7dd3aad21724"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "raw_modes",
+      "text": "t->has_gs = 1; t->gs_kt = v.spd; t->spd_type = (uint8_t)(v.gs_type ? 0 : v.tas ? 2 : 1); t->gs_t = now;",
+      "col": 25,
+      "op": "const 1->2",
+      "class": "PROOF",
+      "reason": "Stores 2 instead of 1 in a field core/sbcore.h defines as a truth value; every reader in the core and in the supported platform layers (android sb_jni.c, cli, firmware via the API, tools/libfuzzer, ios adapter) tests it as zero or not, so no output differs. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
+      "function_sha256": "1ffc3ea87e2226b999f062a02bc1abc2be26cbd30579a80a55bab05b4d722466"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "raw_modes",
+      "text": "t->has_trk = 1; t->track_deg = v.trk; t->track_type = (uint8_t)(v.gs_type ? 1 : 2); t->trk_t = now;",
+      "col": 26,
+      "op": "const 1->2",
+      "class": "PROOF",
+      "reason": "Stores 2 instead of 1 in a field core/sbcore.h defines as a truth value; every reader in the core and in the supported platform layers (android sb_jni.c, cli, firmware via the API, tools/libfuzzer, ios adapter) tests it as zero or not, so no output differs. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
+      "function_sha256": "1ffc3ea87e2226b999f062a02bc1abc2be26cbd30579a80a55bab05b4d722466"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "track_uat",
+      "text": "t->uat = 1;",
+      "col": 14,
+      "op": "const 1->2",
+      "class": "PROOF",
+      "reason": "Stores 2 instead of 1 in a field core/sbcore.h defines as a truth value; every reader in the core and in the supported platform layers (android sb_jni.c, cli, firmware via the API, tools/libfuzzer, ios adapter) tests it as zero or not, so no output differs. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
+      "function_sha256": "05a3665d424a3543e27556ed605f130ce7234dbd02cfb5a0aaef08d5dfefd432"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "track_uat",
+      "text": "if (r.has_alt && !r.alt_geo) { t->has_alt = 1; t->alt_ft = r.alt_ft; t->alt_t = now; }",
+      "col": 49,
+      "op": "const 1->2",
+      "class": "PROOF",
+      "reason": "Stores 2 instead of 1 in a field core/sbcore.h defines as a truth value; every reader in the core and in the supported platform layers (android sb_jni.c, cli, firmware via the API, tools/libfuzzer, ios adapter) tests it as zero or not, so no output differs. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
+      "function_sha256": "05a3665d424a3543e27556ed605f130ce7234dbd02cfb5a0aaef08d5dfefd432"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "track_uat",
+      "text": "else if (r.has_alt2 && r.alt_geo) { t->has_alt = 1; t->alt_ft = r.alt2_ft; t->alt_t = now; }",
+      "col": 54,
+      "op": "const 1->2",
+      "class": "PROOF",
+      "reason": "Stores 2 instead of 1 in a field core/sbcore.h defines as a truth value; every reader in the core and in the supported platform layers (android sb_jni.c, cli, firmware via the API, tools/libfuzzer, ios adapter) tests it as zero or not, so no output differs. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
+      "function_sha256": "05a3665d424a3543e27556ed605f130ce7234dbd02cfb5a0aaef08d5dfefd432"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "track_uat",
+      "text": "t->has_trk = 1; t->track_deg = r.track_deg; t->track_type = (uint8_t)r.track_type; t->trk_t = now;",
+      "col": 22,
+      "op": "const 1->2",
+      "class": "PROOF",
+      "reason": "Stores 2 instead of 1 in a field core/sbcore.h defines as a truth value; every reader in the core and in the supported platform layers (android sb_jni.c, cli, firmware via the API, tools/libfuzzer, ios adapter) tests it as zero or not, so no output differs. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
+      "function_sha256": "05a3665d424a3543e27556ed605f130ce7234dbd02cfb5a0aaef08d5dfefd432"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "track_uat",
+      "text": "else { t->has_vs = 1; t->vs_fpm = 0; }",
+      "col": 24,
+      "op": "const 1->2",
+      "class": "PROOF",
+      "reason": "Stores 2 instead of 1 in a field core/sbcore.h defines as a truth value; every reader in the core and in the supported platform layers (android sb_jni.c, cli, firmware via the API, tools/libfuzzer, ios adapter) tests it as zero or not, so no output differs. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
+      "function_sha256": "05a3665d424a3543e27556ed605f130ce7234dbd02cfb5a0aaef08d5dfefd432"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "track_uat",
+      "text": "t->has_pos = 1;",
+      "col": 22,
+      "op": "const 1->2",
+      "class": "PROOF",
+      "reason": "Stores 2 instead of 1 in a field core/sbcore.h defines as a truth value; every reader in the core and in the supported platform layers (android sb_jni.c, cli, firmware via the API, tools/libfuzzer, ios adapter) tests it as zero or not, so no output differs. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
+      "function_sha256": "05a3665d424a3543e27556ed605f130ce7234dbd02cfb5a0aaef08d5dfefd432"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_feed",
+      "text": "b->has_last_rx = 1;",
+      "col": 22,
+      "op": "const 1->2",
+      "class": "PROOF",
+      "reason": "Stores 2 instead of 1 in a field core/sbcore.h defines as a truth value; every reader in the core and in the supported platform layers (android sb_jni.c, cli, firmware via the API, tools/libfuzzer, ios adapter) tests it as zero or not, so no output differs. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
+      "function_sha256": "9dbb572e6620c1e10f45adc4ebb74ad99157510f39765e72b64041404690b1d0"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "ghost_check",
+      "text": "t->ghost_reported = 1;",
+      "col": 29,
+      "op": "const 1->2",
+      "class": "PROOF",
+      "reason": "Stores 2 instead of 1 in a field core/sbcore.h defines as a truth value; every reader in the core and in the supported platform layers (android sb_jni.c, cli, firmware via the API, tools/libfuzzer, ios adapter) tests it as zero or not, so no output differs. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
+      "function_sha256": "07080fa9c27f111ae71e9b2b876bd704ff7d8b5c7c6f4cab8a612597c4191596"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_callouts",
+      "text": "t->called = 1;",
+      "col": 21,
+      "op": "const 1->2",
+      "class": "PROOF",
+      "reason": "Stores 2 instead of 1 in a field core/sbcore.h defines as a truth value; every reader in the core and in the supported platform layers (android sb_jni.c, cli, firmware via the API, tools/libfuzzer, ios adapter) tests it as zero or not, so no output differs. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
+      "function_sha256": "c27fe6a907dc3f882e0525c996a36b46f3768e12da2202d31777fe6eafec0920"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_init",
+      "text": "b->fresh = 1;",
+      "col": 16,
+      "op": "const 1->2",
+      "class": "PROOF",
+      "reason": "fresh 2 instead of 1: a truth value (core/sbcore.h); its only reader is if (b->fresh) in sb_feed. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
+      "function_sha256": "d17d45348a6b985bfbbb27888f50e7d8b53ec99a7aa06d09dc8a3fc0ab898ee9"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_feed",
+      "text": "b->fresh = 1;",
+      "col": 20,
+      "op": "const 1->2",
+      "class": "PROOF",
+      "reason": "fresh 2 instead of 1: a truth value (core/sbcore.h); its only reader is if (b->fresh) in sb_feed. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
+      "function_sha256": "9dbb572e6620c1e10f45adc4ebb74ad99157510f39765e72b64041404690b1d0"
+    }
+  ]
 }

@@ -59,6 +59,11 @@ typedef struct {
 
 typedef enum { SB_MODE_UNKNOWN = 0, SB_MODE_PUBLIC = 1, SB_MODE_ENCRYPTED = 2 } sb_mode;
 
+/* One tracked target. Meaning of the fields, as the core and the platform layers use them: used, uat, airborne,
+   has_pos and the other has_* flags, lost, ghost_reported and called are truth values (zero or not; which nonzero
+   value is stored carries no meaning). nic, nacp, airborne and the altitude and motion fields describe a target
+   once it has a position; before that they hold placeholders that no output uses. ref_nm and ref_gen are the
+   core's eviction cache, and sure its admission tier: working state, not output. */
 typedef struct {
     uint8_t used, addr_type, emitter, nic, nacp, emergency, track_type, uat, airborne;
     uint8_t spd_type; /* what gs_kt holds: 0 ground speed, 1 indicated airspeed, 2 true airspeed */
@@ -105,7 +110,8 @@ typedef struct {
     double own_trk;
     int gps_valid;
     uint32_t heartbeats; /* heartbeats received: the sender's clock for the position-jump gate */
-    /* stream mode tracking */
+    /* stream mode tracking: the core's working state (fresh and has_last_rx are truth values); platforms read the
+       mode and stream starts through sb_get_mode and sb_stream_starts */
     sb_mode mode;
     int has_last_rx;
     double last_rx;
@@ -129,7 +135,9 @@ void sb_init(sb_bridge *b, const sb_config *cfg);
 size_t sb_bridge_size(void);             /* sizeof(sb_bridge), for FFI callers */
 
 /* All now arguments use seconds from the same monotonic clock, including feed, tick and
-   wants_enable. Wall-clock corrections must never affect ages, CPR pairs or retries.
+   wants_enable. Wall-clock corrections must never affect ages, CPR pairs or retries. Below 2^53 s the clock
+   resolves the one-second tie rule of a CPR pair; at or beyond it (no real clock) both halves of a pair received
+   in one datagram may tie, and the older half is placed, as in bridge.py.
    Feed one UDP datagram from src_ip (host byte order). Relayed standard frames, if cfg.relay,
    go to emit; emit may be NULL (sb_tick too), which discards them. Returns the number of relayed frames. */
 int sb_feed(sb_bridge *b, const uint8_t *data, size_t len, uint32_t src_ip, double now,
