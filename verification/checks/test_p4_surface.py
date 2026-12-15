@@ -230,6 +230,25 @@ class TestSurfacePairDecoder(unittest.TestCase):
             if want is not None and (abs(want[0] - pos[0]) > 0.01 or abs((want[1] - pos[1] + 180) % 360 - 180) > 0.1):
                 bad.append(("oracle far from the true position", pos, ref, newest_odd, want))
 
+    def test_reference_not_finite(self):
+        """A NaN or infinite reference picks no hemisphere or quadrant: rejected (core/sbdecode.h), not a
+        position (before the follow-up round 2 fix, C and Python returned success with longitude 0). C and the
+        Python reference (bridge.cpr_pair) alike; each coordinate alone."""
+        import bridge
+        pos = (33.5, -112.0)
+        e = adsb.df17(0x840001, adsb.surface_position_me(pos[0], pos[1], 0))
+        o = adsb.df17(0x840001, adsb.surface_position_me(pos[0], pos[1], 1))
+        bad = []
+        for v in (math.nan, math.inf, -math.inf):
+            for ref in ((v, pos[1]), (pos[0], v), (v, v)):
+                for newest_odd in (False, True):
+                    got = c_surface(e, o, float(not newest_odd), float(newest_odd), ref)
+                    py = bridge.cpr_pair(e.hex(), o.hex(), float(not newest_odd), float(newest_odd), ref)
+                    if got is not None or py is not None:
+                        bad.append((ref, newest_odd, got, py))
+        self.assertEqual(bad, [])
+        self.assertIsNotNone(c_surface(e, o, 0.0, 1.0, pos))
+
     def test_random(self):
         rnd, bad = random.Random(42), []
         for _ in range(3000):

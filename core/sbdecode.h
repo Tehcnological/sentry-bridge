@@ -73,7 +73,7 @@ int sbd_cpr_global(const uint8_t *even, const uint8_t *odd, double t_even, doubl
 /* Surface position from an even and an odd surface position message (both TC 5-8). The pair fixes the
    position within a 90-degree zone; the reference, anywhere within 45 degrees of latitude and of longitude
    of the target, picks the hemisphere and the longitude quadrant. The newer message is placed. 1 ok, 0 when
-   the pair straddles a latitude zone boundary. */
+   the pair straddles a latitude zone boundary or the reference is not finite (NaN or infinite). */
 int sbd_cpr_surface(const uint8_t *even, const uint8_t *odd, double t_even, double t_odd,
                     double lat_ref, double lon_ref, double *lat, double *lon);
 

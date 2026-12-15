@@ -158,7 +158,9 @@ def _cpr_fields(hexmsg: str):
 def cpr_pair(even: str, odd: str, t_even: float, t_odd: float, ref=None):
     """(lat, lon) of the newer message of an even/odd pair, or None when the pair straddles an NL boundary.
     Airborne (sbd_cpr_global) without ref; surface (sbd_cpr_surface) with ref, which picks the hemisphere
-    and the 90-degree longitude quadrant."""
+    and the 90-degree longitude quadrant (None when ref is not finite)."""
+    if ref is not None and not (math.isfinite(ref[0]) and math.isfinite(ref[1])):
+        return None
     _, yz0, xz0 = _cpr_fields(even)
     _, yz1, xz1 = _cpr_fields(odd)
     span = 360.0 if ref is None else 90.0

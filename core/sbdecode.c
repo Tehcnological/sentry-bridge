@@ -185,6 +185,7 @@ int sbd_cpr_surface(const uint8_t *even, const uint8_t *odd, double t_even, doub
     long j, m;
     int nl, ni, k;
 
+    if (!isfinite(lat_ref) || !isfinite(lon_ref)) return 0; /* no hemisphere or quadrant to pick */
     j = (long)floor(59 * yz0 - 60 * yz1 + 0.5);
     lat0 = (90.0 / 60) * (sbd_fmod_l(j, 60) + yz0);
     lat1 = (90.0 / 59) * (sbd_fmod_l(j, 59) + yz1);
