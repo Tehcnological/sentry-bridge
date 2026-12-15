@@ -541,15 +541,19 @@ class TestNicFromTypeCode(unittest.TestCase):
         status's ME bit 20 changes nothing (TC 11, position ME bit 8 clear: NIC 8)."""
         cases = [(18, 6, 11, 1, 1, 9), (18, 6, 16, 1, 1, 3), (18, 6, 11, 1, 0, 8), (18, 6, 11, 0, 1, 8),
                  (17, 5, 11, 1, 1, 8)]
+        # the subtype is ME bits 6-8 (Table C-23) only: the capability class that follows it may have any bits set
+        cc_set = lambda v: put(v, 8, 15, 0xFF)
         bad = []
         for name in ("python", "c"):
             for k, (df, ca, tc, sup_a, bit20, want) in enumerate(cases):
-                icao = 0xB50400 + k
-                status = message(put(opstatus_me(0, 2, sup_a, 9), 19, 19, bit20), icao=icao, df=df, ca=ca)
-                pos = airborne_pair(*ORIGIN, 4500, tc=tc, flag48=0, icao=icao, df=df, ca=ca)
-                reps = bridge_reports(name, [status] + pos + [status] + pos, icao)
-                if [r.nic for r in reps] != [want]:
-                    bad.append((name, df, tc, sup_a, bit20, want, [r.nic for r in reps]))
+                for cc in (False, True):
+                    icao = 0xB50400 + 2 * k + cc
+                    v = put(opstatus_me(0, 2, sup_a, 9), 19, 19, bit20)
+                    status = message(cc_set(v) if cc else v, icao=icao, df=df, ca=ca)
+                    pos = airborne_pair(*ORIGIN, 4500, tc=tc, flag48=0, icao=icao, df=df, ca=ca)
+                    reps = bridge_reports(name, [status] + pos + [status] + pos, icao)
+                    if [r.nic for r in reps] != [want]:
+                        bad.append((name, df, tc, sup_a, bit20, cc, want, [r.nic for r in reps]))
         self.assertEqual(bad, [])
 
     def test_supplement_b_only_where_carried(self):

@@ -29,9 +29,9 @@ def table_with_f(impl, f_uat=True):
     return rig
 
 
-def nc_surface_even(addr=NEW, pos=NEW_POS):
-    """One even surface position (type code 7) and an identification of addr."""
-    me = adsb.surface_position_me(pos[0], pos[1], 0, kt=12.0, track=90.0)
+def nc_surface_even(addr=NEW, pos=NEW_POS, tc=7):
+    """One even surface position (type code tc, 5 to 8) and an identification of addr."""
+    me = adsb.surface_position_me(pos[0], pos[1], 0, kt=12.0, track=90.0, tc=tc)
     return Newcomer(addr, harness.sentry_modes_datagram(adsb.df17(addr, me)) + dg_ident(addr), "1090")
 
 
@@ -76,8 +76,9 @@ class TestAdmissionByDistance(unittest.TestCase):
     def test_surface_newcomer_decoded_on_the_surface_span(self):
         """A surface position 3 NM away, decoded against the reference on the surface span (90 degrees; Doc 9871
         surface CPR, docs/Decoder-Spec.md): nearer than F, so F goes. Decoded on the airborne span it would land
-        about 90 NM away and be refused."""
-        self.assertEqual(self.check(nc_surface_even(), F), [])
+        about 90 NM away and be refused. Every surface type code, 5 to 8, carries a position (Doc 9871)."""
+        for tc in (5, 7, 8):
+            self.assertEqual(self.check(nc_surface_even(tc=tc), F), [], tc)
 
     def test_aircraft_beyond_half_a_zone_cannot_look_near(self):
         """An aircraft 200 NM north: one message decoded against the reference lands a zone nearer, about 160 NM
