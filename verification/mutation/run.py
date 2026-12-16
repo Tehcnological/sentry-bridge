@@ -322,7 +322,8 @@ def _evaluate(job, n):
                 if entry["status"] == "survived" and CI_GATES and rel.endswith((".c", ".h")):
                     entry["status"] = ci_gates(tree)
             except subprocess.TimeoutExpired:
-                entry["status"] = entry["existing"] = "killed:timeout"
+                entry["status"] = "killed:timeout"
+                entry.setdefault("existing", "killed:timeout")   # a finished existing-suite verdict stays its own
     finally:
         path.write_bytes(original)
     return entry
@@ -340,13 +341,34 @@ def fingerprint():
     return h.hexdigest()
 
 
-def load_checkpoint(path, fp):
-    """Finished results of an interrupted run of the same tree (same fingerprint), keyed by mutant identity."""
+def checkpoint_header(rel, fp, config):
+    """What a checkpoint's verdicts depend on: the mutated file, its content (SHA-256, so uncommitted edits count),
+    the tree's fingerprint (production sources and both suites) and the run configuration."""
+    return {"fingerprint": fp, "file": rel, "file_sha256": hashlib.sha256((ROOT / rel).read_bytes()).hexdigest(),
+            "config": config}
+
+
+def occurrence(lines, owner, line):
+    """Which of the verbatim copies of a 1-based line within its function this one is (1-based), and how many
+    copies there are. An equivalent.json entry is keyed without a line number, so where the line repeats it
+    must name its occurrence."""
+    same = [i for i in range(1, len(lines) + 1) if owner.get(i) == owner.get(line) and lines[i - 1] == lines[line - 1]]
+    return same.index(line) + 1, len(same)
+
+
+def load_checkpoint(path, header):
+    """Finished results of an interrupted run with the same header, keyed by mutant identity. A checkpoint written
+    for another file, source, tree or configuration raises ValueError: its results are never reused (mutant
+    identities repeat across files) and it is never overwritten."""
     if not path or not path.exists():
         return {}
     rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
-    if not rows or rows[0].get("fingerprint") != fp:
+    if not rows:
         return {}
+    if rows[0] != header:
+        differ = sorted(k for k in set(rows[0]) | set(header) if rows[0].get(k) != header.get(k))
+        raise ValueError(f"checkpoint {path} belongs to another run (differs in: {', '.join(differ)}); "
+                         "use a new checkpoint path")
     return {(r["line"], r["col"], r["op"]): r for r in rows[1:]}
 
 
@@ -372,8 +394,9 @@ def main(argv=None):
     parser.add_argument("--resume", type=Path, help="earlier report: reuse its results for the existing suite")
     parser.add_argument("--no-ci-gates", action="store_true",
                         help="skip ci_gates (lint and the libFuzzer replay) for surviving C mutants")
-    parser.add_argument("--checkpoint", type=Path, help="append each finished result here; a rerun of the same tree "
-                                                        "(same fingerprint) skips mutants already finished")
+    parser.add_argument("--checkpoint", type=Path, help="append each finished result here; a rerun of the same file, "
+                                                        "tree and options skips mutants already finished; a checkpoint "
+                                                        "of any other run is refused")
     args = parser.parse_args(argv)
     global CI_GATES
     CI_GATES = not args.no_ci_gates
@@ -384,6 +407,16 @@ def main(argv=None):
     picked = cands if args.all or args.lines else random.Random(args.seed).sample(cands, min(args.sample, len(cands)))
     equivalent = {(e["file"], e["function"], e["text"], e["op"], e["col"]): e
                   for e in json.loads((HERE / "equivalent.json").read_text())["equivalent"]}
+    # sample and seed select nothing with --all or --lines
+    config = {"all": args.all, "lines": args.lines, "sample": None if args.all or args.lines else args.sample,
+              "seed": None if args.all or args.lines else args.seed, "ci_gates": CI_GATES,
+              "resume_sha256": hashlib.sha256(args.resume.read_bytes()).hexdigest() if args.resume else None}
+    header = checkpoint_header(rel, fingerprint(), config)
+    try:
+        done = load_checkpoint(args.checkpoint, header)
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 2
     workdir = args.workdir or Path(tempfile.mkdtemp(prefix="sb-mut-"))
     if not baseline(workdir, rel.endswith((".c", ".h"))):
         print("The unmutated tree fails a suite; no score is valid", file=sys.stderr)
@@ -391,10 +424,8 @@ def main(argv=None):
     previous = json.loads(args.resume.read_text())["results"] if args.resume else []
     for n in range(args.jobs):
         SLOTS.put(n)
-    fp = fingerprint()
-    done = load_checkpoint(args.checkpoint, fp)
     if args.checkpoint and not done:
-        args.checkpoint.write_text(json.dumps({"fingerprint": fp, "file": rel}) + "\n")
+        args.checkpoint.write_text(json.dumps(header) + "\n")
     todo = [(m, hit) for m, hit in zip(picked, resume_match(picked, previous, cands)) if key(m) not in done]
     jobs = [(workdir, rel, lines, m, hit) for m, hit in todo]
 
@@ -412,6 +443,11 @@ def main(argv=None):
     for r in results:
         entry = equivalent.get((rel, owner.get(r["line"]), r["text"], r["op"], r.get("col")))
         if entry and r["status"] == "survived":
+            nth, copies = occurrence(lines, owner, r["line"])
+            if copies > 1 and entry.get("occurrence") != nth:
+                if "occurrence" not in entry:   # cannot tell which copy was judged: never applied
+                    r["ambiguous_equivalent"] = entry["reason"]
+                continue
             if score.equivalence_valid(entry, ROOT):
                 r["status"], r["equivalent_reason"] = "equivalent", entry["reason"]
             else:
@@ -423,6 +459,7 @@ def main(argv=None):
     summary = {"file": rel, "sites": len(cands), "sampled": len(picked), "seed": None if args.all else args.seed,
                "scored": len(scored), "stillborn": sum(r["status"] == "stillborn" for r in results),
                "equivalent": n_eq, "stale_equivalent": sum("stale_equivalent" in r for r in results),
+               "ambiguous_equivalent": sum("ambiguous_equivalent" in r for r in results),
                "gate_timeout": sum(r["status"] == "gate-timeout" for r in results),
                "score_existing": round(killed_before / len(scored), 3) if scored else None,
                "score_with_verification": round(killed_after / len(scored), 3) if scored else None,

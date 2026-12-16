@@ -55,3 +55,15 @@ python verification/integrity/inventory.py --root . check --base /tmp/base.json
 python verification/defects/run.py --jobs 4        # every defect must be detected
 python verification/mutation/run.py core/sbdecode.c --sample 100
 ```
+
+## Runner corrections and their reporting implications (2026-12)
+
+Four defects in the runners were corrected after the final acceptance run on the production candidate
+(`e1b4cae`). Its recorded reports are kept as they were written; none is rewritten.
+
+| Runner | Was | Now | Effect on recorded results |
+|---|---|---|---|
+| `defects/run.py` | A defect whose tree did not build counted as detected when its entry had no `expect` list (holdout catalogs), although no gate ran | Reported apart as `build_rejected` (neither detected nor missed); any build rejection fails the run as an invalid injection; a baseline that does not build is not clean | None: no defect in either recorded holdout round failed to build, so 30/30 detected stands |
+| `mutation/run.py` | A mutant that survived the existing suite and then timed out in the verification phase was recorded `existing: killed:timeout`, crediting the existing suite; `--resume` then skipped it | `status` is `killed:timeout` and `existing` keeps the finished verdict (`survived`) | Status-based scores (`score.py`: critical, overall, approved) are unchanged: a timeout counts as killed either way. The final run has 17 mutants recorded `killed:timeout` in both fields (sbcore.c 10, sbdecode.c 2, uat.py 5); the report cannot say which phase timed out, so its `score_existing` (existing suite alone, informational) may be overstated by at most those 17 |
+| `mutation/run.py` equivalences | An `equivalent.json` entry is keyed without a line number, so where its line appears verbatim twice in one function it matched a surviving mutant on either copy | Such an entry must name its `occurrence` (1-based copy within the function); without it the entry is not applied and the mutant is flagged `ambiguous_equivalent` | None: two entries (`sb_uat_correct`, the repeated `nroots` loop) were judged on the first copy, now `occurrence: 1`; the second copy's mutants were killed in the final run. Scores unchanged |
+| `mutation/run.py --checkpoint` | Reused when the repository fingerprint matched, ignoring which file the checkpoint was for; mutant identities (line, column, operator) repeat across files; a mismatching checkpoint was silently overwritten | The header binds the file, its SHA-256, the tree fingerprint and the run options (selection, CI gates, the `--resume` report's SHA-256); any other checkpoint is refused (exit 2) and left unchanged | Checkpoints in the earlier format are refused. No cross-file import in the final run: each of its 4,625 results is a site of its own file and carries that file's line text |
