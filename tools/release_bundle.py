@@ -23,7 +23,8 @@ DISTRIBUTION_ASSETS = ASSETS + ("sentry-bridge-source.zip", "LICENSE", "NOTICE.t
 IOS_DISTRIBUTION_ASSETS = ("sentry-bridge.ipa", "sentry-bridge-source.zip", "LICENSE", "NOTICE.txt")
 # Sources Git records as 100755. Listed because a release export (git archive) has no Git
 # metadata and Windows drops the bits; verify() checks them against the GitHub tree.
-EXECUTABLES = ("capture.py", "sentry_ctl.py", "sim.py")
+EXECUTABLES = ("capture.py", "sentry_ctl.py", "sim.py", "tools/ci_changes.sh", "tools/libfuzzer/replay.sh",
+               "tools/libfuzzer/run.sh")
 SOURCE_DIRS = ("notices", "core", "cli", "firmware", "android", "tests", "tools", "docs", "assets")
 ROOT_FILES = (".gitignore", "Run-Gui.cmd", "CMakeLists.txt", "LICENSE", "NOTICE.txt", "README.md", "bridge.py", "capture.py",
               "gdl90.py", "sentry_ctl.py", "sim.py", "uat.py", "ws_probe.py",
