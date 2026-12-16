@@ -348,6 +348,14 @@ def checkpoint_header(rel, fp, config):
             "config": config}
 
 
+def occurrence(lines, owner, line):
+    """Which of the verbatim copies of a 1-based line within its function this one is (1-based), and how many
+    copies there are. An equivalent.json entry is keyed without a line number, so where the line repeats it
+    must name its occurrence."""
+    same = [i for i in range(1, len(lines) + 1) if owner.get(i) == owner.get(line) and lines[i - 1] == lines[line - 1]]
+    return same.index(line) + 1, len(same)
+
+
 def load_checkpoint(path, header):
     """Finished results of an interrupted run with the same header, keyed by mutant identity. A checkpoint written
     for another file, source, tree or configuration raises ValueError: its results are never reused (mutant
@@ -399,7 +407,9 @@ def main(argv=None):
     picked = cands if args.all or args.lines else random.Random(args.seed).sample(cands, min(args.sample, len(cands)))
     equivalent = {(e["file"], e["function"], e["text"], e["op"], e["col"]): e
                   for e in json.loads((HERE / "equivalent.json").read_text())["equivalent"]}
-    config = {"all": args.all, "lines": args.lines, "sample": args.sample, "seed": args.seed, "ci_gates": CI_GATES,
+    sampled = not (args.all or args.lines)   # sample and seed select nothing otherwise
+    config = {"all": args.all, "lines": args.lines, "sample": args.sample if sampled else None,
+              "seed": args.seed if sampled else None, "ci_gates": CI_GATES,
               "resume_sha256": hashlib.sha256(args.resume.read_bytes()).hexdigest() if args.resume else None}
     header = checkpoint_header(rel, fingerprint(), config)
     try:
@@ -433,6 +443,11 @@ def main(argv=None):
     for r in results:
         entry = equivalent.get((rel, owner.get(r["line"]), r["text"], r["op"], r.get("col")))
         if entry and r["status"] == "survived":
+            nth, copies = occurrence(lines, owner, r["line"])
+            if copies > 1 and entry.get("occurrence") != nth:
+                if "occurrence" not in entry:   # cannot tell which copy was judged: never applied
+                    r["ambiguous_equivalent"] = entry["reason"]
+                continue
             if score.equivalence_valid(entry, ROOT):
                 r["status"], r["equivalent_reason"] = "equivalent", entry["reason"]
             else:
@@ -444,6 +459,7 @@ def main(argv=None):
     summary = {"file": rel, "sites": len(cands), "sampled": len(picked), "seed": None if args.all else args.seed,
                "scored": len(scored), "stillborn": sum(r["status"] == "stillborn" for r in results),
                "equivalent": n_eq, "stale_equivalent": sum("stale_equivalent" in r for r in results),
+               "ambiguous_equivalent": sum("ambiguous_equivalent" in r for r in results),
                "gate_timeout": sum(r["status"] == "gate-timeout" for r in results),
                "score_existing": round(killed_before / len(scored), 3) if scored else None,
                "score_with_verification": round(killed_after / len(scored), 3) if scored else None,

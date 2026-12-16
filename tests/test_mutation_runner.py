@@ -265,6 +265,20 @@ class Scope(unittest.TestCase):
         for e in json.loads((ROOT / "verification" / "mutation" / "equivalent.json").read_text())["equivalent"]:
             self.assertTrue({"file", "function", "text", "col", "op", "function_sha256", "reason"} <= set(e), e)
             self.assertTrue(score.equivalence_valid(e, ROOT), f"stale: {e['file']} {e['function']} {e['text']}")
+            # where the same site exists on several copies of the line, the entry names the copy that was judged
+            lines, cands = mutation.sites(ROOT / e["file"])
+            owner = score.functions(ROOT / e["file"])
+            hits = sorted({m[0] + 1 for m in cands if owner.get(m[0] + 1) == e["function"]
+                           and lines[m[0]].strip() == e["text"] and mutation.key(m)[1:] == (e["col"], e["op"])})
+            self.assertTrue(hits, e)
+            if len(hits) > 1:
+                self.assertIn(e.get("occurrence"), [mutation.occurrence(lines, owner, h)[0] for h in hits], e)
+
+    def test_occurrence_counts_verbatim_copies_within_the_function(self):
+        lines = ["int f(void) {\n", "    return 0;\n", "    return 0;\n", "}\n", "int g(void) {\n", "    return 0;\n", "}\n"]
+        owner = {1: "f", 2: "f", 3: "f", 4: "f", 5: "g", 6: "g", 7: "g"}
+        self.assertEqual(mutation.occurrence(lines, owner, 3), (2, 2))
+        self.assertEqual(mutation.occurrence(lines, owner, 6), (1, 1))   # another function's copy does not count
 
     def test_every_non_critical_name_exists(self):
         """A listed name that matches no function would silently exclude nothing (or a future function)."""

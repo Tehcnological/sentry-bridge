@@ -1,5 +1,5 @@
 {
-  "_comment": "Mutants judged equivalent (no observable behaviour can differ), approved by the owner. Each entry: file, function, the exact (stripped) line text, column and operator; the reason; the class (PROOF, or DOMAIN with the constraint the code guarantees); and function_sha256 (plus depends_on: {function: sha256} for the functions the argument relies on), from verification/mutation/score.py function_hash. An edit to any bound function retires the entry: the runner then counts the mutant as a survivor and flags it for review. Owner review required (protected path). Emptied in the closure phase: the pass-2 sbd_xz entry was wrong (a bit-exact check kills that mutant), and the other entry needs re-approval after its function changed; both are in the closure approval manifest. The 445 entries after the first 26 were approved by the owner on 2026-12-15 on their existing validated proofs, mapped to the merged code by file, function, text, operator and column with the function's code unchanged since the verdict; their reason names the verdict's source.",
+  "_comment": "Mutants judged equivalent (no observable behaviour can differ), approved by the owner. Each entry: file, function, the exact (stripped) line text, column and operator (plus occurrence, 1-based, where the same line appears more than once in the function); the reason; the class (PROOF, or DOMAIN with the constraint the code guarantees; the 445 later entries name their verdict's source in the reason instead); and function_sha256 (plus depends_on: {function: sha256} for the functions the argument relies on), from verification/mutation/score.py function_hash. An edit to any bound function retires the entry: the runner then counts the mutant as a survivor and flags it for review. Owner review required (protected path). Emptied in the closure phase: the pass-2 sbd_xz entry was wrong (a bit-exact check kills that mutant), and the other entry needs re-approval after its function changed; both are in the closure approval manifest. The 445 entries after the first 26 were approved by the owner on 2026-12-15 on their existing validated proofs, mapped to the merged code by file, function, text, operator and column with the function's code unchanged since the verdict; their reason names the verdict's source.",
   "equivalent": [
     {
       "file": "core/sbcore.c",
@@ -2895,6 +2895,7 @@
       "text": "for (j = 0; j < nroots; j++)",
       "op": "const 0->1",
       "col": 14,
+      "occurrence": 1,
       "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
       "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
     },
@@ -2904,6 +2905,7 @@
       "text": "for (j = 0; j < nroots; j++)",
       "op": "rel_boundary <-><=",
       "col": 19,
+      "occurrence": 1,
       "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
       "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
     },

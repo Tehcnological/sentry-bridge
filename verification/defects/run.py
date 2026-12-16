@@ -197,7 +197,7 @@ def main(argv=None):
     args.report.write_text(json.dumps(report, indent=1) + "\n")
     for r in results:
         hit = [g for g, v in r["gates"].items() if v["failed"]]
-        why = "" if "detected_as_intended" not in r else (" as intended" if r["detected_as_intended"] else
+        why = "" if "detected_as_intended" not in r or r.get("build_rejected") else (" as intended" if r["detected_as_intended"] else
                                                           " BUT NOT FOR ITS INTENDED REASON")
         verdict = "DETECTED" if r.get("detected") else "BUILD REJECTED (no gate ran)" if r.get("build_rejected") else "MISSED"
         print(f"{r['id']}: {verdict} by {', '.join(hit) or 'nothing'}{why}"
