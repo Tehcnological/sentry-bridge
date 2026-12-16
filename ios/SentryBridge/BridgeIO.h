@@ -70,6 +70,11 @@ int sbio_request_compatibility(const char *receiver_ip, uint16_t http_port, int 
    this request keeps the client active and restores the stream. */
 int sbio_request_status(const char *receiver_ip, uint16_t http_port, int timeout_ms,
                         sbio_cancel *cancel, char *error, size_t error_cap);
+/* Read-only GET of the receiver's settings JSON (/settings/?action=get); same contract, with timeout_ms
+   bounding the whole response. For HTTP 200 the body (gzip decompressed) is in body, NUL-terminated;
+   a body that does not fit body_cap, or a response over 64 KiB, gives -1. Other statuses leave body empty. */
+int sbio_request_settings(const char *receiver_ip, uint16_t http_port, int timeout_ms, char *body, size_t body_cap,
+                          sbio_cancel *cancel, char *error, size_t error_cap);
 /* This device (when on) plus up to 16 EFB addresses. */
 #define SBIO_MAX_DESTINATIONS 17
 /* Owning worker only: also send to another device's address, on the output port given at open.

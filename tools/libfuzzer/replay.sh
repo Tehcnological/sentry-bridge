@@ -21,7 +21,7 @@ status=0
 $cc $san -fsanitize=fuzzer -I"$root/core" "$here/fuzz_feed.c" -lm -o "$out/fuzz_feed"
 $cc $san -fsanitize=fuzzer -I"$root/core" -DSB_MAX_TARGETS=40 "$here/fuzz_feed.c" -lm -o "$out/fuzz_feed_40"
 $cc $san -fsanitize=fuzzer -I"$root/core" "$here/fuzz_helpers.c" "$root/core/sbcore.c" -lm -o "$out/fuzz_helpers"
-$cc $san -fsanitize=fuzzer -I"$root/core" -I"$root/ios/SentryBridge" "$here/fuzz_ws.c" "$root/core/sbcore.c" -lm -lpthread \
+$cc $san -fsanitize=fuzzer -I"$root/core" -I"$root/ios/SentryBridge" "$here/fuzz_ws.c" "$root/core/sbcore.c" -lm -lz -lpthread \
     -o "$out/fuzz_ws"
 for t in fuzz_feed fuzz_feed_40 fuzz_helpers fuzz_ws; do
     echo "== $t: corpus replay"

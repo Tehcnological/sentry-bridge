@@ -25,7 +25,7 @@ class IOSAdapter(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp=tempfile.TemporaryDirectory(); library=Path(cls.tmp.name)/'bridge.dylib'
         subprocess.run(['clang','-shared','-Wall','-Wextra','-Werror','-std=c11','-O2','-I'+str(ROOT/'core'),
-                        str(ROOT/'core/sbcore.c'),str(ROOT/'ios/SentryBridge/BridgeIO.c'),'-DSBIO_TESTING','-lm','-o',str(library)],check=True)
+                        str(ROOT/'core/sbcore.c'),str(ROOT/'ios/SentryBridge/BridgeIO.c'),'-DSBIO_TESTING','-lm','-lz','-o',str(library)],check=True)
         cls.lib=C.CDLL(str(library)); cls.lib.sbio_open.restype=C.c_void_p
         cls.lib.sbio_open.argtypes=[C.c_char_p,C.c_uint16,C.c_char_p,C.c_uint16,C.c_char_p,C.c_size_t]
         cls.lib.sbio_step.argtypes=[C.c_void_p,C.c_int];cls.lib.sbio_snapshot.argtypes=[C.c_void_p,C.POINTER(Status)]
@@ -37,6 +37,7 @@ class IOSAdapter(unittest.TestCase):
         cls.lib.sbio_open_shared.argtypes=[C.c_char_p,C.c_uint16,C.c_char_p,C.c_uint16,C.c_int,C.c_char_p,C.c_size_t]
         cls.lib.sbio_request_compatibility.argtypes=[C.c_char_p,C.c_uint16,C.c_int,C.c_void_p,C.c_char_p,C.c_size_t]
         cls.lib.sbio_request_status.argtypes=[C.c_char_p,C.c_uint16,C.c_int,C.c_void_p,C.c_char_p,C.c_size_t]
+        cls.lib.sbio_request_settings.argtypes=[C.c_char_p,C.c_uint16,C.c_int,C.c_char_p,C.c_size_t,C.c_void_p,C.c_char_p,C.c_size_t]
         cls.lib.sbio_cancel_create.restype=C.c_void_p
         cls.lib.sbio_cancel_set.argtypes=[C.c_void_p];cls.lib.sbio_cancel_destroy.argtypes=[C.c_void_p]
     @classmethod
@@ -214,7 +215,7 @@ int main(void) {
             binary=Path(directory)/'fixture'
             subprocess.run(['clang','-Wall','-Wextra','-Werror','-std=c11',
                 '-I'+str(ROOT/'core'),'-I'+str(ROOT/'ios/SentryBridge'),str(source),
-                str(ROOT/'core/sbcore.c'),'-lm','-o',str(binary)],check=True)
+                str(ROOT/'core/sbcore.c'),'-lm','-lz','-o',str(binary)],check=True)
             subprocess.run([str(binary)],check=True)
 
     def test_one_unreachable_efb_is_not_an_output_error(self):
@@ -277,7 +278,7 @@ int main(void) {
             binary=Path(directory)/'fixture'
             subprocess.run(['clang','-Wall','-Wextra','-Werror','-std=c11',
                 '-I'+str(ROOT/'core'),'-I'+str(ROOT/'ios/SentryBridge'),str(source),
-                str(ROOT/'core/sbcore.c'),'-lm','-o',str(binary)],check=True)
+                str(ROOT/'core/sbcore.c'),'-lm','-lz','-o',str(binary)],check=True)
             self.assertEqual(subprocess.run([str(binary)]).returncode,0)
 
     def test_weather_cannot_keep_an_old_gps_fix_fresh(self):
@@ -443,6 +444,43 @@ int main(void) {
         threading.Thread(target=serve,daemon=True).start()
         self.addCleanup(server.close)
         return server.getsockname()[1],accepted
+    def test_settings_request_returns_the_body_plain_or_gzip(self):
+        """The receiver's settings JSON for the CO alarm level: plain or gzip (the receiver may compress without being
+        asked), only for HTTP 200, and never past the caller's buffer."""
+        import gzip,http.server,threading
+        seen=[];reply={}
+        class Fake(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append(self.path)
+                self.send_response(reply['status'])
+                if reply.get('gzip'):self.send_header('Content-Encoding','gzip')
+                self.end_headers();self.wfile.write(reply['body'])
+            def log_message(self,*args):pass
+        server=http.server.HTTPServer(('127.0.0.1',0),Fake);port=server.server_address[1]
+        threading.Thread(target=server.serve_forever,daemon=True).start()
+        def get(cap=4096):
+            body=C.create_string_buffer(cap);error=C.create_string_buffer(256)
+            status=self.lib.sbio_request_settings(b'127.0.0.1',port,2000,body,cap,None,error,256)
+            return status,body.value,error.value.decode()
+        settings=b'{"coAlarmLevel":35,"led":{"brightness":37}}'
+        try:
+            reply.update(status=200,body=settings,gzip=False)
+            self.assertEqual(get(),(200,settings,''))
+            reply.update(body=gzip.compress(settings),gzip=True)
+            self.assertEqual(get(),(200,settings,''))
+            self.assertEqual(seen,['/settings/?action=get']*2)
+            reply.update(status=404,body=b'not here',gzip=False)
+            self.assertEqual(get()[:2],(404,b''))
+            reply.update(status=200,body=settings)
+            status,body,error=get(cap=len(settings))  # no room for the NUL
+            self.assertEqual((status,body),(-1,b''));self.assertIn('too large',error)
+            reply.update(body=gzip.compress(b' '*100000),gzip=True)  # expands past the buffer
+            self.assertEqual(get()[:2],(-1,b''))
+            reply.update(body=b'x'*70000,gzip=False)  # past the 64 KiB response limit
+            self.assertEqual(get(cap=100000)[0],-1)
+            reply.update(body=b'not gzip',gzip=True)
+            self.assertEqual(get()[0],-1)
+        finally:server.shutdown();server.server_close()
     def test_http_deadline_bounds_a_dribbling_status_line(self):
         def dribble(connection):
             connection.recv(512)

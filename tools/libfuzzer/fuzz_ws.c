@@ -3,9 +3,9 @@
  * See NOTICE.txt.
  */
 /* libFuzzer target for what the iOS app reads from the receiver's web server (BridgeIO.c): the
- * WebSocket handshake response, WebSocket frames, and the HTTP status line. Builds on Linux with two
- * shims for Darwin-only names. The first input byte picks the path; the rest is what the "receiver"
- * sends. Build and run: tools/libfuzzer/run.sh
+ * WebSocket handshake response, WebSocket frames, the HTTP status line, and the settings response
+ * (whole, plain or gzip). Builds on Linux with two shims for Darwin-only names. The first input byte
+ * picks the path (bits 0-1; bit 2 with path 3: settings); the rest is what the "receiver" sends. Build and run: tools/libfuzzer/run.sh
  */
 #define _GNU_SOURCE 1
 #include <stdlib.h>
@@ -124,7 +124,13 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     }
     pthread_t server;
     if (pthread_create(&server, NULL, serve, &r)) abort();
-    if (mode == 3) {
+    if (mode == 3 && (data[0] & 4)) {   /* a small body buffer, so plain and gzip bodies overflow it too */
+        char body[256];
+        body[0] = 0;
+        int status = sbio_request_settings("127.0.0.1", listen_port, 2000, body, sizeof body, NULL, error, sizeof error);
+        if ((status != -1 && (status < 100 || status > 599)) || strnlen(body, sizeof body) == sizeof body ||
+            (status != 200 && body[0])) abort();
+    } else if (mode == 3) {
         int status = sbio_request_status("127.0.0.1", listen_port, 2000, NULL, error, sizeof error);
         if (status != -1 && (status < 100 || status > 599)) abort();
     } else {

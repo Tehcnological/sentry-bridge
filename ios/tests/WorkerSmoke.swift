@@ -416,6 +416,17 @@ import Foundation
         check(ReceiverReadings.parse(Data([0xff, 0x7b])) == nil, "non-UTF-8 rejected")
         check(ReceiverReadings(values: ["coPpm": 49]).coWarning == nil, "no CO warning below 50 ppm")
         check(ReceiverReadings(values: ["coPpm": 50]).coWarning == "Carbon monoxide 50 ppm, at or above 50 ppm.", "CO warning wording")
+        // The receiver's own alarm level replaces the 50 ppm fallback, in both directions.
+        check(ReceiverReadings(values: ["coPpm": 34], coAlarmPpm: 35).coWarning == nil, "no CO warning below the receiver's level")
+        check(ReceiverReadings(values: ["coPpm": 35], coAlarmPpm: 35).coWarning
+              == "Carbon monoxide 35 ppm, at or above the receiver's alarm level (35 ppm).", "CO warning at the receiver's level")
+        check(ReceiverReadings(values: ["coPpm": 60], coAlarmPpm: 100).coWarning == nil, "a higher receiver level replaces 50 ppm")
+        let level = { (json: String) in ReceiverReadings.alarmLevel(settings: Data(json.utf8)) }
+        check(level(#"{"coAlarmLevel":35,"led":{"brightness":37}}"#) == 35 && level(#"{"coAlarmLevel":35.9}"#) == 35,
+              "alarm level from the settings")
+        for none in [#"{"coAlarmLevel":0}"#, #"{"led":{}}"#, #"{"coAlarmLevel":"35"}"#, #"{"coAlarmLevel":true}"#, "not json"] {
+            check(level(none) == nil, "no alarm level from \(none)")
+        }
         let text = { (name: String, value: Double) in ReceiverReadings(values: [name: value]).text(ReceiverReadings.table.first { $0.name == name }!) }
         check(text("temperatureC", 28.2) == "28.2°C" && text("coPpm", 3) == "3 ppm" && text("batteryVolts", 3.84) == "3.84 V", "reading text")
         check(ReceiverReadings().text(ReceiverReadings.table[0]) == "-", "absent reading text")
@@ -663,7 +674,7 @@ import Foundation
         print("PASS: Find EFB sweep lists devices, finishes after the sweep on error and Exit, skips other networks")
     }
     /// The statistics reader in a running worker against the harness's loopback WebSocket server: readings reach the
-    /// snapshot, and Stop ends the reader before finish.
+    /// snapshot with the alarm level from the server's gzip settings, and Stop ends the reader before finish.
     static func readingsChecks(_ original: BridgeSettings, httpPort: UInt16) {
         var settings = original
         settings.discoveryPort = "0"
@@ -672,6 +683,7 @@ import Foundation
         var signalled = false
         worker.run(settings, duration: nil, update: { status in
             if !signalled, status.readings?.values["batteryPercent"] == 65, status.readings?.coPpm == 3,
+               status.readings?.coAlarmPpm == 35,
                status.readings?.values["temperatureC"] == 28.2 { signalled = true; read.signal() }
         }, finish: { error, _ in check(error == nil, "readings run: \(error ?? "")"); finished.signal() })
         check(read.wait(timeout: .now() + 10) == .success, "no readings from the statistics stream")

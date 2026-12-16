@@ -18,7 +18,7 @@ $cc -I"$root/core" "$here/fuzz_feed.c" -lm -o "$out/fuzz_feed"
 # 40 slots: just over the 32 protected acquiring targets, so eviction and refusals happen in short inputs
 $cc -I"$root/core" -DSB_MAX_TARGETS=40 "$here/fuzz_feed.c" -lm -o "$out/fuzz_feed_40"
 $cc -I"$root/core" "$here/fuzz_helpers.c" "$root/core/sbcore.c" -lm -o "$out/fuzz_helpers"
-$cc -I"$root/core" -I"$root/ios/SentryBridge" "$here/fuzz_ws.c" "$root/core/sbcore.c" -lm -lpthread -o "$out/fuzz_ws"
+$cc -I"$root/core" -I"$root/ios/SentryBridge" "$here/fuzz_ws.c" "$root/core/sbcore.c" -lm -lz -lpthread -o "$out/fuzz_ws"
 status=0
 for t in fuzz_feed fuzz_feed_40 fuzz_helpers fuzz_ws; do
     mkdir -p "$out/corpus/$t"

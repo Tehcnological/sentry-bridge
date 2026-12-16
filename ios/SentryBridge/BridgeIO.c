@@ -18,6 +18,7 @@
 #include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
+#include <zlib.h>
 struct sbio {
     sb_bridge bridge;
     int input, output, recovering, has_heartbeat, demo;
@@ -370,8 +371,55 @@ static int wait_ready(int s, short events, double deadline, sbio_cancel *cancel)
     }
 }
 /* One monotonic deadline bounds connect, the whole request write and the status-line read. */
+/* Whether a header block has the named header (name with its colon) with a value starting with value,
+   both compared without case. */
+static int header_has(const char *headers, size_t len, const char *name, const char *value) {
+    size_t n = strlen(name), v = strlen(value);
+    for (const char *p = headers, *end = headers + len; p < end;) {
+        const char *eol = memchr(p, '\n', (size_t)(end - p));
+        if (!eol) eol = end;
+        if ((size_t)(eol - p) > n && strncasecmp(p, name, n) == 0) {
+            const char *q = p + n;
+            while (q < eol && (*q == ' ' || *q == '\t')) q++;
+            if ((size_t)(eol - q) >= v && strncasecmp(q, value, v) == 0) return 1;
+        }
+        p = eol + 1;
+    }
+    return 0;
+}
+/* The body of a whole response (raw, got bytes) into body, NUL-terminated; gzip is decompressed, as the
+   receiver may compress its responses without being asked (desktop and Android accept both). */
+static int response_body(const char *raw, size_t got, char *body, size_t body_cap, char *error, size_t error_cap) {
+    const char *start = NULL;
+    for (size_t i = 0; i + 3 < got; i++)
+        if (memcmp(raw + i, "\r\n\r\n", 4) == 0) { start = raw + i + 4; break; }
+    if (!start) { snprintf(error, error_cap, "Incomplete response from the receiver"); return -1; }
+    size_t len = (size_t)(raw + got - start);
+    if (header_has(raw, (size_t)(start - raw), "Content-Encoding:", "gzip")) {
+        z_stream z;
+        memset(&z, 0, sizeof z);
+        if (inflateInit2(&z, 16 + MAX_WBITS) != Z_OK) { snprintf(error, error_cap, "Decompression unavailable"); return -1; }
+        z.next_in = (Bytef *)start; z.avail_in = (uInt)len;
+        z.next_out = (Bytef *)body; z.avail_out = (uInt)(body_cap - 1);
+        int r = inflate(&z, Z_FINISH);
+        size_t out = body_cap - 1 - z.avail_out;
+        inflateEnd(&z);
+        if (r != Z_STREAM_END) { snprintf(error, error_cap, "Receiver response is damaged or too large"); return -1; }
+        body[out] = 0;
+    } else {
+        if (len >= body_cap) { snprintf(error, error_cap, "Receiver response is too large"); return -1; }
+        memcpy(body, start, len);
+        body[len] = 0;
+    }
+    return 0;
+}
+#define SBIO_HTTP_MAX 65536   /* a whole response, headers included, when its body is wanted */
+/* body NULL: only the status line is read. Otherwise the whole response (HTTP/1.0, so it ends at close)
+   and, for HTTP 200, its body into body (body_cap bytes with the NUL). */
 static int receiver_http(const char *receiver_ip, uint16_t http_port, int timeout_ms, const char *path,
-                         const char *json, sbio_cancel *cancel, char *error, size_t error_cap) {
+                         const char *json, char *body, size_t body_cap, sbio_cancel *cancel, char *error,
+                         size_t error_cap) {
+    if (body && body_cap < 1) { snprintf(error, error_cap, "No room for the response"); return -1; }
     if (cancelled(cancel)) { snprintf(error, error_cap, "Cancelled"); return SBIO_HTTP_CANCELLED; }
     double deadline = sbio_now() + timeout_ms / 1000.0;
     struct sockaddr_in sa;
@@ -406,21 +454,29 @@ static int receiver_http(const char *receiver_ip, uint16_t http_port, int timeou
             snprintf(error, error_cap, "Sending to the receiver failed (%d)", errno); close(s); return -1;
         }
     }
-    size_t got = 0;
-    /* Only the status line is needed; a redirect status is reported, never followed. */
-    while (got < sizeof response - 1 && !memchr(response, '\n', got)) {
-        if ((ready = wait_ready(s, POLLIN, deadline, cancel)) != 1) goto unready;
-        ssize_t n = recv(s, response + got, sizeof response - 1 - got, 0);
-        if (n == 0) break;
+    size_t got = 0, cap = body ? SBIO_HTTP_MAX : sizeof response - 1;
+    char *buf = body ? malloc(cap + 1) : response;
+    if (!buf) { close(s); snprintf(error, error_cap, "Out of memory"); return -1; }
+    int ended = 0;   /* the receiver closed the connection: the whole response is in */
+    /* A redirect status is reported, never followed. */
+    while (got < cap && (body || !memchr(buf, '\n', got))) {
+        if ((ready = wait_ready(s, POLLIN, deadline, cancel)) != 1) { if (body) free(buf); goto unready; }
+        ssize_t n = recv(s, buf + got, cap - got, 0);
+        if (n == 0) { ended = 1; break; }
         if (n > 0) got += (size_t)n;
         else if (errno != EAGAIN && errno != EINTR) break;
     }
     close(s);
-    response[got] = 0;
+    buf[got] = 0;
     int status = 0;
-    if (sscanf(response, "HTTP/%*d.%*d %d", &status) != 1 || status < 100 || status > 599) {
-        snprintf(error, error_cap, "No HTTP response from the receiver"); return -1;
+    if (sscanf(buf, "HTTP/%*d.%*d %d", &status) != 1 || status < 100 || status > 599) {
+        snprintf(error, error_cap, "No HTTP response from the receiver"); status = -1;
+    } else if (body) {
+        body[0] = 0;
+        if (status == 200 && !ended) { snprintf(error, error_cap, "Receiver response is incomplete or too large"); status = -1; }
+        else if (status == 200 && response_body(buf, got, body, body_cap, error, error_cap) != 0) { body[0] = 0; status = -1; }
     }
+    if (body) free(buf);
     return status;
 refused:
     close(s);
@@ -435,11 +491,17 @@ unready:
 }
 int sbio_request_compatibility(const char *receiver_ip, uint16_t http_port, int timeout_ms,
                                sbio_cancel *cancel, char *error, size_t error_cap) {
-    return receiver_http(receiver_ip, http_port, timeout_ms, sb_enable_path, sb_enable_body, cancel, error, error_cap);
+    return receiver_http(receiver_ip, http_port, timeout_ms, sb_enable_path, sb_enable_body, NULL, 0, cancel, error,
+                         error_cap);
 }
 int sbio_request_status(const char *receiver_ip, uint16_t http_port, int timeout_ms,
                         sbio_cancel *cancel, char *error, size_t error_cap) {
-    return receiver_http(receiver_ip, http_port, timeout_ms, "/?action=get", NULL, cancel, error, error_cap);
+    return receiver_http(receiver_ip, http_port, timeout_ms, "/?action=get", NULL, NULL, 0, cancel, error, error_cap);
+}
+int sbio_request_settings(const char *receiver_ip, uint16_t http_port, int timeout_ms, char *body, size_t body_cap,
+                          sbio_cancel *cancel, char *error, size_t error_cap) {
+    return receiver_http(receiver_ip, http_port, timeout_ms, "/settings/?action=get", NULL, body, body_cap, cancel,
+                         error, error_cap);
 }
 static int find_destination(sbio *io, uint32_t ip) {
     for (size_t i = 0; i < io->destination_count; i++)

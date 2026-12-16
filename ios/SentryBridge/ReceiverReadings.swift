@@ -17,12 +17,24 @@ struct ReceiverReadings: Equatable {
     var values: [String: Double] = [:]
     var isEmpty: Bool { values.isEmpty }
     var coPpm: Int? { values["coPpm"].map { Int($0) } }
-    /// CO level the warning starts at. iOS does not read the receiver's own alarm level, so the
-    /// warning never calls this level the receiver's (the same wording as desktop and Android then).
+    /// The receiver's own CO alarm level (coAlarmLevel in its settings), when it reported one.
+    var coAlarmPpm: Int?
+    /// CO level the warning starts at when the receiver reported no alarm level; the warning then never calls
+    /// it the receiver's (the same rule and wording as desktop and Android).
     static let coWarningPpm = 50
     var coWarning: String? {
-        guard let coPpm, coPpm >= Self.coWarningPpm else { return nil }
-        return "Carbon monoxide \(coPpm) ppm, at or above 50 ppm."
+        guard let coPpm else { return nil }
+        if let level = coAlarmPpm {
+            return coPpm >= level ? "Carbon monoxide \(coPpm) ppm, at or above the receiver's alarm level (\(level) ppm)." : nil
+        }
+        return coPpm >= Self.coWarningPpm ? "Carbon monoxide \(coPpm) ppm, at or above 50 ppm." : nil
+    }
+    /// coAlarmLevel from the receiver's settings JSON when it is a number of at least 1 ppm, else nil.
+    static func alarmLevel(settings: Data) -> Int? {
+        struct Settings: Decodable { let coAlarmLevel: Double? }
+        guard let level = (try? JSONDecoder().decode(Settings.self, from: settings))?.coAlarmLevel,
+              level >= 1, level < 1_000_000 else { return nil }
+        return Int(level)
     }
     func text(_ sensor: Sensor) -> String {
         values[sensor.name].map { String(format: "%.\(sensor.digits)f", $0) + sensor.unit } ?? "-"
@@ -220,7 +232,9 @@ indirect enum StatsJSON {
 /// While forwarding, listens to the receiver's /stats WebSocket (about two messages a second), the
 /// same read-only traffic as the receiver's own statistics page. Reconnects after 10 s without a
 /// message (a restarted receiver drops the connection without closing it) and 5 s after a failure.
-/// Every wait checks cancel at least every 50 ms.
+/// Before each connection it reads the receiver's settings for its CO alarm level (read-only, like the
+/// status request), so a level changed in the receiver's settings applies after the next reconnect; a
+/// failed read keeps the last level. Every wait checks cancel at least every 50 ms.
 struct ReceiverReadingsReader {
     static let silenceS = 10.0, retryS = 5.0, staleS = 5.0
     let receiver: String
@@ -229,15 +243,20 @@ struct ReceiverReadingsReader {
     let running: () -> Bool
     let publish: (ReceiverReadings) -> Void
     func run() {
+        var alarm: Int?
         while running() {
             var error = [CChar](repeating: 0, count: 256)
+            var settings = [CChar](repeating: 0, count: 65536)
+            if sbio_request_settings(receiver, port, 3000, &settings, settings.count, cancel, &error, error.count) == 200 {
+                alarm = ReceiverReadings.alarmLevel(settings: Data(String(cString: settings).utf8))
+            }
             if let ws = sbio_ws_open(receiver, port, "/stats", 5000, cancel, &error, error.count) {
                 var data: UnsafePointer<UInt8>?, length = 0
                 while running() {
                     let result = sbio_ws_message(ws, Self.silenceS, cancel, &data, &length, &error, error.count)
                     guard result == 1 else { break }  // closed, failed, silent or cancelled: connect again
-                    if let data, let values = ReceiverReadings.parse(Data(bytes: data, count: length)),
-                       !values.isEmpty, running() { publish(values) }
+                    if let data, var values = ReceiverReadings.parse(Data(bytes: data, count: length)),
+                       !values.isEmpty, running() { values.coAlarmPpm = alarm; publish(values) }
                 }
                 sbio_ws_close(ws, 1)
             }
