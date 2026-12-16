@@ -22,8 +22,10 @@ section for your device to understand what works and what still needs testing.
 
 **Tested so far:** a Sentry Plus (WiFi firmware 1.0.32) with ForeFlight, Garmin Pilot, AvareX and
 FltPlan Go on an iPad, the Windows app with a Sentry Plus, including recovery after the Sentry
-restarts, and the Android app sending to an iPad, including following it to a new address after the
-Sentry restarts. Not yet tested: other EFB versions and other devices.
+restarts, the Android app sending to an iPad, including following it to a new address after the
+Sentry restarts, and the iPhone app (0.5.0, Background audio with GPS cross-reference) on an iPhone 17
+with iOS 27.2, showing traffic in several EFB apps while forwarding in the background for about 40
+minutes. Not yet tested: other EFB versions and other devices.
 
 ## iPhone and iPad
 
@@ -64,8 +66,9 @@ time is limited as explained below.
   the screen.
 
 Background audio has no four-hour timer, but iOS can still interrupt, pause or close the app. Returning to the app does not automatically restart a stopped bridge. Check its
-status and press **Start** when needed. Background running and recovery through a real phone call
-have not yet been verified on hardware for these new options.
+status and press **Start** when needed. Background audio kept the bridge forwarding for about 40
+minutes with the app in the background on an iPhone 17 with a real Sentry; recovery through a real
+phone call has not yet been verified on hardware.
 
 ### What GPS cross-reference does
 
@@ -116,9 +119,11 @@ Check reception in each EFB after a reconnection.
 
 ### What still needs a real-device check
 
-The new background options have been built and tested on computers and simulators; the Sideload
-app has been installed on an iPad. That does not yet establish phone-call recovery, warning delivery
-when iOS stops the app, GPS cross-reference with a real Sentry, battery use over a flight, or
+The new background options have been built and tested on computers and simulators. On an iPhone 17
+with a real Sentry, Background audio kept the Sideload app forwarding traffic to EFBs for about 40
+minutes in the background. That does not yet establish phone-call recovery, warning delivery when
+iOS stops the app, the GPS cross-reference comparison with a Sentry that has a GPS fix (the Sentry
+had none in that test), battery use over a flight, or
 installation and updating of the new release through SideStore. Time Sensitive warnings with a
 Focus also remain untested on hardware.
 

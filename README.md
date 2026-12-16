@@ -72,7 +72,8 @@ The Sentry returns to ForeFlight mode every time it powers up. With **Automatic 
   altitude, light and uptime** on its own screen and warns
   when CO reaches the Sentry's alarm level (50 ppm if the Sentry reports none).
 - Testing so far covers the Sentry Plus with ForeFlight, Garmin Pilot, AvareX and FltPlan Go on an
-  iPad, and the Windows app with a Sentry Plus. Details and known limits are in
+  iPad, the iPhone app (0.5.0) with several EFB apps on an iPhone 17, forwarding in the background for
+  about 40 minutes, and the Windows app with a Sentry Plus. Details and known limits are in
   [Compatibility](docs/Compatibility.md).
 
 On iPhone and iPad, **GPS cross-reference** can compare this device's position with the Sentry's
