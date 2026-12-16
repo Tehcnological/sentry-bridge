@@ -254,7 +254,9 @@ class TestReleaseBundle(unittest.TestCase):
     def test_executables_match_the_executable_sources_in_git(self):
         """Publish-Release refuses a commit whose executable public sources differ from EXECUTABLES, so a new
         executable script must be listed before it reaches a release."""
-        listed = subprocess.run(["git", "ls-files", "-s"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+        if not (ROOT / ".git").exists():
+            return   # an LF release export has no index; Publish-Release checks the GitHub tree's modes itself
+        listed =subprocess.run(["git", "ls-files", "-s"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
         executable = {line.split("\t", 1)[1] for line in listed.splitlines() if line.startswith("100755 ")}
         self.assertEqual({p for p in executable if rb.is_public_source(p)}, set(rb.EXECUTABLES))
 
