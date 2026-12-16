@@ -66,7 +66,7 @@ The iPhone and iPad app uses these controls. The available background choices de
 | GPS cross-reference | Adds a comparison with this device's GPS and on-screen warnings. Needs Always location for background use. It never changes the position or traffic sent to the EFB |
 | Bridge Session / Session length | Where offered, asks iOS for background time, up to four hours. iOS may refuse it or end it early |
 | Keep screen awake while visible | Keeps the display awake while Sentry Bridge is on screen; it does not keep the app running after you leave it |
-| Battery, CO, Temperature and other readings | The Sentry's readings on the bridge screen. The iPhone and iPad CO warning uses a fixed 50 ppm threshold |
+| Battery, CO, Temperature and other readings | The Sentry's readings on the bridge screen. CO warns at the Sentry's alarm level, read from its settings at each connection (50 ppm if it reports none) |
 | Diagnostics | Shows recent bridge events for troubleshooting, the range plot and the sensor history (as in Diagnostics above) |
 | Demo with sample data | Shows simulated data inside Sentry Bridge only; sends nothing to an EFB |
 

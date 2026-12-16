@@ -70,7 +70,7 @@ The Sentry returns to ForeFlight mode every time it powers up. With **Automatic 
   data do not reach the EFB, because Compatibility Mode does not include them.
 - Sentry Bridge shows the Sentry's **battery, CO level, temperature, humidity, pressure, pressure
   altitude, light and uptime** on its own screen and warns
-  when CO reaches the Sentry's alarm level (at 50 ppm on iPhone and iPad).
+  when CO reaches the Sentry's alarm level (50 ppm if the Sentry reports none).
 - Testing so far covers the Sentry Plus with ForeFlight, Garmin Pilot, AvareX and FltPlan Go on an
   iPad, and the Windows app with a Sentry Plus. Details and known limits are in
   [Compatibility](docs/Compatibility.md).
@@ -96,7 +96,6 @@ No dates, and plans can change. To ask for something or to help,
 - **Small WiFi boards.** Firmware for the ESP32-C3, Pico W and Pico 2 W is in the source but not yet
   tested with a Sentry. Once it is, it becomes a release download. A board with a screen and a case,
   the LilyGO T-Dongle, is the next target.
-- **CO alarm level on iPhone and iPad.** Use the Sentry's own alarm level instead of a fixed 50 ppm.
 - **Links to Hidden Pages.** Find and link to all hidden pages in the Sentry's web settings.
 - **Device names in Find EFB.** Show each device's network name, such as "Pilot's iPad", instead of
   "Device" for EFBs that do not announce themselves. Devices that do not answer still show "Device".

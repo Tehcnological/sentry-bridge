@@ -43,8 +43,10 @@ def http_stop(binary,port,output):
     print(f'PASS: http-stop: receiver saw {seen}; no Compatibility Mode POST after Stop')
 
 def readings(binary,port,output):
-    """The worker's statistics reader against a loopback server playing the receiver's /stats WebSocket."""
-    import base64,hashlib,json,threading
+    """The worker's statistics reader against a loopback server playing the receiver: its settings (gzip, with the
+    CO alarm level) and its /stats WebSocket."""
+    import base64,gzip,hashlib,json,threading
+    settings=gzip.compress(b'{"coAlarmLevel":35,"led":{"brightness":37}}')
     message=json.dumps(json.loads((ROOT/'tests/data/stats-cases.json').read_text())[0]['message']).encode()
     server=socket.socket();server.bind(('127.0.0.1',0));server.listen(4);server.settimeout(.2)
     stop=threading.Event();requests=[]
@@ -60,6 +62,10 @@ def readings(binary,port,output):
                         if not chunk:break
                         request+=chunk
                     requests.append(request.split(b'\r\n')[0])
+                    if request.startswith(b'GET /settings/?action=get '):
+                        connection.sendall(b'HTTP/1.0 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: '+str(len(settings)).encode()
+                                           +b'\r\n\r\n'+settings)
+                        continue
                     key=[l.split(b':',1)[1].strip() for l in request.split(b'\r\n') if l.lower().startswith(b'sec-websocket-key:')][0]
                     accept=base64.b64encode(hashlib.sha1(key+b'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest())
                     connection.sendall(b'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: '+accept+b'\r\n\r\n')
@@ -69,7 +75,7 @@ def readings(binary,port,output):
     threading.Thread(target=serve,daemon=True).start()
     try:subprocess.run([str(binary),str(port),str(output),'readings',str(server.getsockname()[1])],check=True,timeout=20)
     finally:stop.set();server.close()
-    if not requests or requests[0]!=b'GET /stats HTTP/1.1':raise RuntimeError(f'readings: receiver saw {requests}')
+    if requests[:2]!=[b'GET /settings/?action=get HTTP/1.0',b'GET /stats HTTP/1.1']:raise RuntimeError(f'readings: receiver saw {requests}')
 
 def gps_isolation(binary,port):
     """GPS check: a phone position 55 km from the Sentry's is compared, never sent. The output must carry the
@@ -114,7 +120,7 @@ def main():
     for name,path in [('sbcore','core/sbcore.c'),('io','ios/SentryBridge/BridgeIO.c')]:
         subprocess.run(['clang',*cflags,'-O2','-Wall','-Wextra','-Werror','-I'+str(ROOT/'core'),'-c',str(ROOT/path),'-o',str(build/(name+'.o'))],check=True)
     binary=build/'worker-smoke'
-    subprocess.run(['swiftc',*swiftflags,'-D','SBIO_TESTING','-swift-version','5','-module-cache-path',str(build/'modules'),'-import-objc-header',str(ROOT/'ios/SentryBridge/Bridge-Bridging-Header.h'),'-I'+str(ROOT/'core'),str(ROOT/'ios/SentryBridge/BridgeWorker.swift'),str(ROOT/'ios/SentryBridge/EFBDiscovery.swift'),str(ROOT/'ios/SentryBridge/ReceiverReadings.swift'),str(ROOT/'ios/SentryBridge/KeepRunning.swift'),str(ROOT/'ios/tests/WorkerSmoke.swift'),str(build/'io.o'),str(build/'sbcore.o'),'-o',str(binary)],check=True)
+    subprocess.run(['swiftc',*swiftflags,'-D','SBIO_TESTING','-swift-version','5','-module-cache-path',str(build/'modules'),'-import-objc-header',str(ROOT/'ios/SentryBridge/Bridge-Bridging-Header.h'),'-I'+str(ROOT/'core'),str(ROOT/'ios/SentryBridge/BridgeWorker.swift'),str(ROOT/'ios/SentryBridge/EFBDiscovery.swift'),str(ROOT/'ios/SentryBridge/ReceiverReadings.swift'),str(ROOT/'ios/SentryBridge/KeepRunning.swift'),str(ROOT/'ios/tests/WorkerSmoke.swift'),str(build/'io.o'),str(build/'sbcore.o'),'-lz','-o',str(binary)],check=True)
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as reservation, socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sink:
         reservation.bind(('127.0.0.1',0));port=reservation.getsockname()[1];reservation.close()
         sink.bind(('127.0.0.1',0));sink.settimeout(.05)
