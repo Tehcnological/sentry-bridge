@@ -1,0 +1,660 @@
+[
+ {
+  "id": "REQ-P4F-OWNSHIP-ICAO-ZERO",
+  "statement": "Ownship ICAO 000000 is a configured address (only -1 is none): traffic from 000000 with address type 0 or 2 is not reported, the ghost hint is not logged, and the callout own-transponder rule is not applied.",
+  "source": "core/sbcore.h ownship_icao (-1 = none), callouts paragraph; docs/Command-Line.md --ownship-icao; SPECIFICATION-DECISIONS 2 and 6",
+  "evidence": {
+   "documented requirement": [
+    "test_p4_gaps_f.TestOwnshipIcaoZero.test_traffic_from_000000_is_hidden",
+    "test_p4_gaps_f.TestOwnshipIcaoZero.test_no_ghost_hint",
+    "test_p4_gaps_f.TestOwnshipIcaoZero.test_callout_own_transponder_rule_not_applied"
+   ]
+  },
+  "boundaries": [
+   "ownship ICAO 0 vs none vs 1, address 000000 vs 000001",
+   "DF17, DF18 CF 0 and CF 2, UAT qualifiers 0 and 2",
+   "UAT qualifier 6 not checked: open item O6 (test_p4_ownship expects it treated as non-ICAO)"
+  ],
+  "checks": [
+   "test_p4_gaps_f.TestOwnshipIcaoZero.test_traffic_from_000000_is_hidden",
+   "test_p4_gaps_f.TestOwnshipIcaoZero.test_no_ghost_hint",
+   "test_p4_gaps_f.TestOwnshipIcaoZero.test_callout_own_transponder_rule_not_applied"
+  ]
+ },
+ {
+  "id": "REQ-P4F-UAT-ADMISSION",
+  "statement": "A UAT ADS-B message is tracked only with qualifier 0-4 or 6 and a position (latitude and longitude codes not both zero); qualifiers 5 and 7 and position-less messages create or update no target and count in uat_skipped.",
+  "source": "gap list (proposed); SPECIFICATION-DECISIONS 5 UAT-ZERO-POSITION-WITH-NIC",
+  "evidence": {
+   "proposed requirement": [
+    "test_p4_gaps_f.TestUatAdmission.test_each_qualifier",
+    "test_p4_gaps_f.TestUatAdmission.test_position_codes",
+    "test_p4_gaps_f.TestUatAdmission.test_no_update_of_an_existing_target"
+   ]
+  },
+  "boundaries": [
+   "qualifiers 0 to 7",
+   "codes (0,0), (0,lon), (lat,0)",
+   "existing target: no-position, q5, q7 message changes nothing"
+  ],
+  "checks": [
+   "test_p4_gaps_f.TestUatAdmission.test_each_qualifier",
+   "test_p4_gaps_f.TestUatAdmission.test_position_codes",
+   "test_p4_gaps_f.TestUatAdmission.test_no_update_of_an_existing_target"
+  ]
+ },
+ {
+  "id": "REQ-P4F-UAT-IDENTIFICATION",
+  "statement": "A UAT flight ID sets the call sign when not blank (one character included); a blank flight ID keeps the earlier one.",
+  "source": "gap list (proposed)",
+  "evidence": {
+   "proposed requirement": [
+    "test_p4_gaps_f.TestUatIdentification.test_one_character_and_blank"
+   ]
+  },
+  "boundaries": [
+   "1-character call sign",
+   "all-blank flight ID after it"
+  ],
+  "checks": [
+   "test_p4_gaps_f.TestUatIdentification.test_one_character_and_blank"
+  ]
+ },
+ {
+  "id": "REQ-P4F-TC0-NO-EFFECT",
+  "statement": "A DF17/18 message with type code 0 changes neither call sign nor emitter category.",
+  "source": "gap list (proposed); DO-260B not in hand",
+  "evidence": {
+   "proposed requirement": [
+    "test_p4_gaps_f.TestTypeCodeZero.test_type_code_0_versus_1"
+   ]
+  },
+  "boundaries": [
+   "TC 0 vs TC 1 with the same identification bits"
+  ],
+  "checks": [
+   "test_p4_gaps_f.TestTypeCodeZero.test_type_code_0_versus_1"
+  ]
+ },
+ {
+  "id": "REQ-P4F-SURFACE-VERTICAL-RATE-UAT",
+  "statement": "A UAT target on the ground (air/ground 2) has vertical rate 0, available: Traffic Report 0x000, aircraft.json baro_rate 0.",
+  "source": "gap list (proposed)",
+  "evidence": {
+   "proposed requirement": [
+    "test_p4_gaps_f.TestUatSurfaceVerticalRate.test_air_ground_state"
+   ]
+  },
+  "boundaries": [
+   "air/ground 2 vs 0 and 1 (vertical rate field 0: 0x800, no baro_rate)"
+  ],
+  "checks": [
+   "test_p4_gaps_f.TestUatSurfaceVerticalRate.test_air_ground_state"
+  ]
+ },
+ {
+  "id": "REQ-P4F-STORED-RAW-MESSAGES",
+  "statement": "sb_target.even and .odd hold the complete 14-byte messages, parity included (owner alternative: declare internal).",
+  "source": "gap list (proposed, owner alternative)",
+  "evidence": {
+   "proposed requirement": [
+    "test_p4_gaps_f.TestStoredRawMessages.test_complete_messages"
+   ]
+  },
+  "boundaries": [
+   "bytes 11-13 (parity) of both stored messages"
+  ],
+  "checks": [
+   "test_p4_gaps_f.TestStoredRawMessages.test_complete_messages"
+  ]
+ },
+ {
+  "id": "REQ-P4F-OWNSHIP-REPORT",
+  "statement": "An ownship report makes the position available when latitude is within +/-90 inclusive and the position is not 0,0; one code beyond 90 ends availability; NIC and NACp 12-15 read 0; has_own is exactly 1 when available.",
+  "source": "SPECIFICATION-DECISIONS 2 policy 1 and 2, 6; core/sbcore.h own_nacp; ios/SentryBridge/BridgeIO.h (cited, not in this copy)",
+  "evidence": {
+   "documented requirement": [
+    "test_p4_gaps_f.TestOwnshipReport.test_latitude_limits",
+    "test_p4_gaps_f.TestOwnshipReport.test_beyond_90_ends_availability",
+    "test_p4_gaps_f.TestOwnshipReport.test_zero_coordinates",
+    "test_p4_gaps_f.TestOwnshipReport.test_nic_nacp_unused_values"
+   ],
+   "proposed requirement": [
+    "test_p4_gaps_f.TestOwnshipReport.test_has_own_is_exactly_one"
+   ]
+  },
+  "boundaries": [
+   "latitude codes +/-2^22 and +/-(2^22 + 1)",
+   "lat 0 with lon, lon 0 with lat, 0,0",
+   "NIC/NACp 11, 12, 15"
+  ],
+  "checks": [
+   "test_p4_gaps_f.TestOwnshipReport.test_latitude_limits",
+   "test_p4_gaps_f.TestOwnshipReport.test_beyond_90_ends_availability",
+   "test_p4_gaps_f.TestOwnshipReport.test_zero_coordinates",
+   "test_p4_gaps_f.TestOwnshipReport.test_nic_nacp_unused_values",
+   "test_p4_gaps_f.TestOwnshipReport.test_has_own_is_exactly_one"
+  ]
+ },
+ {
+  "id": "REQ-P4F-HEARTBEAT-GPS-VALID",
+  "statement": "The status line gps=ok/gps=no follows the latest heartbeat's GPS Position Valid bit (status byte 1 bit 7).",
+  "source": "GDL 90 ICD 3.1.1 (bit meaning); the gps= text is not in docs/Command-Line.md (its example elides it), so proposed",
+  "evidence": {
+   "proposed requirement": [
+    "test_p4_gaps_f.TestHeartbeatGpsValid.test_follows_the_latest_heartbeat"
+   ]
+  },
+  "boundaries": [
+   "byte 1 0x80 / byte 2 0x00; byte 1 0x7F / byte 2 0xFF; back to 0x80",
+   "Android stats flag untestable here (JNI needs a JVM)"
+  ],
+  "checks": [
+   "test_p4_gaps_f.TestHeartbeatGpsValid.test_follows_the_latest_heartbeat"
+  ]
+ },
+ {
+  "id": "REQ-P4F-MIN-MESSAGE-LENGTH",
+  "statement": "A heartbeat under 7 bytes and an ownship report under 28 bytes are counted in frames[] and otherwise ignored.",
+  "source": "GDL 90 ICD 3.1 and 3.4 message lengths",
+  "evidence": {
+   "independent": [
+    "test_p4_gaps_f.TestMinimumMessageLength.test_heartbeat",
+    "test_p4_gaps_f.TestMinimumMessageLength.test_ownship_report"
+   ]
+  },
+  "boundaries": [
+   "heartbeat 6 and 7 bytes",
+   "ownship 27 and 28 bytes"
+  ],
+  "checks": [
+   "test_p4_gaps_f.TestMinimumMessageLength.test_heartbeat",
+   "test_p4_gaps_f.TestMinimumMessageLength.test_ownship_report"
+  ]
+ },
+ {
+  "id": "REQ-P4F-FRAME-LENGTH-LIMIT",
+  "statement": "A frame is at most 1024 unstuffed bytes (FCS included); longer chunks count in crc_bad and are ignored; with relay on every valid frame up to the limit is relayed whole and byte-exact.",
+  "source": "gap list (proposed); core/sbcore.h relay",
+  "evidence": {
+   "proposed requirement": [
+    "test_p4_gaps_f.TestFrameLengthLimit.test_1024_and_1025",
+    "test_p4_gaps_f.TestFrameLengthLimit.test_relay_of_a_maximum_frame_of_escapes"
+   ]
+  },
+  "boundaries": [
+   "1024 and 1025 bytes",
+   "1025 whose first 1024 pass the FCS",
+   "1024-byte frame of 0x7D/0x7E relayed"
+  ],
+  "checks": [
+   "test_p4_gaps_f.TestFrameLengthLimit.test_1024_and_1025",
+   "test_p4_gaps_f.TestFrameLengthLimit.test_relay_of_a_maximum_frame_of_escapes"
+  ]
+ },
+ {
+  "id": "REQ-P4F-STREAM-GAP",
+  "statement": "A new stream starts on the first datagram and after more than 10 s of silence; exactly 10 s continues the stream (an encrypted frame then is a mid-stream switch, no re-enable).",
+  "source": "core/sbcore.h sb_stream_starts, sb_wants_enable; SPECIFICATION-DECISIONS 6 'more than'; 10 s proposed",
+  "evidence": {
+   "proposed requirement": [
+    "test_p4_gaps_f.TestStreamGap.test_gap_boundary"
+   ]
+  },
+  "boundaries": [
+   "gap 10.0 s and the next double above (110.0 vs nextafter(110.0))"
+  ],
+  "checks": [
+   "test_p4_gaps_f.TestStreamGap.test_gap_boundary"
+  ]
+ },
+ {
+  "id": "REQ-P4F-FEED-RETURN",
+  "statement": "sb_feed returns the number of relayed frames: 0 with relay off, 0 for a datagram from another source than sentry_ip.",
+  "source": "core/sbcore.h sb_feed",
+  "evidence": {
+   "documented requirement": [
+    "test_p4_gaps_f.TestFeedReturn.test_relay_off_and_other_source"
+   ]
+  },
+  "boundaries": [
+   "relay off with valid frames",
+   "relay on, other IP",
+   "relay on, Sentry: 2"
+  ],
+  "checks": [
+   "test_p4_gaps_f.TestFeedReturn.test_relay_off_and_other_source"
+  ]
+ },
+ {
+  "id": "REQ-P4F-MODE-LOG",
+  "statement": "Mode change log lines: WARNING 'came up in' after a gap or at start, 'switched to' mid-stream; 'Sentry is back in compatibility (public) mode' on return; nothing for unknown to public.",
+  "source": "bridge.py reference text (gap list: proposed to document)",
+  "evidence": {
+   "proposed requirement": [
+    "test_p4_gaps_f.TestModeLog.test_transitions"
+   ]
+  },
+  "boundaries": [
+   "unknown->public, public->encrypted, encrypted->public, encrypted after gap, encrypted first"
+  ],
+  "checks": [
+   "test_p4_gaps_f.TestModeLog.test_transitions"
+  ]
+ },
+ {
+  "id": "REQ-P4F-STATUS-SUMMARY",
+  "statement": "Status line mode=, dgrams=, frames[ID:count ...] (non-zero IDs, two upper-case hex digits, ascending, single spaces), positioned=P (uat U) with P the used, positioned, not-lost targets.",
+  "source": "docs/Command-Line.md status line example (mode, dgrams, positioned, uat); core/sbcore.h sb_summary; frames[] and the lost/unpositioned rule are not documented (proposed)",
+  "evidence": {
+   "documented requirement": [
+    "test_p4_gaps_f.TestStatusSummary.test_positioned_counts"
+   ],
+   "proposed requirement": [
+    "test_p4_gaps_f.TestStatusSummary.test_frame_list",
+    "test_p4_gaps_f.TestStatusSummary.test_lost_and_unpositioned_not_counted"
+   ]
+  },
+  "boundaries": [
+   "no targets",
+   "one heartbeat",
+   "ID FF",
+   "two IDs fed out of order",
+   "one positioned UAT target",
+   "lost 1090 target"
+  ],
+  "checks": [
+   "test_p4_gaps_f.TestStatusSummary.test_frame_list",
+   "test_p4_gaps_f.TestStatusSummary.test_positioned_counts",
+   "test_p4_gaps_f.TestStatusSummary.test_lost_and_unpositioned_not_counted"
+  ]
+ },
+ {
+  "id": "REQ-P4F-SUMMARY-TRUNCATION",
+  "statement": "With a short buffer sb_summary writes a NUL-terminated prefix within cap. The return value is an owner decision and is not checked.",
+  "source": "gap list (proposed; return value: owner decision)",
+  "evidence": {
+   "proposed requirement": [
+    "test_p4_gaps_f.TestSummaryTruncation.test_prefix_within_cap"
+   ]
+  },
+  "boundaries": [
+   "every cap 1 to full length + 2"
+  ],
+  "checks": [
+   "test_p4_gaps_f.TestSummaryTruncation.test_prefix_within_cap"
+  ]
+ },
+ {
+  "id": "REQ-P4F-TARGET-AT-RANGE",
+  "statement": "sb_target_at returns NULL for i < 0 and i >= SB_MAX_TARGETS.",
+  "source": "core/sbcore.h sb_target_at",
+  "evidence": {
+   "documented requirement": [
+    "test_p4_gaps_f.TestTargetAtRange.test_bounds"
+   ]
+  },
+  "boundaries": [
+   "INT_MIN, -1, 0, N-1, N, N+1, INT_MAX for N 1024 and 256"
+  ],
+  "checks": [
+   "test_p4_gaps_f.TestTargetAtRange.test_bounds"
+  ]
+ },
+ {
+  "id": "REQ-P4F-HELPER-RETURN-VALUES",
+  "statement": "sb_parse_announce returns -1 for every rejection; sb_parse_ref and sb_parse_ipv4 1 or 0; sb_wants_enable exactly 1 when due, 0 otherwise.",
+  "source": "core/sbcore.h; sb_wants_enable exactly 1 proposed",
+  "evidence": {
+   "documented requirement": [
+    "test_p4_gaps_f.TestHelperReturnValues.test_parse_announce_rejections",
+    "test_p4_gaps_f.TestHelperReturnValues.test_parse_ref_and_ipv4"
+   ],
+   "proposed requirement": [
+    "test_p4_gaps_f.TestHelperReturnValues.test_wants_enable_values"
+   ]
+  },
+  "boundaries": [
+   "not an object, no GDL90 object, no port, no digits, port 0 and 65536 (number and string)",
+   "ports 1 and 65535"
+  ],
+  "checks": [
+   "test_p4_gaps_f.TestHelperReturnValues.test_parse_announce_rejections",
+   "test_p4_gaps_f.TestHelperReturnValues.test_parse_ref_and_ipv4",
+   "test_p4_gaps_f.TestHelperReturnValues.test_wants_enable_values"
+  ]
+ },
+ {
+  "id": "REQ-P4F-CALLSIGN-CHARSET",
+  "statement": "SBS, aircraft.json flight and flight-log call signs hold only A-Z and 0-9; spaces and '.' are dropped.",
+  "source": "GDL 90 ICD 3.5.1.11 for the Traffic Report; for the feeds and log no document states it (core/sbcore.h does not say 'as in a Traffic Report'): proposed",
+  "evidence": {
+   "independent": [
+    "test_p4_gaps_f.TestCallsignCharset.test_traffic_report"
+   ],
+   "proposed requirement": [
+    "test_p4_gaps_f.TestCallsignCharset.test_feeds_and_log"
+   ]
+  },
+  "boundaries": [
+   "UAT call sign 'AB.C D' (inner space and '.')"
+  ],
+  "checks": [
+   "test_p4_gaps_f.TestCallsignCharset.test_traffic_report",
+   "test_p4_gaps_f.TestCallsignCharset.test_feeds_and_log"
+  ]
+ },
+ {
+  "id": "REQ-P4F-SBS-TRACK-RANGE",
+  "statement": "The SBS track is a whole number 0-359; a track rounding to 360 is written 0.",
+  "source": "SBS-1 format (whole degrees); range proposed",
+  "evidence": {
+   "proposed requirement": [
+    "test_p4_gaps_f.TestSbsTrackRange.test_near_north"
+   ]
+  },
+  "boundaries": [
+   "about 359.40, 359.499, 359.501, 359.70 degrees",
+   "exactly 359.5 unreachable with integer velocity components"
+  ],
+  "checks": [
+   "test_p4_gaps_f.TestSbsTrackRange.test_near_north"
+  ]
+ },
+ {
+  "id": "REQ-P4F-SBS-MSG4",
+  "statement": "An airborne reported target gets MSG,4 whenever a speed, track or vertical rate is fresh, each on its own, whatever its value.",
+  "source": "core/sbcore.h sb_sbs_lines",
+  "evidence": {
+   "documented requirement": [
+    "test_p4_gaps_f.TestSbsMsg4.test_each_field_alone"
+   ]
+  },
+  "boundaries": [
+   "only vertical rate 0",
+   "only ground speed 0 kt (UAT, no track)",
+   "not constructible: ground speed of 5 kt alone, true track alone (no velocity format carries one without the other)"
+  ],
+  "checks": [
+   "test_p4_gaps_f.TestSbsMsg4.test_each_field_alone"
+  ]
+ },
+ {
+  "id": "REQ-P4F-FLIGHT-POINTS",
+  "statement": "sb_flight_points logs a reported target within 10 NM inclusive and writes a traffic altitude exactly stale_s old.",
+  "source": "core/sbcore.h SB_FLIGHT_NM; SPECIFICATION-DECISIONS 4 and 6",
+  "evidence": {
+   "documented requirement": [
+    "test_p4_gaps_f_export.TestFlightPointsAltitudeAge.test_altitude_exactly_stale"
+   ]
+  },
+  "boundaries": [
+   "altitude age 15 s less one ulp, exactly 15 s, plus one ulp",
+   "10 NM: no input lies exactly on it; nearest sides already in test_p4_flightlog.TestTrafficRadius"
+  ],
+  "checks": [
+   "test_p4_gaps_f_export.TestFlightPointsAltitudeAge.test_altitude_exactly_stale",
+   "test_p4_flightlog.TestTrafficRadius.test_nearest_inside_and_outside"
+  ]
+ },
+ {
+  "id": "REQ-P4F-FLIGHT-LOG-PARSING",
+  "statement": "sb_flight_export accepts only lines with exactly the documented fields and valid values (utc digits, <= 12 chars, MIN <= utc < MAX; id six upper-case hex digits after optional '~'; call sign 0-8 of A-Z0-9; lat/lon syntax, <= 12 chars, |lat| <= 90, |lon| <= 180; alt empty or integer <= 6 chars); any other line yields no point.",
+  "source": "core/sbcore.h (line formats, utc range, malformed lines skipped); field syntax and limits proposed",
+  "evidence": {
+   "documented requirement": [
+    "test_p4_gaps_f_export.TestFlightLogParsing.test_utc_range",
+    "test_p4_gaps_f_export.TestFlightLogParsing.test_field_count",
+    "test_p4_gaps_f_export.TestFlightLogParsing.test_id",
+    "test_p4_gaps_f_export.TestFlightLogParsing.test_skipped_line_of_an_existing_track"
+   ],
+   "proposed requirement": [
+    "test_p4_gaps_f_export.TestFlightLogParsing.test_utc_syntax",
+    "test_p4_gaps_f_export.TestFlightLogParsing.test_id_lower_case",
+    "test_p4_gaps_f_export.TestFlightLogParsing.test_callsign",
+    "test_p4_gaps_f_export.TestFlightLogParsing.test_number_syntax",
+    "test_p4_gaps_f_export.TestFlightLogParsing.test_number_length",
+    "test_p4_gaps_f_export.TestFlightLogParsing.test_coordinate_range",
+    "test_p4_gaps_f_export.TestFlightLogParsing.test_altitude"
+   ]
+  },
+  "boundaries": [
+   "utc MIN-1, MIN, MAX-1, MAX; 12 and 13 chars with leading zeros",
+   "call sign 8 and 9 chars",
+   "lat/lon 12 and 13 chars",
+   "lat +/-90, lon +/-180 and one millionth beyond",
+   "O 4/5/6 and T 6/7/8 fields",
+   "invalid T for an existing track"
+  ],
+  "checks": [
+   "test_p4_gaps_f_export.TestFlightLogParsing.test_utc_range",
+   "test_p4_gaps_f_export.TestFlightLogParsing.test_utc_syntax",
+   "test_p4_gaps_f_export.TestFlightLogParsing.test_field_count",
+   "test_p4_gaps_f_export.TestFlightLogParsing.test_id",
+   "test_p4_gaps_f_export.TestFlightLogParsing.test_id_lower_case",
+   "test_p4_gaps_f_export.TestFlightLogParsing.test_callsign",
+   "test_p4_gaps_f_export.TestFlightLogParsing.test_number_syntax",
+   "test_p4_gaps_f_export.TestFlightLogParsing.test_number_length",
+   "test_p4_gaps_f_export.TestFlightLogParsing.test_coordinate_range",
+   "test_p4_gaps_f_export.TestFlightLogParsing.test_altitude",
+   "test_p4_gaps_f_export.TestFlightLogParsing.test_skipped_line_of_an_existing_track"
+  ]
+ },
+ {
+  "id": "REQ-P4F-EXPORT-TIMESTAMPS",
+  "statement": "Every GPX time and the document name carry the correct UTC date and time for every second 2000-01-01 to 2999-12-31.",
+  "source": "GPX 1.1 xsd:dateTime; core/sbcore.h utc range",
+  "evidence": {
+   "independent": [
+    "test_p4_gaps_f_export.TestExportTimestamps.test_every_day",
+    "test_p4_gaps_f_export.TestExportTimestamps.test_boundary_days_and_document_name"
+   ]
+  },
+  "boundaries": [
+   "every day 2000-01-01..2999-12-31 at a varying time of day",
+   "00:00:00 and 23:59:59 on month ends, 2000-03-01..07, 2100/2400/2800-03-01, 2999-12-31 (trkpt time, GPX metadata name, KML Document name)"
+  ],
+  "checks": [
+   "test_p4_gaps_f_export.TestExportTimestamps.test_every_day",
+   "test_p4_gaps_f_export.TestExportTimestamps.test_boundary_days_and_document_name"
+  ]
+ },
+ {
+  "id": "REQ-P4F-EXPORT-TRACK-NAMES",
+  "statement": "A traffic track is named '<callsign> <id>' with the first non-empty call sign logged, '<id>' without one.",
+  "source": "gap list (proposed)",
+  "evidence": {
+   "proposed requirement": [
+    "test_p4_gaps_f_export.TestExportTrackNames.test_names"
+   ]
+  },
+  "boundaries": [
+   "1-character call sign then a different one",
+   "empty then 'AB'",
+   "none"
+  ],
+  "checks": [
+   "test_p4_gaps_f_export.TestExportTrackNames.test_names"
+  ]
+ },
+ {
+  "id": "REQ-P4F-EXPORT-SEGMENTS",
+  "statement": "A new segment starts after a gap of more than 60 s or at an earlier time; equal whole seconds stay in one segment.",
+  "source": "core/sbcore.h SB_FLIGHT_GAP_S; equal and earlier times proposed",
+  "evidence": {
+   "documented requirement": [
+    "test_p4_gaps_f_export.TestExportSegments.test_gap_60_and_61"
+   ],
+   "proposed requirement": [
+    "test_p4_gaps_f_export.TestExportSegments.test_equal_and_earlier_times"
+   ]
+  },
+  "boundaries": [
+   "gaps 60, 61",
+   "gaps 0, -1"
+  ],
+  "checks": [
+   "test_p4_gaps_f_export.TestExportSegments.test_gap_60_and_61",
+   "test_p4_gaps_f_export.TestExportSegments.test_equal_and_earlier_times"
+  ]
+ },
+ {
+  "id": "REQ-P4F-EXPORT-COORDINATES",
+  "statement": "GPX writes longitude 180 as -180; every KML coordinate is lon,lat,alt in metres (one decimal, 0.0 when unknown), including the repeat that closes a one-point final segment.",
+  "source": "GPX 1.1 longitudeType; KML 2.2; SPECIFICATION-DECISIONS 6; one decimal / 0.0 proposed",
+  "evidence": {
+   "independent": [
+    "test_p4_gaps_f_export.TestExportCoordinates.test_gpx_longitude_180",
+    "test_p4_gaps_f_export.TestExportCoordinates.test_kml_altitude_metres"
+   ],
+   "proposed requirement": [
+    "test_p4_gaps_f_export.TestExportCoordinates.test_kml_altitude_text"
+   ]
+  },
+  "boundaries": [
+   "longitude exactly 180 (O and T)",
+   "final single point at 1000 ft (304.8 m), unknown altitude"
+  ],
+  "checks": [
+   "test_p4_gaps_f_export.TestExportCoordinates.test_gpx_longitude_180",
+   "test_p4_gaps_f_export.TestExportCoordinates.test_kml_altitude_metres",
+   "test_p4_gaps_f_export.TestExportCoordinates.test_kml_altitude_text"
+  ]
+ },
+ {
+  "id": "REQ-P4F-JSON-WHITESPACE",
+  "statement": "Announcements and settings accept JSON insignificant whitespace (space, tab, CR, LF) before the object and between tokens.",
+  "source": "RFC 8259 section 2",
+  "evidence": {
+   "independent": [
+    "test_p4_gaps_f_export.TestJsonWhitespace.test_announcement",
+    "test_p4_gaps_f_export.TestJsonWhitespace.test_settings"
+   ]
+  },
+  "boundaries": [
+   "tab, CR, LF, space at the start, before colons, around every token"
+  ],
+  "checks": [
+   "test_p4_gaps_f_export.TestJsonWhitespace.test_announcement",
+   "test_p4_gaps_f_export.TestJsonWhitespace.test_settings"
+  ]
+ },
+ {
+  "id": "REQ-P4F-ANNOUNCE-STRUCTURE",
+  "statement": "An announcement is accepted only when its first non-whitespace character is '{'; a string value equal to a key name is not the key. Lenient results on non-JSON such as {\"\"GDL90\":...} are an owner decision (not checked).",
+  "source": "RFC 8259; core/sbcore.h sb_parse_announce; docs/Sentry-Protocol.md example",
+  "evidence": {
+   "independent": [
+    "test_p4_gaps_f_export.TestAnnounceStructure.test_structure"
+   ]
+  },
+  "boundaries": [
+   "leading 'x' and '['",
+   "App value 'GDL90' with and without a GDL90 key"
+  ],
+  "checks": [
+   "test_p4_gaps_f_export.TestAnnounceStructure.test_structure"
+  ]
+ },
+ {
+  "id": "REQ-P4F-ANNOUNCE-APP-NAME",
+  "statement": "app always holds a NUL-terminated printable-ASCII string without backslash, empty when rejected; \\uXXXX is exactly four hex digits (either case), kept when printable ASCII; an incomplete or non-hex \\u is dropped and the following characters kept; NUL is never a hex digit; '~' is kept.",
+  "source": "core/sbcore.h sb_parse_announce; RFC 8259 section 7; invalid-escape handling and empty-when-rejected proposed (tools/libfuzzer/fuzz_helpers.c cited, not in this copy)",
+  "evidence": {
+   "independent": [
+    "test_p4_gaps_f_export.TestAnnounceAppName.test_rfc_escapes"
+   ],
+   "documented requirement": [
+    "test_p4_gaps_f_export.TestAnnounceAppName.test_printable_ascii_only"
+   ],
+   "proposed requirement": [
+    "test_p4_gaps_f_export.TestAnnounceAppName.test_invalid_escapes",
+    "test_p4_gaps_f_export.TestAnnounceAppName.test_incomplete_escape_at_end_of_string",
+    "test_p4_gaps_f_export.TestAnnounceAppName.test_rejected_clears_app"
+   ]
+  },
+  "boundaries": [
+   "\\u0041 + '1', \\u0039, \\u004A/\\u004a",
+   "\\uZZZZ, \\u + NUL + 0041, X\\u12 at end of string",
+   "A~B",
+   "rejected input with pre-filled buffer, app_cap 1 and 64",
+   "app_cap 1, 2, 4, 64",
+   "'App ending in A at the end of the data' not checked: not defined precisely enough to derive an expected value"
+  ],
+  "checks": [
+   "test_p4_gaps_f_export.TestAnnounceAppName.test_rfc_escapes",
+   "test_p4_gaps_f_export.TestAnnounceAppName.test_printable_ascii_only",
+   "test_p4_gaps_f_export.TestAnnounceAppName.test_invalid_escapes",
+   "test_p4_gaps_f_export.TestAnnounceAppName.test_incomplete_escape_at_end_of_string",
+   "test_p4_gaps_f_export.TestAnnounceAppName.test_rejected_clears_app"
+  ]
+ },
+ {
+  "id": "REQ-P4F-POWER-SAVINGS",
+  "statement": "sb_power_savings_on returns 1 for literal true, 0 for false, -1 otherwise; the literal may end the data; 'tru'/'fals' give -1.",
+  "source": "core/sbcore.h ('1, 0, or -1'); RFC 8259 literals; literal at end of data proposed",
+  "evidence": {
+   "independent": [
+    "test_p4_gaps_f_export.TestPowerSavings.test_partial_literals"
+   ],
+   "proposed requirement": [
+    "test_p4_gaps_f_export.TestPowerSavings.test_literal_at_end_of_data"
+   ]
+  },
+  "boundaries": [
+   "data and len ending right after true/false",
+   "tru} and fals}",
+   "len cutting true/false one byte short"
+  ],
+  "checks": [
+   "test_p4_gaps_f_export.TestPowerSavings.test_partial_literals",
+   "test_p4_gaps_f_export.TestPowerSavings.test_literal_at_end_of_data"
+  ]
+ },
+ {
+  "id": "REQ-P4F-GHOST-HINT",
+  "statement": "Without an Ownship ICAO the hint is logged once after 10 consecutive ticks with an address type 0 or 2 target within 0.2 NM and 300 ft, ownship NACp 7 or better (NIC not required), both altitudes known; a tick outside restarts the count; address types 1, 3, 4 never trigger it.",
+  "source": "SPECIFICATION-DECISIONS 2 and 6; docs/Command-Line.md",
+  "evidence": {
+   "documented requirement": [
+    "test_p4_gaps_f.TestGhostHint.test_address_types",
+    "test_p4_gaps_f.TestGhostHint.test_ownship_conditions",
+    "test_p4_gaps_f.TestGhostHint.test_restart_after_a_tick_outside"
+   ]
+  },
+  "boundaries": [
+   "address types 2 (UAT q2, DF18 CF2), 3 (UAT q3), 4 (UAT q4)",
+   "NIC 0 with NACp 8",
+   "ownship altitude invalid",
+   "target altitude unknown",
+   "1 close, 1 away, 9 vs 10 close",
+   "0.2 NM: nearest sides already in test_p4_ownship.TestGhostHint.test_distance"
+  ],
+  "checks": [
+   "test_p4_gaps_f.TestGhostHint.test_address_types",
+   "test_p4_gaps_f.TestGhostHint.test_ownship_conditions",
+   "test_p4_gaps_f.TestGhostHint.test_restart_after_a_tick_outside",
+   "test_p4_ownship.TestGhostHint.test_distance"
+  ]
+ },
+ {
+  "id": "REQ-P4F-CALLOUT-BOUNDARIES",
+  "statement": "A target is called within 2 NM inclusive with an altitude no older than stale_s (exactly stale_s counts); re-armed only beyond 3 NM; without an Ownship ICAO a target within 0.2 NM and 300 ft is skipped.",
+  "source": "core/sbcore.h callouts; SPECIFICATION-DECISIONS 4 and 6",
+  "evidence": {
+   "documented requirement": [
+    "test_p4_gaps_f.TestCalloutAltitudeAge.test_altitude_exactly_stale"
+   ]
+  },
+  "boundaries": [
+   "altitude age 15 s less one ulp, exactly, plus one ulp",
+   "2.0, 3.0, 0.2 NM: no input lies exactly on them; nearest sides already in test_p4_callouts"
+  ],
+  "checks": [
+   "test_p4_gaps_f.TestCalloutAltitudeAge.test_altitude_exactly_stale",
+   "test_p4_callouts.TestCalloutDistanceBoundary.test_nearest_inside_and_outside",
+   "test_p4_callouts.TestCalloutClearing.test_distance_clearing",
+   "test_p4_callouts.TestOwnTransponderSuppression.test_distance_boundary"
+  ]
+ }
+]

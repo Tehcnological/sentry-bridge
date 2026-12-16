@@ -43,10 +43,25 @@ static void on_emit(void *ctx, const uint8_t *f, size_t len) {
     check_frame(f, len, msg, sizeof msg);
 }
 
+/* Semantic invariants of a Traffic Report, from the GDL 90 ICD Rev A section 3.5.1 (verification/vectors). */
+static void check_report(const uint8_t *m) {
+    uint32_t lat = (uint32_t)m[5] << 16 | (uint32_t)m[6] << 8 | m[7];
+    unsigned vv = (unsigned)(m[15] & 0xF) << 8 | m[16], i;   /* m[0] is the Message ID */
+    if ((m[1] & 0xF) > 5) abort();                              /* address types 0-5 (3.5.1.2) */
+    if (lat > 0x400000 && lat < 0xC00000) abort();              /* latitude within +/-90 degrees (3.5.1.3) */
+    if ((m[13] >> 4) > 11 || (m[13] & 0xF) > 11) abort();       /* NIC and NACp 0-11 (Table 10) */
+    if ((vv >= 0x1FF && vv <= 0x7FF) || (vv >= 0x801 && vv <= 0xE01)) abort(); /* unused codes (3.5.1.8) */
+    if (m[18] > 39) abort();                                    /* emitter category 0-39 (3.5.1.10) */
+    for (i = 19; i < 27; i++)                                   /* call sign characters (3.5.1.11) */
+        if (!((m[i] >= '0' && m[i] <= '9') || (m[i] >= 'A' && m[i] <= 'Z') || m[i] == ' ')) abort();
+    if ((m[27] >> 4) > 6 || (m[27] & 0xF)) abort();             /* emergency 0-6, spare zero (3.5.1.12) */
+}
+
 static void on_tick(void *ctx, const uint8_t *f, size_t len) {
     uint8_t msg[SB_MAX_FRAME];
     (void)ctx;
     if (len > SB_MAX_FRAME || check_frame(f, len, msg, sizeof msg) != 28 || msg[0] != 0x14) abort();
+    check_report(msg);
 }
 
 static void on_log(void *ctx, const char *msg) {
@@ -112,6 +127,17 @@ static void uat_block(sb_bridge *b, script *s, double now) {
     if (2 * errors <= nroots &&
         (!sb_uat_correct(msg + 4, n, data, &nerr) || nerr != errors || memcmp(data, clean, dn))) abort();
     feed_message(b, msg, 4 + n, now);
+}
+
+/* One table entry per identity (address type and address); checked at each tick, the scan is quadratic. */
+static void check_unique(const sb_bridge *b) {
+    int i, j;
+    for (i = 0; i < SB_MAX_TARGETS; i++) {
+        if (!b->targets[i].used) continue;
+        for (j = i + 1; j < SB_MAX_TARGETS; j++)
+            if (b->targets[j].used && b->targets[j].icao == b->targets[i].icao &&
+                b->targets[j].addr_type == b->targets[i].addr_type) abort();
+    }
 }
 
 static void check_targets(const sb_bridge *b) {
@@ -180,6 +206,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             break;
         case 4: case 5:
             sb_tick(&b, now, on_tick, NULL);
+            check_unique(&b);
             break;
         case 6: { /* every summary truncation */
             size_t cap = next(&s) * 2u;

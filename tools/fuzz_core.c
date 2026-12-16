@@ -35,10 +35,13 @@ static const char *const json_seeds[] = {
 /* Each helper gets a heap copy of exactly len bytes, so ASan stops on any read past the end. */
 static void json_case(const char *text, size_t len) {
     char *copy = (char *)malloc(len ? len : 1), app[64];
+    int port, power;
     if (!copy) abort();
     memcpy(copy, text, len);
-    sb_parse_announce(copy, len, app, sizeof app);
-    sb_power_savings_on(copy, len);
+    port = sb_parse_announce(copy, len, app, sizeof app);
+    if (port != -1 && (port < 1 || port > 65535)) abort(); /* a port, or -1 */
+    power = sb_power_savings_on(copy, len);
+    if (power < -1 || power > 1) abort();                  /* 1, 0 or -1, never anything else */
     free(copy);
 }
 

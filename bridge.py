@@ -66,11 +66,14 @@ CALLOUT_NM, CALLOUT_FT = 2.0, 1000             # traffic callouts (sb_callouts):
 CALLOUT_CLEAR_NM, CALLOUT_CLEAR_FT = 3.0, 1500  # ...and again only after going past these
 MAX_LOCAL_REF_NM = 170.0       # airborne local CPR decode is valid within ~180 NM of ref
 MAX_GLOBAL_REF_NM = 300.0      # beyond 1090 radio range: a global fix farther from ownship is bad data
-# A one-message decode against ownship is ambiguous: an aircraft d NM away (180 < d <= 300) lands about
-# 360 - d NM away in the wrong zone, so only results this close can be trusted.
-MAX_REF_DECODE_NM = 360.0 - MAX_GLOBAL_REF_NM
 MAX_TARGET_KT = 900.0          # sanity limit between successive positions
 JUMP_SLACK_NM = 0.1            # ...plus this much, for CPR rounding and arrival jitter
+HEARTBEAT_S = 1.0              # GDL90 ICD 3.1: the heartbeat is sent once per second
+# Ownship integrity (NIC) and accuracy (NACp) each use needs (ICD Table 10; 0 is unknown), see own_for and
+# verification/SPECIFICATION-DECISIONS.md section 2
+OWN_REF_NIC = 1                # CPR reference and range plot: containment under 20 NM
+OWN_CALLOUT_NIC = OWN_CALLOUT_NACP = 5   # callouts: not degraded per the ICD's MFD recommendation (4 or lower)
+OWN_GHOST_NACP = 7             # the 0.2 NM ownship-ghost test: accuracy under 0.1 NM
 
 
 def fold_lon(lon):
@@ -93,26 +96,140 @@ STREAM_GAP_S = 10.0            # silence longer than this means the Sentry (or b
 ENABLE_RETRY_S = 20.0          # auto-enable: wait between attempts
 ENABLE_MAX_TRIES = 3
 
-# GDL90 emitter categories from ADS-B (typecode, CA)
+# GDL90 emitter categories (GDL 90 ICD Table 11) from ADS-B (typecode, CA): sets A, B, C are type codes 4, 3, 2
+# (EASA CS-ACNS Table 13). Reserved codes and set D have no category.
 _EMITTER = {
     (4, 1): 1, (4, 2): 2, (4, 3): 3, (4, 4): 4, (4, 5): 5, (4, 6): 6, (4, 7): 7,
     (3, 1): 9, (3, 2): 10, (3, 3): 11, (3, 4): 12, (3, 6): 14, (3, 7): 15,
-    (2, 1): 17, (2, 3): 18, (2, 4): 19, (2, 5): 19, (2, 6): 19, (2, 7): 19,
+    (2, 1): 17, (2, 2): 18, (2, 3): 19, (2, 4): 20, (2, 5): 21,
 }
 # NIC implied by position typecode when the integrity supplements are 0 (DO-260B 2.2.3.2.3.1.3).
-# Only TC 11 and 16 change with supplements (nic_for); surface TC 7-8 keep this conservative value.
+# TC 11, 16, 7 and 8 change with the supplements (nic_for).
 _NIC_BY_TC = {9: 11, 10: 10, 11: 8, 12: 7, 13: 6, 14: 5, 15: 4, 16: 2, 17: 1, 18: 0,
               20: 11, 21: 10, 22: 0, 5: 11, 6: 10, 7: 8, 8: 0}
 
 
-def nic_for(tc: int, version: int, sup_a: bool, sup_b: bool) -> int:
-    """NIC of a position message. TC 11 is NIC 9 instead of 8, and TC 16 NIC 3 instead of 2, when the
-    supplements say so: version 2 needs supplement-A (operational status) and supplement-B (ME bit 8 of
-    the position), version 1 has only the one supplement. Unknown version: the lower value."""
+def nic_for(tc: int, version: int, sup_a: bool, sup_b: bool, sup_c: bool = False) -> int:
+    """NIC of a position message (ICAO Doc 9871 B.2.3.10.6 and Table C-28). TC 11 is NIC 9 instead of 8, and
+    TC 16 NIC 3 instead of 2, when the supplements say so: version 2 needs supplement-A (operational status) and
+    supplement-B (ME bit 8 of the position), version 1 has only the one supplement. On the surface, TC 7 with
+    supplement-A is NIC 9 (version 2: with supplement-C 0), and version 2 gives TC 8 NIC 7, 6, 6 or 0 by
+    supplements A and C. An unknown version, or a combination no table lists, keeps the lower value."""
     nic = _NIC_BY_TC.get(tc, 8)
     if tc in (11, 16) and sup_a and (version == 1 or (version == 2 and sup_b)):
         nic += 1
+    if tc == 7 and sup_a and (version == 1 or (version == 2 and not sup_c)):
+        nic = 9
+    if tc == 8 and version == 2:
+        nic = (7 if sup_c else 6) if sup_a else (6 if sup_c else 0)
     return nic
+
+
+def modes_imf(body: bytes) -> int:
+    """ICAO/Mode A flag of a TIS-B or ADS-R message (Doc 9871 C.3.4, C.4.4), as the C core's modes_imf: 1 when
+    the AA field is not an ICAO address. ME bit 8 of an airborne position, 21 of a surface position, 9 of a
+    velocity, 56 of an ADS-R operational status; none in identification (ADS-R TC 28 and 29 are not decoded)."""
+    me = int.from_bytes(body[4:11], "big")
+    tc, adsr = body[4] >> 3, body[0] & 7 == 6
+    bit = (21 if 5 <= tc <= 8 else 8 if 9 <= tc <= 18 or 20 <= tc <= 22 else 9 if tc == 19
+           else 56 if adsr and tc == 31 else 0)
+    return (me >> (56 - bit)) & 1 if bit else 0
+
+
+def cpr_nl(lat: float) -> int:
+    """Longitude zones at a latitude (sbd_nl). DO-260B A.1.7.2: NL(+-87) = 2, NL = 1 only beyond."""
+    if abs(lat) <= 1e-08:   # NL(0) = 59; this close to 0 the formula's rounding is not reliable
+        return 59
+    if abs(lat) == 87:
+        return 2
+    if lat > 87 or lat < -87:
+        return 1
+    a = 1 - math.cos(math.pi / (2 * 15))
+    b = math.pow(math.cos(math.pi / 180 * abs(lat)), 2)
+    return math.floor(2 * math.pi / math.acos(1 - a / b))
+
+
+def _cpr_fields(hexmsg: str):
+    """(odd, YZ, XZ) of a position message: ME bit 21, bits 22-38 and 39-55."""
+    me = int(hexmsg[8:22], 16)
+    return (me >> 34) & 1, ((me >> 17) & 0x1FFFF) / 131072.0, (me & 0x1FFFF) / 131072.0
+
+
+def cpr_pair(even: str, odd: str, t_even: float, t_odd: float, ref=None):
+    """(lat, lon) of the newer message of an even/odd pair, or None when the pair straddles an NL boundary.
+    Airborne (sbd_cpr_global) without ref; surface (sbd_cpr_surface) with ref, which picks the hemisphere
+    and the 90-degree longitude quadrant (None when ref is not finite)."""
+    if ref is not None and not (math.isfinite(ref[0]) and math.isfinite(ref[1])):
+        return None
+    _, yz0, xz0 = _cpr_fields(even)
+    _, yz1, xz1 = _cpr_fields(odd)
+    span = 360.0 if ref is None else 90.0
+    j = math.floor(59 * yz0 - 60 * yz1 + 0.5)
+    lat0 = (span / 60) * (j % 60 + yz0)
+    lat1 = (span / 59) * (j % 59 + yz1)
+    if ref is None:
+        lat0 = lat0 - 360 if lat0 >= 270 else lat0
+        lat1 = lat1 - 360 if lat1 >= 270 else lat1
+    else:   # northern solutions, 0 to 90; the southern ones are 90 lower: the one nearer the reference
+        lat0 = lat0 - 90 if abs(lat0 - 90 - ref[0]) < abs(lat0 - ref[0]) else lat0
+        lat1 = lat1 - 90 if abs(lat1 - 90 - ref[0]) < abs(lat1 - ref[0]) else lat1
+    if cpr_nl(lat0) != cpr_nl(lat1):
+        return None
+    if t_even > t_odd:
+        lat, nl, xz = lat0, cpr_nl(lat0), xz0
+        ni = max(nl, 1)
+    else:
+        lat, nl, xz = lat1, cpr_nl(lat1), xz1
+        ni = max(nl - 1, 1)
+    m = math.floor(xz0 * (nl - 1) - xz1 * nl + 0.5)
+    lon = (span / ni) * (m % ni + xz)
+    if ref is None:
+        return lat, lon - 360 if lon > 180 else lon
+    best, out = 360.0, 0.0
+    for k in range(4):   # four solutions 90 degrees apart: the one nearest the reference around the circle
+        c = lon + 90 * k
+        d = abs((c - ref[1] + 180) % 360.0 - 180)
+        if d < best:
+            best, out = d, (c - 360 if c > 180 else c)
+    return lat, out
+
+
+def odd_time(t, hexmsg: str) -> float:
+    """The odd half's time for the pair decode (sbcore.c odd_time): on a tie the message just received is newer."""
+    return t.odd[1] - 1 if t.even[1] == t.odd[1] and not _cpr_fields(hexmsg)[0] else t.odd[1]
+
+
+def cpr_local(hexmsg: str, span: float, lat_ref: float, lon_ref: float):
+    """(lat, lon) of one message near a reference (sbd_cpr_local): span 360 airborne, 90 surface."""
+    f, yz, xz = _cpr_fields(hexmsg)
+    dlat = span / 59 if f else span / 60
+    lat = dlat * (math.floor(0.5 + lat_ref / dlat - yz) + yz)
+    ni = cpr_nl(lat) - f
+    dlon = span / ni if ni > 0 else span
+    return lat, fold_lon(dlon * (math.floor(0.5 + lon_ref / dlon - xz) + xz))
+
+
+SURE_NM = 360.0 - MAX_GLOBAL_REF_NM   # an airborne alias inside radio range is at least this far
+
+
+def newcomer_nm(hexmsg: str, ref):
+    """(distance, sure): a newcomer's distance from the reference, for admission only (sbcore.c newcomer_nm). One
+    position message decoded against it gives the candidate nearest the reference, so the newcomer is at least
+    that far; it is that far when within half a CPR zone (180 NM airborne, 45 NM surface), else one zone farther.
+    sure: airborne and under SURE_NM, as an alias would lie beyond radio range. Never reported (O2). Infinite
+    without a position. A UAT newcomer is positioned at once, so it never needs the tier (sbcore.c newcomer_nm)."""
+    tc = int(hexmsg[8:10], 16) >> 3
+    air = 9 <= tc <= 18 or 20 <= tc <= 22
+    if air:
+        lat, lon = cpr_local(hexmsg, 360.0, *ref)
+    elif 5 <= tc <= 8:
+        lat, lon = cpr_local(hexmsg, 90.0, *ref)
+    else:
+        return math.inf, False
+    if not -90 <= lat <= 90:   # a decode no position passes (_accept) tells nothing
+        return math.inf, False
+    d = dist_nm(ref[0], ref[1], lat, lon)
+    return d, air and d < SURE_NM
 
 
 def dist_nm(lat1, lon1, lat2, lon2) -> float:
@@ -154,10 +271,15 @@ class Target:
     vs_t: float = 0.0
     adsb_version: int = -1      # from operational status; -1 until one arrives
     nic_sup_a: bool = False     # NIC supplement-A, from operational status
+    nic_sup_c: bool = False     # NIC supplement-C (surface, version 2), from operational status
+    nic_sup_b: bool = False     # ADS-R NIC supplement-B (version 2), from its airborne operational status
+    sure: int = 0               # rule 4 (SPECIFICATION-DECISIONS section 7): the reference (1 ownship, 2 fixed)
+                                # the latest position message placed this target airborne under SURE_NM of; else 0
     last_seen: float = 0.0
     first_seen: float = 0.0     # when this table entry was created
     ref_nm: float = 0.0         # distance from the reference, cached for eviction scans; valid while
     ref_gen: int = 0            # this equals Bridge._ref_gen (0: never) and the position is unchanged
+    pos_hb: int = 0             # Bridge.heartbeats when the position was accepted
     even: tuple | None = None   # (hex, t)
     odd: tuple | None = None
     msgs: int = 0
@@ -202,13 +324,15 @@ class Bridge:
         self.stats = Stats()
         self.own_lat = self.own_lon = None
         self._ref_at, self._ref_gen = None, 0   # reference of the cached eviction distances
-        self._refuse_until = 0.0        # a crowded table turns newcomers away until then (see _target)
+        self._refuse_until = -math.inf  # a crowded table turns newcomers away until then (see _target)
         # Range plot: farthest direct position per 10-degree bearing sector, [0] 1090ES, [1] UAT (sb_range_nm)
         self.range_nm = [[0.0] * RANGE_SECTORS for _ in range(2)]
         self.own_alt = None
         self.own_trk = None             # track or heading from the last 0x0A, None when invalid
         self.own_t = 0.0
+        self.own_nic = self.own_nacp = 0   # of the available position: 0 unknown (12-15, unused, also 0)
         self.gps_valid = False
+        self.heartbeats = 0             # heartbeats received: the sender's clock for the position-jump gate
         self._ghost_hits: dict[tuple[int, int], int] = {}
         self._ghost_reported: set[tuple[int, int]] = set()
         # stream mode tracking
@@ -221,10 +345,29 @@ class Bridge:
         self._enable_last = -1e9
 
     # ----------------------------------------------------------- reference position
+    def own_for(self, now: float, min_nic: int = 0, min_nacp: int = 0) -> bool:
+        """Ownship position fit for one use: available, under 10 s old, NIC and NACp at least these."""
+        return (self.own_lat is not None and now - self.own_t <= 10
+                and self.own_nic >= min_nic and self.own_nacp >= min_nacp)
+
     def ref_position(self, now: float):
-        if self.own_lat is not None and now - self.own_t < 10:
+        if self.own_for(now, OWN_REF_NIC):
             return self.own_lat, self.own_lon
         return self.fixed_ref
+
+    def ref_source(self, now: float) -> int:
+        """Which reference ref_position gives: 1 ownship, 2 the fixed one, 0 none (sbcore.c ref_position)."""
+        return 1 if self.own_for(now, OWN_REF_NIC) else 2 if self.fixed_ref is not None else 0
+
+    def _note_estimate(self, t: Target, hexmsg: str, now: float):
+        """Rule 4 tier of a target without a position (sbcore.c note_estimate): each 1090ES position message
+        measures it against the reference in use, so the latest one decides, either way. A message without a
+        position, or no reference, changes nothing."""
+        src = self.ref_source(now)
+        if src:
+            d, sure = newcomer_nm(hexmsg, self.ref_position(now))
+            if d != math.inf:
+                t.sure = src if sure else 0
 
     def _note_range(self, band: int, lat: float, lon: float, now: float):
         """Called with every accepted position a target sent directly (DF17, DF18 CF 0/1, UAT qualifier 0, 1, 4)."""
@@ -239,7 +382,7 @@ class Bridge:
         """Flight log lines for one second, as sb_flight_points writes them: ownship, then each reported
         target within FLIGHT_NM. Empty without a GPS fix no older than 10 s, or when utc is outside FLIGHT_MIN_UTC
         to FLIGHT_MAX_UTC (a clock that was never set)."""
-        if self.own_lat is None or now - self.own_t >= 10 or not FLIGHT_MIN_UTC <= utc < FLIGHT_MAX_UTC:
+        if not self.own_for(now) or not FLIGHT_MIN_UTC <= utc < FLIGHT_MAX_UTC:   # any available position
             return ""
         sec = math.floor(utc)
         alt = "" if self.own_alt is None else str(self.own_alt)
@@ -256,7 +399,8 @@ class Bridge:
     def callouts(self, now: float) -> str:
         """Traffic callout lines to speak, as sb_callouts writes them: "Traffic, 2 o'clock, 1.5 miles, 500 feet
         above" for each target newly within CALLOUT_NM and CALLOUT_FT. Called about once a second."""
-        own = self.own_lat is not None and now - self.own_t < 10 and self.own_alt is not None and self.own_trk is not None
+        own = (self.own_for(now, OWN_CALLOUT_NIC, OWN_CALLOUT_NACP)
+               and self.own_alt is not None and self.own_trk is not None)
         out = ""
         for t in self.targets.values():
             if not _reported(t, now, self.stale_s):
@@ -270,7 +414,7 @@ class Bridge:
                 t.called = False
                 continue
             if t.called or d > CALLOUT_NM or abs(dalt) > CALLOUT_FT or (
-                    self.ownship_icao is None and d < 0.2 and abs(dalt) < 300):
+                    self.ownship_icao is None and d <= 0.2 and abs(dalt) <= 300):
                 continue    # without an Ownship ICAO, inside 0.2 NM and 300 ft is ownship's own transponder
             clock = round(((bearing_deg(self.own_lat, self.own_lon, t.lat, t.lon) - self.own_trk) % 360.0) / 30) % 12
             h = round(dalt / 100) * 100
@@ -301,11 +445,12 @@ class Bridge:
             self.stats.frames[mid] = self.stats.frames.get(mid, 0) + 1
             if mid == gdl90.MSG_HEARTBEAT and len(f.msg) >= 7:
                 self.gps_valid = gdl90.decode_heartbeat(f.msg)["gps_pos_valid"]
+                self.heartbeats += 1
                 self._set_mode("PUBLIC")
             elif mid == gdl90.MSG_UAV_ENCRYPTED:
                 self._set_mode("ENCRYPTED")
             elif mid == gdl90.MSG_OWNSHIP and len(f.msg) >= 28:
-                self._ownship(gdl90.decode_report(f.msg), now)
+                self._ownship(f.msg, now)
             elif mid == gdl90.MSG_UAV_TRAFFIC_RAW:
                 self._raw_modes(f.msg, now)
             elif mid == gdl90.MSG_UAV_UAT_RAW:
@@ -358,9 +503,10 @@ class Bridge:
         if addr_type is None or r.lat is None:
             self.stats.uat_skipped += 1
             return
-        if r.qualifier in (0, 2, 6) and self.ownship_icao is not None and r.address == self.ownship_icao:
+        if r.qualifier in (0, 2) and self.ownship_icao is not None and r.address == self.ownship_icao:
             return
-        t = self._target(addr_type, r.address, now)   # always positioned at once: it carries a position
+        # always positioned at once: it carries a position
+        t = self._target(addr_type, r.address, now, nm=lambda ref: (dist_nm(ref[0], ref[1], r.lat, r.lon), False))
         if t is None:
             return
         t.last_seen = now
@@ -375,24 +521,29 @@ class Bridge:
         alt = r.baro_alt_ft
         if alt is not None:
             t.alt_ft, t.alt_t = alt, now
+        elif r.alt_ft is None:   # altitude unavailable; a geometric altitude alone leaves the baro one
+            t.alt_ft = None
         t.airborne = r.airborne
         t.gs_kt, t.spd_type = r.gs_kt, 0
         if r.gs_kt is not None:
             t.gs_t = now
+        t.track_deg = r.track_deg
         if r.track_deg is not None:
-            t.track_deg, t.track_type, t.trk_t = r.track_deg, r.track_type, now
+            t.track_type, t.trk_t = r.track_type, now
         t.vs_fpm = r.vs_fpm if r.airborne else 0
         if t.vs_fpm is not None:
             t.vs_t = now
         if self._accept(t, r.lat, r.lon, now, None):
             t.lat, t.lon, t.pos_t, t.nic, t.lost, t.ref_gen = r.lat, r.lon, now, r.nic, False, 0
+            t.pos_hb = self.heartbeats
             self.stats.pos_decoded += 1
             if r.qualifier in (0, 1, 4):
                 self._note_range(1, r.lat, r.lon, now)
         else:
             self.stats.pos_rejected += 1
 
-    def _target(self, addr_type: int, icao: int, now: float, placed=lambda: True) -> Target | None:
+    def _target(self, addr_type: int, icao: int, now: float, placed=lambda: True,
+                nm=lambda ref: (math.inf, False)) -> Target | None:
         """The target for an address, or None when a full table turns a newcomer away (see below). A new
         one takes the lowest free slot. When all MAX_TARGETS are
         in use it replaces, in this order: a target not being reported (lost, stale, or never positioned
@@ -404,19 +555,26 @@ class Bridge:
         get a short window, or newcomers whose even and odd messages interleave would keep evicting
         each other before either has a pair. When the victim would be such a newcomer, in the table for less
         than MIN_RESIDENCE_S, the message is dropped instead, unless placed() says this one message positions
-        the newcomer at once: otherwise newcomers evict each other faster than any can pair, and above
-        MAX_TARGETS aircraft only those one message can place are ever shown (none without a reference)."""
+        the newcomer at once (UAT; a 1090ES target needs a pair): otherwise newcomers evict each other faster
+        than any can pair. When the victim would be a reported target, the farthest, a newcomer is admitted
+        only if nm(ref), its distance from the reference by this one message (newcomer_nm), is smaller:
+        otherwise far aircraft displace each other, crowd the table with targets that have no position yet,
+        and a near newcomer waits for a slot. A newcomer whose distance is sure still replaces a new target that
+        is not sure now (a possible alias of a far aircraft), and those go first among new targets. Sure now: the
+        latest position message placed it under SURE_NM of the reference in use (_note_estimate)."""
         key = (addr_type, icao)
         t = self.targets.get(key)
         if t is None:
+            ref, src = self.ref_position(now), self.ref_source(now)
+            est, sure = nm(ref) if ref is not None else (math.inf, False)
+            sure_now = lambda o: bool(src) and o.sure == src
             if len(self.targets) < MAX_TARGETS:
                 used = {other.slot for other in self.targets.values()}
                 slot = next(i for i in range(MAX_TARGETS) if i not in used)
             else:
                 # Turned-away aircraft keep sending: skip the full scan until the newest refusal's victim is due.
-                if now < self._refuse_until and not placed():
+                if now < self._refuse_until and not placed() and not sure:
                     return None
-                ref = self.ref_position(now)
                 if ref is not None and ref != self._ref_at:
                     self._ref_at, self._ref_gen = ref, self._ref_gen + 1
                 acquiring = lambda o: o.lat is None and now - o.first_seen < ACQUIRE_S
@@ -424,7 +582,7 @@ class Bridge:
 
                 def order(o):
                     if acquiring(o):
-                        return (1 if crowded else 3, o.first_seen, 0, o.slot)
+                        return (1 if crowded else 3, sure_now(o), o.first_seen, o.slot)   # unsure ones first
                     if o.lat is None or o.lost or now - o.pos_t > self.stale_s:
                         return (0, o.last_seen, 0, o.slot)
                     if ref is None:
@@ -435,8 +593,11 @@ class Bridge:
                         o.ref_nm, o.ref_gen = dist_nm(ref[0], ref[1], o.lat, o.lon), self._ref_gen
                     return (2, -o.ref_nm, o.last_seen, o.slot)
                 victim = min(self.targets.values(), key=order)
-                if crowded and acquiring(victim) and now - victim.first_seen < MIN_RESIDENCE_S and not placed():
+                if (crowded and acquiring(victim) and now - victim.first_seen < MIN_RESIDENCE_S and not placed()
+                        and not (sure and not sure_now(victim))):
                     self._refuse_until = victim.first_seen + MIN_RESIDENCE_S
+                    return None
+                if ref is not None and order(victim)[0] == 2 and not (est < victim.ref_nm):
                     return None
                 self._forget((victim.addr_type, victim.icao))
                 slot = victim.slot
@@ -449,11 +610,20 @@ class Bridge:
         self._ghost_hits.pop(key, None)
         self._ghost_reported.discard(key)
 
-    def _ownship(self, r: gdl90.Report, now: float):
-        # the 24-bit field reaches +-180 degrees; past +-90 is not a position
-        if r.lat is None or r.lon is None or abs(r.lat) > 90 or (abs(r.lat) < 1e-6 and abs(r.lon) < 1e-6):
+    def _ownship(self, msg: bytes, now: float):
+        r = gdl90.decode_report(msg)
+        # ICD 3.4 marks an invalid fix with latitude, longitude and NIC all ZERO, so NIC 0 alone is an
+        # available position of unknown integrity (decode_report hides it; decode it here). 0, 0 is not a fix
+        # whatever NIC says (a device that zeroes the position but not NIC must not become a reference); the
+        # 24-bit field reaches +-180 degrees, and past +-90 is not a position.
+        lat = gdl90._s24(int.from_bytes(msg[5:8], "big")) * 180.0 / (1 << 23)
+        lon = gdl90._s24(int.from_bytes(msg[8:11], "big")) * 180.0 / (1 << 23)
+        if abs(lat) > 90 or (abs(lat) < 1e-6 and abs(lon) < 1e-6):
+            self.own_lat = self.own_lon = None   # the latest report (sent once a second regardless) has no fix
             return
-        self.own_lat, self.own_lon, self.own_t = r.lat, r.lon, now
+        self.own_lat, self.own_lon, self.own_t = lat, lon, now
+        self.own_nic = r.nic if r.nic <= 11 else 0
+        self.own_nacp = r.nacp if r.nacp <= 11 else 0
         self.own_alt = r.alt_ft
         self.own_trk = r.track_deg if r.track_type in (1, 3) else None   # true track or heading only
 
@@ -478,17 +648,25 @@ class Bridge:
             if cf in (3, 4, 7):        # coarse TIS-B, management, reserved: not decoded
                 self.stats.modes_other += 1
                 return
-            addr_type = {0: 0, 1: 1, 2: 2, 5: 3, 6: 0}[cf]
+            # Doc 9871 Table C-37: IMF 1 is a Mode A code and track file number (CF 2), reserved (CF 5), or
+            # an anonymous or ground vehicle address (CF 6 ADS-R)
+            imf = modes_imf(body)
+            if cf == 5 and imf:
+                self.stats.modes_other += 1
+                return
+            addr_type = {0: 0, 1: 1, 2: 3 if imf else 2, 5: 3, 6: 1 if imf else 0}[cf]
         icao = int.from_bytes(body[1:4], "big")
         if addr_type in (0, 2) and self.ownship_icao is not None and icao == self.ownship_icao:
             return
         self.stats.modes_msgs += 1
         tc = body[4] >> 3
-        t = self._target(addr_type, icao, now, lambda: self._placed_at_once(hexmsg, tc, now))
+        t = self._target(addr_type, icao, now, lambda: False, lambda ref: newcomer_nm(hexmsg, ref))   # needs a CPR pair
         if t is None:
             return
         t.last_seen = now
         t.msgs += 1
+        if t.lat is None:
+            self._note_estimate(t, hexmsg, now)
         try:
             if 1 <= tc <= 4:
                 t.callsign = pms.adsb.callsign(hexmsg).replace("_", "").strip()
@@ -497,12 +675,15 @@ class Bridge:
                 self._surface(t, hexmsg, tc, now)
             elif 9 <= tc <= 18 or 20 <= tc <= 22:
                 self._airborne(t, hexmsg, tc, now)
-            elif tc == 19:
+            elif tc == 19 and 1 <= body[4] & 0x7 <= 4:   # subtypes 0 and 5-7 are reserved (DO-260B)
                 spd, ang, vr, kind = pms.adsb.velocity(hexmsg)
+                # the latest message is the current state: a field it marks unavailable is cleared
+                t.gs_kt = spd
                 if spd is not None:
-                    t.gs_kt, t.gs_t, t.spd_type = spd, now, {"IAS": 1, "TAS": 2}.get(kind, 0)
+                    t.gs_t, t.spd_type = now, {"IAS": 1, "TAS": 2}.get(kind, 0)
+                t.track_deg = ang
                 if ang is not None:
-                    t.track_deg, t.trk_t = ang, now
+                    t.trk_t = now
                     t.track_type = 1 if kind == "GS" else 2
                 t.vs_fpm = vr
                 if vr is not None:
@@ -518,25 +699,15 @@ class Bridge:
                     if version >= 1:
                         t.nic_sup_a = bool((me >> 12) & 1)
                         t.nacp = (me >> 8) & 0xF
+                    if version == 2 and subtype == 1:
+                        t.nic_sup_c = bool((me >> 36) & 1)   # surface capability class, ME bit 20
+                    # ADS-R airborne CC: ME bit 20 ("reserved for ADS-R", Table C-23) is supplement-B (C.4.4.7)
+                    b0 = int(hexmsg[:2], 16)
+                    if version == 2 and subtype == 0 and b0 >> 3 == 18 and b0 & 7 == 6:
+                        t.nic_sup_b = bool((me >> 36) & 1)
         except Exception as e:  # malformed or unexpected message: count and move on
             self.stats.modes_other += 1
             self.log(f"decode error {icao:06X} tc={tc}: {e}")
-
-    def _placed_at_once(self, hexmsg: str, tc: int, now: float) -> bool:
-        """Whether this message alone positions a new target: the reference decode _airborne or _surface
-        would accept (a new target has no position and no CPR pair of its own)."""
-        ref = self.ref_position(now)
-        if ref is None or not (5 <= tc <= 18 or 20 <= tc <= 22):
-            return False
-        try:
-            lat, lon = pms.adsb.position_with_ref(hexmsg, ref[0], ref[1])
-        except Exception:   # as in _raw_modes: a message pyModeS cannot decode places nothing
-            return False
-        lon = fold_lon(lon)
-        if lat is None or lon is None or not (-90 <= lat <= 90) or not (-180 <= lon <= 180):
-            return False
-        d = dist_nm(ref[0], ref[1], lat, lon)
-        return d < 40 if tc <= 8 else d <= MAX_REF_DECODE_NM
 
     def _accept(self, t: Target, lat: float, lon: float, now: float, ref, limit=MAX_LOCAL_REF_NM) -> bool:
         if lat is None or lon is None or not (-90 <= lat <= 90) or not (-180 <= lon <= 180):
@@ -544,17 +715,25 @@ class Bridge:
         if ref is not None and dist_nm(ref[0], ref[1], lat, lon) > limit:
             return False
         # Speed gate, with slack for CPR rounding and arrival jitter between closely spaced messages.
-        if (t.lat is not None and 0 <= now - t.pos_t < 30
-                and dist_nm(t.lat, t.lon, lat, lon) > MAX_TARGET_KT * (now - t.pos_t) / 3600.0 + JUMP_SLACK_NM):
-            return False
+        if t.lat is not None and 0 <= now - t.pos_t < 30:
+            # Arrival time understates the time between two positions delivered in one burst after a stall
+            # (the Sentry's time-of-reception field is never valid). Its heartbeats share the ordered stream,
+            # so k of them received in between put the two positions less than k + 1 seconds apart.
+            dt, k = now - t.pos_t, (self.heartbeats - t.pos_hb) & 0xFFFFFFFF   # the C core's uint32_t
+            if k and (k + 1) * HEARTBEAT_S > dt:
+                dt = (k + 1) * HEARTBEAT_S
+            if dist_nm(t.lat, t.lon, lat, lon) > MAX_TARGET_KT * dt / 3600.0 + JUMP_SLACK_NM:
+                return False
         return True
 
     def _set_pos(self, t: Target, lat, lon, tc, hexmsg, now):
-        t.lat, t.lon, t.pos_t, t.lost, t.ref_gen = lat, lon, now, False, 0
-        sup_b = bool(int(hexmsg[9], 16) & 1)   # ME bit 8: NIC supplement-B in an airborne position
-        t.nic = nic_for(tc, t.adsb_version, t.nic_sup_a, sup_b)
-        self.stats.pos_decoded += 1
+        t.lat, t.lon, t.pos_t, t.lost, t.ref_gen, t.pos_hb = lat, lon, now, False, 0, self.heartbeats
+        # ME bit 8 is NIC supplement-B in ADS-B; in TIS-B and ADS-R it is the IMF. ADS-R sends supplement-B in its
+        # operational status (Doc 9871 C.4.4.7); TIS-B sends none, so it keeps the lower NIC
         b0 = int(hexmsg[:2], 16)
+        sup_b = bool(int(hexmsg[9], 16) & 1) if (b0 >> 3 == 17 or b0 & 7 <= 1) else (b0 & 7 == 6 and t.nic_sup_b)
+        t.nic = nic_for(tc, t.adsb_version, t.nic_sup_a, sup_b, t.nic_sup_c)
+        self.stats.pos_decoded += 1
         if b0 >> 3 == 17 or b0 & 7 <= 1:
             self._note_range(0, lat, lon, now)
 
@@ -564,14 +743,10 @@ class Bridge:
         if tc < 19:   # 20-22 carry GNSS height, which a traffic report has no field for
             t.alt_ft = int(alt) if alt is not None else None
             t.alt_t = now
-        if pms.adsb.oe_flag(hexmsg):
-            t.odd = (hexmsg, now)
-        else:
-            t.even = (hexmsg, now)
+        self._store_cpr(t, hexmsg, tc, now)
         # 1) local decode against the target's own recent position
         if t.lat is not None and now - t.pos_t < 60:
-            lat, lon = pms.adsb.position_with_ref(hexmsg, t.lat, t.lon)
-            lon = fold_lon(lon)
+            lat, lon = cpr_local(hexmsg, 360.0, t.lat, t.lon)
             if self._accept(t, lat, lon, now, (t.lat, t.lon)):
                 return self._set_pos(t, lat, lon, tc, hexmsg, now)
             # Lost track: stop reporting, but keep the last accepted position as the speed-check
@@ -579,38 +754,61 @@ class Bridge:
             t.lost = True
         self._fresh_position(t, hexmsg, tc, now)
 
+    @staticmethod
+    def _store_cpr(t: Target, hexmsg: str, tc: int, now: float):
+        """Keep the message as the even or odd half of a CPR pair. A pair never mixes surface and airborne
+        messages, so a half of the other kind is dropped."""
+        surf = tc <= 8
+        if t.even and (int(t.even[0][8:10], 16) >> 3 <= 8) != surf:
+            t.even = None
+        if t.odd and (int(t.odd[0][8:10], 16) >> 3 <= 8) != surf:
+            t.odd = None
+        if _cpr_fields(hexmsg)[0]:
+            t.odd = (hexmsg, now)
+        else:
+            t.even = (hexmsg, now)
+
     def _fresh_position(self, t: Target, hexmsg: str, tc: int, now: float) -> bool:
         # 2) global decode from an even/odd pair (no reference needed)
         if t.even and t.odd and abs(t.even[1] - t.odd[1]) <= GLOBAL_PAIR_WINDOW_S:
-            pos = pms.adsb.position(t.even[0], t.odd[0], t.even[1], t.odd[1])
+            tc0, tc1 = int(t.even[0][8:10], 16) >> 3, int(t.odd[0][8:10], 16) >> 3
+            if not (9 <= tc0 <= 18 and 9 <= tc1 <= 18 or 20 <= tc0 <= 22 and 20 <= tc1 <= 22):
+                raise RuntimeError("Incorrect or inconsistent message types")
+            pos = cpr_pair(t.even[0], t.odd[0], t.even[1], odd_time(t, hexmsg))
             if pos is not None:
                 # 170 NM is the local-CPR ambiguity radius; a global fix only has to be in radio range.
-                lat, lon = pos[0], fold_lon(pos[1])
+                lat, lon = pos
                 if self._accept(t, lat, lon, now, self.ref_position(now), MAX_GLOBAL_REF_NM):
                     self._set_pos(t, lat, lon, tc, hexmsg, now)
                     return True
                 self.stats.pos_rejected += 1
                 return False
-        # 3) local decode against ownship / fixed reference
-        ref = self.ref_position(now)
-        if ref is not None:
-            lat, lon = pms.adsb.position_with_ref(hexmsg, ref[0], ref[1])
-            lon = fold_lon(lon)
-            if self._accept(t, lat, lon, now, ref, MAX_REF_DECODE_NM):
-                self._set_pos(t, lat, lon, tc, hexmsg, now)
-                return True
-            self.stats.pos_rejected += 1
+        # No decode of one message against ownship or --ref (O2): it is right only within 180 NM of the
+        # reference, and an aircraft at altitude can be heard from farther, which would put it one zone nearer.
         return False
 
     def _surface(self, t: Target, hexmsg: str, tc: int, now: float):
+        # One surface message is right only within 45 NM of its reference (half a 90 NM zone), and nothing
+        # bounds how far from an aircraft in flight a surface target can be heard. So one message is placed
+        # only against the target's own recent position; a first position needs an even/odd pair, which fixes
+        # the position within its zone and leaves only the hemisphere and longitude quadrant to the reference.
         t.airborne = False
-        ref = (t.lat, t.lon) if t.lat is not None and now - t.pos_t < 60 else self.ref_position(now)
-        if ref is None:
-            return
-        lat, lon = pms.adsb.position_with_ref(hexmsg, ref[0], ref[1])
-        lon = fold_lon(lon)
-        if self._accept(t, lat, lon, now, None) and dist_nm(ref[0], ref[1], lat, lon) < 40:
-            self._set_pos(t, lat, lon, tc, hexmsg, now)
+        self._store_cpr(t, hexmsg, tc, now)
+        if t.lat is not None and now - t.pos_t < 60:
+            lat, lon = cpr_local(hexmsg, 90.0, t.lat, t.lon)
+            if self._accept(t, lat, lon, now, None) and dist_nm(t.lat, t.lon, lat, lon) < 40:
+                self._set_pos(t, lat, lon, tc, hexmsg, now)
+        else:
+            ref = self.ref_position(now)
+            if ref is None:
+                return
+            if t.even and t.odd and abs(t.even[1] - t.odd[1]) <= GLOBAL_PAIR_WINDOW_S:
+                pos = cpr_pair(t.even[0], t.odd[0], t.even[1], odd_time(t, hexmsg), ref)
+                if pos is not None:
+                    if self._accept(t, pos[0], pos[1], now, ref, MAX_GLOBAL_REF_NM):
+                        self._set_pos(t, pos[0], pos[1], tc, hexmsg, now)
+                    else:
+                        self.stats.pos_rejected += 1
         spd, trk, _, _ = pms.adsb.surface_velocity(hexmsg)
         if spd is not None:
             t.gs_kt, t.gs_t, t.spd_type = spd, now, 0
@@ -636,7 +834,7 @@ class Bridge:
                 t.vs_fpm = None
             if t.lat is None or t.lost or now - t.pos_t > self.stale_s:
                 continue
-            self._ghost_check(t)
+            self._ghost_check(t, now)
             r = gdl90.Report(
                 address=t.icao, lat=t.lat, lon=t.lon, alt_ft=t.alt_ft, airborne=t.airborne,
                 nic=t.nic, nacp=t.nacp, gs_kt=t.gs_kt, vs_fpm=t.vs_fpm, track_deg=t.track_deg,
@@ -648,15 +846,15 @@ class Bridge:
         self.stats.sent += len(frames)
         return frames
 
-    def _ghost_check(self, t: Target):
+    def _ghost_check(self, t: Target, now: float):
         """Hint at the aircraft's own ICAO when a target sits on top of ownship."""
-        if (t.addr_type not in (0, 2) or self.ownship_icao is not None or self.own_lat is None
+        if (t.addr_type not in (0, 2) or self.ownship_icao is not None or not self.own_for(now, 0, OWN_GHOST_NACP)
                 or t.alt_ft is None or self.own_alt is None):
             return
         key = (t.addr_type, t.icao)
         if key in self._ghost_reported:
             return
-        close = dist_nm(self.own_lat, self.own_lon, t.lat, t.lon) < 0.2 and abs(t.alt_ft - self.own_alt) < 300
+        close = dist_nm(self.own_lat, self.own_lon, t.lat, t.lon) <= 0.2 and abs(t.alt_ft - self.own_alt) <= 300
         self._ghost_hits[key] = self._ghost_hits.get(key, 0) + 1 if close else 0
         if self._ghost_hits[key] >= 10:
             self._ghost_reported.add(key)
@@ -668,7 +866,7 @@ class Bridge:
         live = sum(1 for t in self.targets.values() if t.lat is not None and not t.lost)
         live_uat = sum(1 for t in self.targets.values() if t.lat is not None and not t.lost and t.uat)
         ids = " ".join(f"{k:02X}:{v}" for k, v in sorted(s.frames.items()))
-        ref = "ownship" if self.own_lat is not None else ("fixed" if self.fixed_ref else "none")
+        ref = "ownship" if self.own_lat is not None and self.own_nic >= OWN_REF_NIC else ("fixed" if self.fixed_ref else "none")
         return (f"mode={self.mode} dgrams={s.datagrams} frames[{ids}] modes={s.modes_msgs} other={s.modes_other} "
                 f"uat={s.uat_msgs}(fixed {s.uat_fixed}, bad {s.uat_bad}) "
                 f"targets={len(self.targets)} positioned={live} (uat {live_uat}) sent={s.sent} "
@@ -849,6 +1047,7 @@ def flight_export(log: bytes, kml: bool) -> tuple[int, int, str]:
                 out.append("<trkseg>\n")
                 for utc, lat, lon, alt in seg:
                     ele = f"<ele>{alt * 0.3048:.1f}</ele>" if alt is not None else ""
+                    lon = lon - 360 if lon >= 180 else lon   # GPX 1.1 longitude is -180 <= lon < 180
                     out.append(f'<trkpt lat="{lat:.6f}" lon="{lon:.6f}">{ele}<time>{_iso_utc(utc)}</time></trkpt>\n')
                 out.append("</trkseg>\n")
         out.append("</MultiGeometry></Placemark>\n" if kml else "</trk>\n")
@@ -903,15 +1102,58 @@ def announce_label(app) -> str:
     return "".join(c for c in str(app) if " " <= c <= "~" and c != "\\")[:63]
 
 
+PORT_DIGITS = re.compile(r"[1-9][0-9]{0,4}")
+
+
+class _Members(list):
+    """A JSON object as its (key, value) pairs, in order, so a repeated key stays visible (json.loads keeps the
+    last one in a dict)."""
+
+
+ANNOUNCE_MAX_DEPTH = 32   # objects and arrays; an announcement nests two (C: ANNOUNCE_MAX_DEPTH)
+
+
+def _json_depth(value) -> int:
+    if isinstance(value, _Members):
+        return 1 + max((_json_depth(v) for _, v in value), default=0)
+    if isinstance(value, list):
+        return 1 + max((_json_depth(v) for v in value), default=0)
+    return 0
+
+
+def announce_fields(data: bytes):
+    """(GDL90 port value, App value or None) of an EFB announcement, or None when it is not JSON, has no top-level
+    "GDL90" object holding a "port", or repeats "GDL90", "App" or "port" (ambiguous). Only the top-level object's
+    own keys count, never a key of the same name nested elsewhere. Kept identical to tools/discovery.py and to the
+    C core's sb_parse_announce."""
+    top = json.loads(data.decode("utf-8", "strict"), object_pairs_hook=_Members)
+    if not isinstance(top, _Members) or _json_depth(top) > ANNOUNCE_MAX_DEPTH:
+        return None
+    gdl = [v for k, v in top if k == "GDL90"]
+    app = [v for k, v in top if k == "App"]
+    if len(gdl) != 1 or not isinstance(gdl[0], _Members) or len(app) > 1:
+        return None
+    port = [v for k, v in gdl[0] if k == "port"]
+    return (port[0], app[0] if app else None) if len(port) == 1 else None
+
+
 def parse_announce(data: bytes) -> tuple[str, int | None]:
     """EFB discovery broadcast, e.g. {"App":"ForeFlight","GDL90":{"port":4000}}."""
     try:
-        d = json.loads(data.decode("utf-8", "strict"))
-        if isinstance(d["GDL90"]["port"], bool):   # int(true) is 1; C finds no digits
+        fields = announce_fields(data)
+        if fields is None:
             return "", None
-        port = int(d["GDL90"]["port"])
-        return announce_label(d.get("App", "?")), port if 0 < port < 65536 else None
-    except (ValueError, KeyError, TypeError, UnicodeDecodeError):
+        port, app = fields
+        # A JSON integer, or a string of its digits: 1-5 digits without a leading zero, as the C core reads it.
+        # Not true (int(True) is 1), 4000.5, 4e3, "+4000" or " 4000", which int() would turn into a port.
+        if type(port) is int:
+            port = str(port)
+        if not isinstance(port, str) or not PORT_DIGITS.fullmatch(port):
+            return "", None
+        port = int(port)
+        # The label is the App string only; anything else (absent, a number, an object) is "?", as in C
+        return announce_label(app if isinstance(app, str) else "?"), port if port < 65536 else None
+    except (ValueError, KeyError, TypeError, UnicodeDecodeError, RecursionError):   # deep nesting: not an EFB
         return "", None
 
 
@@ -940,12 +1182,20 @@ POWER_SAVINGS_WARNING = (
 
 
 def power_savings_on(settings_json: str) -> bool | None:
-    """True/False from the Sentry's settings JSON, None if it can't be read."""
+    """True/False from the Sentry's settings JSON: the top-level "Power" object's own "powerSavings". None if it
+    can't be read or "Power" or "powerSavings" is repeated (ambiguous). Same as sb_power_savings_on on valid JSON
+    (on text that is not JSON, the C core may still read a value: O9)."""
     try:
-        v = json.loads(settings_json)["Power"]["powerSavings"]
-    except (ValueError, KeyError, TypeError):
+        top = json.loads(settings_json, object_pairs_hook=_Members)
+        if not isinstance(top, _Members) or _json_depth(top) > ANNOUNCE_MAX_DEPTH:
+            return None
+        power = [v for k, v in top if k == "Power"]
+        if len(power) != 1 or not isinstance(power[0], _Members):
+            return None
+        v = [x for k, x in power[0] if k == "powerSavings"]
+    except (ValueError, TypeError, RecursionError):
         return None
-    return v if isinstance(v, bool) else None
+    return v[0] if len(v) == 1 and isinstance(v[0], bool) else None
 
 
 def check_power_savings(host: str, log, timeout: float = 3.0) -> bool | None:
@@ -983,7 +1233,14 @@ def write_feeds(bridge: Bridge, now: float, a, clients: list, state: dict, log):
         aircraft = ",".join(j for j in (target_json(t, now, bridge.stale_s) for t in live) if j)
         messages = bridge.stats.modes_msgs + bridge.stats.uat_msgs
         try:
-            with open(a.json + ".tmp", "w", encoding="ascii", newline="\n") as f:
+            # A new file of our own, mode at most 0644: never a symlink or a file another user left
+            # there (as the C bridge); os.O_BINARY keeps the newline as written on Windows
+            try:
+                os.remove(a.json + ".tmp")
+            except FileNotFoundError:
+                pass
+            fd = os.open(a.json + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o644)
+            with open(fd, "w", encoding="ascii", newline="\n") as f:
                 f.write(f'{{"now":{time.time():.1f},"messages":{messages},"aircraft":[{aircraft}]}}\n')
             os.replace(a.json + ".tmp", a.json)
             state["json_failed"] = False

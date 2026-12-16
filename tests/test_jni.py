@@ -206,9 +206,10 @@ class TestJni(unittest.TestCase):
         from test_traffic_semantics import position, modes
         own = gdl90.encode_report(gdl90.Report(address=1, lat=40.0, lon=-100.0,
                                               alt_ft=1000), gdl90.MSG_OWNSHIP)
-        seq = [(0, own), (0, position()), (1, position(20, 1200, 1)),
+        # each target first gets an even/odd pair: since O2 only a pair places a new 1090ES target
+        seq = [(0, own), (0, position(odd=1)), (0, position()), (1, position(20, 1200, 1)),
                (2, modes(sim.me_identification("ANON"), df=0x91)),
-               (2, position(altitude=3500, df=0x91)),
+               (2, position(altitude=3500, odd=1, df=0x91)), (2, position(altitude=3500, df=0x91)),
                (14, position(21, 1300)), (16, position(20, 1300, 1)),
                (17, gdl90.encode_heartbeat(True, 17))]
         out = self.compare(seq, relay=False)

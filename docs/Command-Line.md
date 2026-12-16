@@ -24,7 +24,7 @@ sentry-bridge [--listen-port N] [--sentry-ip IP] [--dest HOST:PORT ...] [--relay
 | `--listen-port N` | 4000 | UDP port the Sentry sends to |
 | `--sentry-ip IP` | 192.168.4.1 | Accept data only from this address (`''` accepts any) |
 | `--http-port N` | 80 | The Sentry's web port |
-| `--ref LAT,LON` | none | A position to use while the Sentry has no GPS fix: decimal degrees, no spaces, latitude -90 to 90, longitude -180 to 180. For a negative latitude with `bridge.py`, write `--ref=-33.9,151.2` |
+| `--ref LAT,LON` | none | A position to use while the Sentry has no GPS fix, or one whose integrity it reports as unknown (NIC 0): decimal degrees, no spaces, latitude -90 to 90, longitude -180 to 180. For a negative latitude with `bridge.py`, write `--ref=-33.9,151.2` |
 | `--stale S` | 15 | Drop an aircraft S seconds after its last position; altitude, speed, track and vertical rate each also drop S seconds after their own last update |
 | `--interval S` | 1 | Seconds between traffic reports |
 | `--stats-every S` | 10 | Seconds between status lines |
@@ -49,8 +49,8 @@ sentry-bridge --relay --dest 127.0.0.1:4001 --auto-enable
 ```
 
 On Linux, sharing port 4000 works only if the EFB allows it; otherwise the bridge says so and the EFB
-needs another port. If your own aircraft shows up as traffic, the bridge logs its ICAO address; restart
-with `--ownship-icao`.
+needs another port. If your own aircraft shows up as traffic, the bridge logs its ICAO address (when the Sentry reports its
+GPS accuracy as under 0.1 NM, NACp 7 or better); restart with `--ownship-icao`.
 
 Every 10 seconds the bridge prints a status line such as:
 
@@ -76,6 +76,10 @@ aircraft the bridge is reporting, with the same `--stale` rules, and neither nee
   and track gets `ias` or `tas` and `mag_heading` or `true_heading`; SBS lines leave those fields empty.
   It is written to `FILE.tmp` and renamed, so a reader never sees half a
   file. Point a web map such as tar1090 at the folder that holds it.
+  `type` follows the GDL90 address type: `adsb_icao`, `adsb_other`, `tisb_icao` or `tisb_other`. Unlike
+  dump1090, an ADS-B transmitter that is not a transponder (DF18 with an ICAO address) is `adsb_icao`, not
+  `adsb_icao_nt`, and ADS-R is not told apart. tar1090 shows both as ADS-B; only its optional ground-vehicle and
+  non-transponder filters use `adsb_icao_nt`.
 
 `--sbs` listens on 127.0.0.1, so only programs on the same computer can connect. The bridge usually runs on
 the Sentry's WiFi, which other devices can join, and the feed has no password. To serve another computer,
@@ -168,8 +172,10 @@ message. It is built with the native bridge ([Building](Building.md)) and is not
 Short Mode S messages, UAT uplinks and other lines are skipped, as are 1090ES messages whose parity
 does not check. Positions use the bridge's tracker: a 1090ES target gets `lat` and `lon` once an even
 and an odd position message arrive within 10 seconds. `--ref LAT,LON` gives the receiver's position, in the
-same format as the bridge's `--ref`: a single message then places an aircraft within 60 NM of it, and
-positions more than 300 NM from it are rejected.
+same format as the bridge's `--ref`: positions more than 300 NM from it are rejected, and a surface target (on
+the ground) is placed only with it, since a surface pair leaves the hemisphere and the 90-degree longitude
+quadrant open and the reference picks them. A single message never places a new aircraft: one message is right
+only within 180 NM (45 NM on the surface) of a reference, and a receiver cannot know a new target is that close.
 
 Lines without a timestamp are timed as they arrive, which suits a live stream. To replay a saved capture
 with its real timing, save it with timestamps (`@` lines, as dump1090 writes them with its `--mlat` option); without timestamps a replay reads too fast for later positions to pass the

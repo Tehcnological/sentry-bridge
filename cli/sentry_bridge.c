@@ -546,9 +546,19 @@ static int start_thread(LPTHREAD_START_ROUTINE fn) {
     return 1;
 }
 #else
+/* Workers start with SIGINT and SIGTERM blocked, so on_signal always runs on the main thread, the only one
+   that reads g_stop (a handler on another thread is a data race; ThreadSanitizer reports it). */
 static int start_thread(void *(*fn)(void *)) {
     pthread_t t;
-    if (pthread_create(&t, NULL, fn, NULL) != 0) return 0;
+    sigset_t block, old;
+    int ok;
+    sigemptyset(&block);
+    sigaddset(&block, SIGINT);
+    sigaddset(&block, SIGTERM);
+    pthread_sigmask(SIG_BLOCK, &block, &old);
+    ok = pthread_create(&t, NULL, fn, NULL) == 0;
+    pthread_sigmask(SIG_SETMASK, &old, NULL);
+    if (!ok) return 0;
     pthread_detach(t);
     return 1;
 }
@@ -621,7 +631,17 @@ static void write_feeds(const sb_bridge *b, double now, const options *o, sock_t
     sbs_when(when, sizeof when);
     if (o->json_path) {
         snprintf(tmp, sizeof tmp, "%s.tmp", o->json_path);
+#ifdef _WIN32
         f = fopen(tmp, "wb");
+#else
+        { /* a new file of our own, mode at most 0644: never a symlink or a file another user left */
+            int fd;
+            unlink(tmp);
+            fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL, 0644);
+            f = fd >= 0 ? fdopen(fd, "wb") : NULL;
+            if (fd >= 0 && !f) close(fd);
+        }
+#endif
         if (f) fprintf(f, "{\"now\":%.1f,\"messages\":%lu,\"aircraft\":[", wall_now(),
                        (unsigned long)sb_get_stats(b)->modes_msgs + sb_get_stats(b)->uat_msgs);
     }
@@ -910,7 +930,7 @@ int main(int argc, char **argv) {
         for (line = SB_LICENSE_LINES; *line; ++line) fputs(*line, stdout);
         return 0;
     }
-    options o;
+    static options o; /* static: detached web and contact workers may still read it while main returns */
     int rc, dc = 0;
     mutex_init(&g_log_lock);
 #ifdef _WIN32

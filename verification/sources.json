@@ -1,0 +1,73 @@
+{
+  "_comment": "Provenance of every external specification and independent oracle that verification evidence relies on. Documents are not committed; their SHA-256 identifies the exact copy that vectors were read from. Re-download and re-hash before changing any vector.",
+  "documents": [
+    {
+      "id": "gdl90-icd",
+      "title": "GDL 90 Data Interface Specification, 560-1058-00 Rev A (Garmin AT), June 5 2007",
+      "publisher": "FAA public archive",
+      "url": "https://www.faa.gov/sites/faa.gov/files/air_traffic/technology/adsb/archival/GDL90_Public_ICD_RevA.PDF",
+      "sha256": "81904b5cc7f0a3b66317e5bd285c4e96976577bd089d238a5271269ba131c738",
+      "retrieved": "2026-12-11",
+      "used_for": "verification/vectors/gdl90_icd_rev_a.json; verification/independent/gdl90_reader.py",
+      "authority": "Primary interface specification for GDL90 output."
+    },
+    {
+      "id": "easa-cs-acns-4",
+      "title": "Easy Access Rules for Airborne Communications, Navigation and Surveillance (CS-ACNS), Issue 4, May 2022",
+      "publisher": "EASA",
+      "url": "https://www.easa.europa.eu/sites/default/files/dfu/easy_access_rules_for_airborne_communications_navigation_and_surveillance_cs-acns_issue_4.pdf",
+      "sha256": "d6b2ff0fe8fc29f97d087b60fb68536217b332f633bcd33d21220e5a1f716ac9",
+      "retrieved": "2026-12-11",
+      "used_for": "verification/vectors/adsb_emitter_categories.json (Subpart D Appendices, Definition 13, Table 13, pages 193-194)",
+      "authority": "Regulatory certification specification; reproduces the DO-260B emitter category encoding."
+    },
+    {
+      "id": "faa-ac-20-165b",
+      "title": "FAA Advisory Circular 20-165B, Airworthiness Approval of ADS-B Out Systems",
+      "publisher": "FAA",
+      "url": "https://www.faa.gov/documentlibrary/media/advisory_circular/ac_20-165b.pdf",
+      "sha256": "6a79b03244f4a38f0334250b52178aab63eab6981bc9c76f118a3938cfc5b34e",
+      "retrieved": "2026-12-11",
+      "used_for": "Secondary confirmation of emitter category names (Table 1).",
+      "authority": "Advisory; names only, no codes."
+    },
+    {
+      "id": "1090-riddle",
+      "title": "J. Sun, The 1090 Megahertz Riddle (2nd edition), online at mode-s.org",
+      "publisher": "TU Delft OPEN / author",
+      "url": "https://mode-s.org/1090mhz/",
+      "retrieved": "2026-12-11",
+      "used_for": "Worked 1090ES example messages already in tests/test_sbdecode.py and tests/test_traffic_semantics.py.",
+      "authority": "Secondary (textbook). Its emitter category table disagrees with CS-ACNS for TC 2 CA 3-5; CS-ACNS is used."
+    }
+  ],
+  "not_in_hand": [
+    {"id": "rtca-do-282b", "title": "RTCA DO-282B, MOPS for UAT ADS-B", "why": "Paywalled. Needed to settle verification/adjudications.json entries marked open."},
+    {"id": "rtca-do-260b", "title": "RTCA DO-260B, MOPS for 1090 MHz ES ADS-B", "why": "Paywalled. CS-ACNS covers the emitter categories; NIC/NACp tables still rest on secondary sources."},
+    {"id": "icao-doc-9871", "title": "ICAO Doc 9871, Technical Provisions for Mode S Services and Extended Squitter", "why": "Sold by ICAO."},
+    {"id": "icao-doc-9861", "title": "ICAO Doc 9861, Manual on the UAT", "why": "Sold by ICAO (USD 301)."}
+  ],
+  "oracles": [
+    {
+      "id": "dump978",
+      "what": "UAT ADS-B decoder (uat_decode.c) and recorded sample data, by Oliver Jowett",
+      "repository": "https://github.com/mutability/dump978",
+      "commit": "c7c4ad2f953692eadc5702aa8f059ea93fba2934",
+      "license": "GPL-2.0-or-later (file header); fetched at test time, never committed or shipped",
+      "file_sha256": "see verification/oracles/dump978/build.py",
+      "independence": "Separate author and code base; basis of widely used UAT receivers. Not infallible: see adjudications.json UAT-GROUND-SPEED-SPARE-BIT."
+    },
+    {
+      "id": "pymodes",
+      "what": "1090ES decoder",
+      "package": "pyModeS==2.22.0 (requirements-dev.txt)",
+      "independence": "Separate author and code base. Also the basis of bridge.py's 1090 decoding, so it is the reference the C core was written to match; it is not an independent check of bridge.py itself."
+    },
+    {
+      "id": "reedsolo",
+      "what": "Reed-Solomon codec",
+      "package": "reedsolo==1.7.0 (requirements-dev.txt)",
+      "independence": "Separate author and code base."
+    }
+  ]
+}

@@ -175,6 +175,7 @@ On Linux or WSL with Clang and compiler-rt (`libclang-rt-<version>-dev` on Debia
 
 ```bash
 tools/libfuzzer/run.sh 300   # seconds per target; JOBS=4 runs 4 workers each
+tools/libfuzzer/replay.sh     # deterministic: committed corpus, every prefix, ThreadSanitizer (as CI)
 ```
 
 Corpora and crash inputs go to `build/libfuzzer`.

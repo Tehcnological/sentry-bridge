@@ -122,6 +122,22 @@ class TestDecodeApi(unittest.TestCase):
         self.assertIsNone(uat_decode(payload[:20]))
         self.assertIsNone(uat_decode(sim.corrupt(block, 9, random.Random(2))))  # past what RS(48,34) corrects
 
+    def test_flags_are_one(self):
+        """Flags in sbdecode.h are 0 or 1 (the FFI reads them as ints): has_alt for every Gillham (Q bit 0)
+        altitude of a position message, and the 25-ft one."""
+        seen = set()
+        for alt in range(4096):
+            r = modes(sim.df17(0x4840D6, (11 << 51) | (alt << 36)))
+            seen.add(r.has_alt)
+        self.assertEqual(seen, {0, 1})
+
+    def test_uat_callsign_of_spaces(self):
+        """A UAT call sign of eight spaces is empty, and its trailing-space trim stops at the first character
+        (under the sanitizers: no read before the array)."""
+        p = sim.uat_payload(0xA1B2C3, 40.0, -100.0, 5000, 100, 90, 0, ptype=1, callsign="")
+        r = uat_decode(p)
+        self.assertEqual((r.has_ms, r.callsign), (1, b""))
+
     def test_parse_ref(self):
         lat, lon = ctypes.c_double(), ctypes.c_double()
         self.assertTrue(LIB.sb_parse_ref(b"-33.9,151.2", ctypes.byref(lat), ctypes.byref(lon)))
@@ -227,9 +243,12 @@ class TestSbdecodeCli(unittest.TestCase):
         self.assertFalse(any("lat" in o for o in out if "cpr" not in o))
 
     def test_ref_places_a_single_message(self):
+        """Changed in the closure phase (open item O2): with --ref a single airborne message is no longer placed
+        (docs/Command-Line.md); only an even/odd pair places a new aircraft."""
         code, out, _ = self.run_cli(EVEN.hex() + "\n", "--ref=52.2,3.9")
         self.assertEqual(code, 0)
-        self.assertAlmostEqual(out[0]["lat"], 52.2572, places=3)
+        self.assertEqual(len(out), 1)
+        self.assertNotIn("lat", out[0])
 
     def test_sbs_out(self):
         payload = sim.uat_payload(0xA1B2C3, 33.4, -112.1, 4500, 120, 270, -500, callsign="N12345")

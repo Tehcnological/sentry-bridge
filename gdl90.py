@@ -131,14 +131,14 @@ class Report:
     lon: float | None = None
     alt_ft: int | None = None          # pressure altitude
     airborne: bool = True
-    nic: int = 8
-    nacp: int = 8
+    nic: int = 0                       # 0 unknown (ICD Table 10): a report claims an accuracy only when given one
+    nacp: int = 0                      # 0 unknown
     gs_kt: int | None = None
     vs_fpm: int | None = None
     track_deg: float | None = None
     track_type: int = 1                # 0 invalid, 1 true track, 2 mag heading, 3 true heading
     extrapolated: bool = False
-    emitter: int = 0
+    emitter: int = 0                   # 0 no emitter category information (ICD 3.5.1.10)
     callsign: str = ""
     alert: int = 0
     addr_type: int = 0
@@ -166,7 +166,8 @@ def encode_report(r: Report, msg_id: int = MSG_TRAFFIC) -> bytes:
     misc = (0x8 if r.airborne else 0) | (0x4 if r.extrapolated else 0) | (tt & 0x3)
     b[11] = alt >> 4
     b[12] = ((alt & 0xF) << 4) | misc
-    b[13] = ((nic & 0xF) << 4) | (r.nacp & 0xF)
+    # ICD Table 10: 12-15 are unused, so a reserved value from the source (UAT carries 4-bit fields) goes out as 0, unknown
+    b[13] = ((nic if 0 <= nic <= 11 else 0) << 4) | (r.nacp if 0 <= r.nacp <= 11 else 0)
     hv = 0xFFF if r.gs_kt is None else max(0, min(0xFFE, int(round(r.gs_kt))))
     if r.vs_fpm is None:
         vv = 0x800
@@ -179,7 +180,7 @@ def encode_report(r: Report, msg_id: int = MSG_TRAFFIC) -> bytes:
     b[18] = r.emitter & 0xFF
     cs = "".join(c for c in r.callsign.upper() if c.isalnum())[:8].ljust(8)
     b[19:27] = cs.encode("ascii")
-    b[27] = (r.emergency & 0xF) << 4
+    b[27] = (r.emergency if 0 <= r.emergency <= 6 else 0) << 4   # ICD 3.5.1.12: 7-15 reserved
     return frame(bytes(b))
 
 

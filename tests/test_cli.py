@@ -328,7 +328,8 @@ class TestCli(unittest.TestCase):
 
     def test_sbs_and_aircraft_json_feeds(self):
         """--sbs serves BaseStation lines on loopback by default, without --dest; --json keeps a whole
-        aircraft.json in place."""
+        aircraft.json in place. On POSIX, even with umask 0, the file is not group or world writable, and a symlink
+        left at FILE.tmp is replaced, never written through (CodeQL alert 2 and the review of alerts 1 to 3)."""
         import tempfile
         import sim
         for name, cmd in self.each():
@@ -338,8 +339,19 @@ class TestCli(unittest.TestCase):
                 tcp = probe.getsockname()[1]
             with tempfile.TemporaryDirectory() as tmp:
                 path = os.path.join(tmp, "aircraft.json")
-                run = Running(cmd, ["--listen-port", str(port), "--sentry-ip", "", "--announce-port", "0",
-                                    "--sbs", str(tcp), "--json", path])
+                victim = os.path.join(tmp, "victim")
+                posix = os.name == "posix"
+                if posix:
+                    with open(victim, "w") as f:
+                        f.write("unchanged")
+                    os.symlink(victim, path + ".tmp")
+                    old_umask = os.umask(0)
+                try:
+                    run = Running(cmd, ["--listen-port", str(port), "--sentry-ip", "", "--announce-port", "0",
+                                        "--sbs", str(tcp), "--json", path])
+                finally:
+                    if posix:
+                        os.umask(old_umask)
                 try:
                     self.assertTrue(run.wait_for(f"SBS feed on TCP 127.0.0.1:{tcp}"), run.log)
                     client = socket.create_connection(("127.0.0.1", tcp), timeout=10)
@@ -359,6 +371,11 @@ class TestCli(unittest.TestCase):
                     client.close()
                     with open(path) as f:
                         doc = json.load(f)
+                    if posix:
+                        with open(victim) as f:
+                            self.assertEqual(f.read(), "unchanged", name)
+                        self.assertFalse(os.path.islink(path), name)
+                        self.assertEqual(os.stat(path).st_mode & 0o022, 0, name)
                 finally:
                     run.stop()
             lines = text.decode().split("\r\n")

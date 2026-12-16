@@ -121,10 +121,65 @@ class TrafficSemantics:
         self.assertEqual(b.stats.pos_rejected, 0)
         self.assertEqual(len(self.reports(b, 0.5)), 1)
 
+    HEARTBEAT = gdl90.frame(bytes([0x00, 0x81, 0x01, 0, 0, 0, 0]))
+
+    def north(self, nm, odd):
+        return self.at((sim.ORIGIN[0] + nm / 60.0, sim.ORIGIN[1]), odd)
+
+    def burst(self, b, kt, n, burst=10, jump=None):
+        """Burst n: a position each second and the Sentry's 1 Hz heartbeat, in the order sent during
+        [n*burst, (n+1)*burst), all arriving within milliseconds at (n+1)*burst. jump=(s, nm) displaces the
+        position sent at second s by nm NM north. Returns the arrival time."""
+        arrive = (n + 1) * burst
+        for i, s in enumerate(range(n * burst, (n + 1) * burst)):
+            b.feed(self.HEARTBEAT, SENTRY, arrive + 2 * i * 1e-4)
+            nm = kt * s / 3600.0 + (jump[1] if jump and jump[0] == s else 0)
+            b.feed(self.north(nm, s % 2), SENTRY, arrive + (2 * i + 1) * 1e-4)
+        return arrive
+
+    def assertOnTrack(self, b, now, kt, sent):
+        r, = self.reports(b, now)
+        self.assertLess(abs(bridge.dist_nm(r.lat, r.lon, *sim.ORIGIN) - kt * sent / 3600.0), 0.01)
+
+    def test_burst_delivery_keeps_a_fast_track(self):
+        """450 kt, delivered in 10 s bursts: arrival time alone puts 0.125 NM between positions 0.1 ms
+        apart (pass 2: reported in 0 of 60 ticks); the heartbeats between them bound the real time."""
+        b = self.make_bridge(ref=sim.ORIGIN)
+        for n in range(6):
+            arrive = self.burst(b, 450, n)
+            self.assertOnTrack(b, arrive + 0.5, 450, 10 * n + 9)   # the burst's last position
+        self.assertEqual(b.stats.pos_rejected, 0)
+
+    def test_jump_inside_a_burst_is_rejected_and_the_track_continues(self):
+        # 10 heartbeats bound the time within a burst to under 11 s: at most 900 kt x 11 s + 0.1 = 2.85 NM.
+        for jump_nm in (5.0, 3.0):
+            with self.subTest(jump_nm=jump_nm):
+                b = self.make_bridge(ref=sim.ORIGIN)
+                for n in range(3):
+                    arrive = self.burst(b, 450, n, jump=(15, jump_nm))
+                    self.assertOnTrack(b, arrive + 0.5, 450, 10 * n + 9)
+                self.assertEqual(b.stats.pos_rejected, 1)
+
+    def test_jump_gate_bound_counts_heartbeats_between_positions(self):
+        """Positions 10 ms apart by arrival, with k heartbeats received in between: the limit is
+        900 kt x max(arrival gap, k + 1 s) + 0.1 NM, and k = 0 keeps the arrival gap."""
+        for k in (0, 1, 4):
+            limit = 900 * (k + 1 if k else 0.01) / 3600.0 + 0.1
+            for nm, accepted in ((limit - 0.02, True), (limit + 0.02, False)):
+                with self.subTest(k=k, nm=round(nm, 3)):
+                    b = self.make_bridge(ref=sim.ORIGIN)
+                    b.feed(self.north(0, 1), SENTRY, 0.0)
+                    b.feed(self.north(0, 0), SENTRY, 0.0)
+                    for i in range(k):
+                        b.feed(self.HEARTBEAT, SENTRY, 0.001 * (i + 1))
+                    b.feed(self.north(nm, 1), SENTRY, 0.01)
+                    self.assertEqual(b.stats.pos_rejected == 0, accepted)
+
     def test_gnss_only_has_position_and_unknown_pressure_altitude(self):
         for tc in (20, 21, 22):
             with self.subTest(tc=tc):
                 b = self.make_bridge(ref=sim.ORIGIN)
+                b.feed(position(tc, 1200, 1), SENTRY, 0)   # an even/odd pair places a new target
                 b.feed(position(tc, 1200), SENTRY, 0)
                 r, = self.reports(b, 1)
                 # TC22 carries NIC=0; decode_report hides such coordinates by design.
@@ -139,14 +194,34 @@ class TrafficSemantics:
         for version, expected in ((0, 0), (1, 8), (2, 10)):
             with self.subTest(version=version):
                 b = self.make_bridge(ref=sim.ORIGIN)
+                b.feed(position(odd=1), SENTRY, 0)   # an even/odd pair places a new target
                 b.feed(position(), SENTRY, 0)
                 self.assertEqual(self.reports(b, 1)[0].nacp, 0)  # unknown until status arrives
                 b.feed(modes(sim.me_operational_status(expected or 9, version)), SENTRY, 1)
                 b.feed(position(), SENTRY, 1)
                 self.assertEqual(self.reports(b, 2)[0].nacp, expected)
 
+    def test_takeoff_and_landing_never_pair_surface_with_airborne(self):
+        """A CPR pair is two surface or two airborne messages: at takeoff (surface even, then airborne odd and even)
+        and at landing (airborne odd, then surface even and odd) no mixed pair is decoded or counted as a decode
+        error, and the matching pair places the target."""
+        for first in ("surface", "airborne"):
+            with self.subTest(first=first):
+                b = self.make_bridge(ref=sim.ORIGIN)
+                surf = lambda odd: modes(surface_me(*sim.ORIGIN, odd=odd, tc=7))   # noqa: E731
+                air = lambda odd: position(odd=odd)                                # noqa: E731
+                a, z = (surf, air) if first == "surface" else (air, surf)
+                b.feed(a(0 if first == "surface" else 1), SENTRY, 0.0)
+                b.feed(z(1 if first == "surface" else 0), SENTRY, 0.5)
+                self.assertEqual((b.stats.modes_other, b.stats.pos_rejected, b.stats.pos_decoded), (0, 0, 0))
+                b.feed(z(0 if first == "surface" else 1), SENTRY, 1.0)
+                self.assertEqual((b.stats.modes_other, b.stats.pos_rejected, b.stats.pos_decoded), (0, 0, 1))
+                r, = self.reports(b, 1.5)
+                self.assertAlmostEqual(r.lat, sim.ORIGIN[0], places=3)
+
     def test_surface_operational_status_and_reserved_subtypes(self):
         b = self.make_bridge(ref=sim.ORIGIN)
+        b.feed(position(odd=1), SENTRY, 0)   # an even/odd pair places a new target
         b.feed(position(), SENTRY, 0)
         b.feed(modes(sim.me_operational_status(7, 2, subtype=2)), SENTRY, 0)  # reserved: ignored
         self.assertEqual(self.reports(b, 1)[0].nacp, 0)
@@ -156,6 +231,7 @@ class TrafficSemantics:
 
     def test_alternating_altitude_sources_and_pressure_freshness(self):
         b = self.make_bridge(ref=sim.ORIGIN)
+        b.feed(position(odd=1), SENTRY, 0)   # an even/odd pair places a new target
         b.feed(position(), SENTRY, 0)
         b.feed(position(20, 1200, 1), SENTRY, 1)  # ~3937 ft geometric, not 2500 ft pressure
         r, = self.reports(b, 2)
@@ -189,7 +265,8 @@ class TrafficSemantics:
         b = self.make_bridge(ref=sim.ORIGIN)
         for at, df in ((0, 0x8D), (1, 0x91), (2, 0x92), (3, 0x95)):
             b.feed(modes(sim.me_identification(f"TYPE{at}"), df=df), SENTRY, 0)
-            b.feed(position(altitude=2500 + 100 * at, df=df), SENTRY, 0)
+            for odd in (1, 0):   # an even/odd pair places a new target
+                b.feed(position(altitude=2500 + 100 * at, odd=odd, df=df), SENTRY, 0)
         b.feed(uat_frame(qualifier=4, callsign="GROUND", alt=1000), SENTRY, 0)
         reps = {r.addr_type: r for r in self.reports(b, 1)}
         self.assertEqual(set(reps), {0, 1, 2, 3, 4})
@@ -209,7 +286,8 @@ class TrafficSemantics:
     def test_ownship_filter_preserves_non_icao_namespaces(self):
         b = self.make_bridge(ref=sim.ORIGIN, ownship_icao=ADDR)
         for df in (0x8D, 0x91, 0x92, 0x95):
-            b.feed(position(df=df), SENTRY, 0)
+            for odd in (1, 0):   # an even/odd pair places a new target
+                b.feed(position(odd=odd, df=df), SENTRY, 0)
         for q in (0, 1, 2, 3, 4, 6):
             b.feed(uat_frame(qualifier=q), SENTRY, 0)
         self.assertEqual({r.addr_type for r in self.reports(b, 1)}, {1, 3, 4})
@@ -237,10 +315,15 @@ class TrafficSemantics:
         self.assertEqual(self.reports(b, 2), [])
 
     def test_local_cpr_folds_longitude(self):
+        """Changed in the closure phase (open item O2): a single message is decoded locally only against the
+        target's own position, so a pair first places the target east of 180 degrees, then one message 6.6 NM west
+        across the antimeridian is decoded against it."""
         there = (0.0, -179.9)
         b = self.make_bridge(ref=(0.0, 179.8))
-        b.feed(modes(sim.me_airborne_position(*there, 2500, 0)), SENTRY, 0)
-        reports = self.reports(b, 1)
+        for odd in (1, 0):
+            b.feed(modes(sim.me_airborne_position(0.0, 179.99, 2500, odd)), SENTRY, 0)
+        b.feed(modes(sim.me_airborne_position(*there, 2500, 0)), SENTRY, 30)   # 6.6 NM in 30 s passes the speed check
+        reports = self.reports(b, 31)
         self.assertEqual(len(reports), 1)
         self.assertLess(abs(reports[0].lon - there[1]), 0.2)
         self.assertGreaterEqual(reports[0].lon, -180)
@@ -260,6 +343,7 @@ class TrafficSemantics:
         for start in (0, 1234567):
             with self.subTest(start=start):
                 b = self.make_bridge(ref=sim.ORIGIN)
+                b.feed(position(odd=1), SENTRY, start)   # an even/odd pair places a new target
                 b.feed(position(), SENTRY, start)
                 self.assertEqual(len(self.reports(b, start + 15)), 1)
                 self.assertEqual(self.reports(b, start + 16), [])
@@ -320,8 +404,9 @@ class FrameRules:
     def test_time_of_reception_value_does_not_matter(self):
         for tor in (b"\xff\xff\xff", b"\x12\x34\x56", b"\x00\x00\x00"):
             b = self.make_bridge(ref=sim.ORIGIN)
-            b.feed(gdl90.frame(b"\x21" + tor + sim.df17(ADDR, sim.me_airborne_position(*sim.ORIGIN, 2500, 0))),
-                   SENTRY, 0)
+            for odd in (1, 0):   # an even/odd pair places a new target
+                b.feed(gdl90.frame(b"\x21" + tor + sim.df17(ADDR, sim.me_airborne_position(*sim.ORIGIN, 2500, odd))),
+                       SENTRY, 0)
             u = bytearray(gdl90.parse(uat_frame(qualifier=1))[0].msg)
             u[1:4] = tor
             b.feed(gdl90.frame(bytes(u)), SENTRY, 0)
@@ -336,7 +421,8 @@ class FrameRules:
             b = self.make_bridge(ref=sim.ORIGIN)
             if version is not None:
                 b.feed(modes(sim.me_operational_status(9, version, nic_sup_a=sup_a)), SENTRY, 0)
-            b.feed(modes(sim.me_airborne_position(*sim.ORIGIN, 2500, 0, tc, nic_sup_b=sup_b)), SENTRY, 0)
+            for odd in (1, 0):   # an even/odd pair places a new target
+                b.feed(modes(sim.me_airborne_position(*sim.ORIGIN, 2500, odd, tc, nic_sup_b=sup_b)), SENTRY, 0)
             self.assertEqual(self.reports(b, 1)[0].nic, nic, (tc, version, sup_a, sup_b))
 
     def test_uat_payload_type_must_match_length(self):
@@ -354,6 +440,7 @@ class FrameRules:
     def test_velocity_and_track_age_on_their_own(self):
         b = self.make_bridge(ref=sim.ORIGIN, stale_s=15.0)
         b.feed(modes(sim.me_velocity(250, 90, 1000)), SENTRY, 0)
+        b.feed(position(odd=1), SENTRY, 0)   # with the even message at t=0, an even/odd pair places the target
         for t in range(21):   # positions keep arriving, velocity does not
             b.feed(position(odd=t % 2), SENTRY, t)
             r, = self.reports(b, t)
@@ -391,10 +478,16 @@ class FrameRules:
             for odd in (0, 1):
                 b.feed(modes(sim.me_airborne_position(lat, sim.ORIGIN[1], 5000, odd), addr=nm), SENTRY, t)
 
+    @staticmethod
+    def near(addr, south_nm=0.5, odd=0):
+        """One position message of a newcomer south_nm south of the origin: it places nothing (O2), but tells a
+        full table how far the newcomer is."""
+        return modes(sim.me_airborne_position(sim.ORIGIN[0] - south_nm / 60.0, sim.ORIGIN[1], 3000, odd), addr=addr)
+
     def test_full_table_evicts_the_farthest_positioned_target(self):
         b = self.make_bridge()
         self.fill_table(b)
-        b.feed(modes(sim.me_identification("NEW")), SENTRY, 1)
+        b.feed(self.near(0xABCDE0), SENTRY, 1)
         b.feed(gdl90.encode_report(gdl90.Report(address=0, lat=sim.ORIGIN[0], lon=sim.ORIGIN[1], alt_ft=1000,
                                                 nic=9), gdl90.MSG_OWNSHIP), SENTRY, 1)
         addresses = {r.address for r in self.reports(b, 1)}
@@ -407,10 +500,10 @@ class FrameRules:
         every target from the new position, not reuse distances measured from the old one."""
         b = self.make_bridge()
         self.fill_table(b)
-        b.feed(modes(sim.me_identification("NEW1"), addr=0xABCDE0), SENTRY, 1)       # evicts N, the farthest
+        b.feed(self.near(0xABCDE0), SENTRY, 1)                                       # evicts N, the farthest
         b.feed(gdl90.encode_report(gdl90.Report(address=0, lat=sim.ORIGIN[0] - 200 / 60.0, lon=sim.ORIGIN[1],
                                                 alt_ft=1000, nic=9), gdl90.MSG_OWNSHIP), SENTRY, 1.1)
-        b.feed(modes(sim.me_identification("NEW2"), addr=0xABCDE1), SENTRY, 1.2)     # now 1 is the farthest
+        b.feed(self.near(0xABCDE1, 200), SENTRY, 1.2)                               # now 1 is the farthest
         addresses = {r.address for r in self.reports(b, 1.3)}
         self.assertNotIn(1, addresses)
         self.assertIn(self.N - 1, addresses)
@@ -420,12 +513,12 @@ class FrameRules:
         so N-2 is now the farthest."""
         b = self.make_bridge(ref=sim.ORIGIN)
         self.fill_table(b, with_ownship=False)
-        b.feed(modes(sim.me_identification("NEW1"), addr=0xABCDE0), SENTRY, 1)       # evicts N, caches all
+        b.feed(self.near(0xABCDE0), SENTRY, 1)                                       # evicts N, caches all
         moved = ((self.N - 1) * self.STEP - 2) / 60
         for odd in (0, 1):
             b.feed(modes(sim.me_airborne_position(sim.ORIGIN[0] - moved, sim.ORIGIN[1], 5000, odd), addr=self.N - 1),
                    SENTRY, 10)
-        b.feed(modes(sim.me_identification("NEW2"), addr=0xABCDE1), SENTRY, 10.1)
+        b.feed(self.near(0xABCDE1), SENTRY, 10.1)
         addresses = {r.address for r in self.reports(b, 10.2)}
         self.assertIn(self.N - 1, addresses)
         self.assertNotIn(self.N - 2, addresses)
@@ -439,9 +532,9 @@ class FrameRules:
             sim.uat_payload(0xABC000, sim.ORIGIN[0] - nm / 60, sim.ORIGIN[1], 5000, 100, 180, 0), uat.LONG_ROOTS))
         near = (self.N - 2) * self.STEP - 0.2   # nearer than N-2, so N-1 is the next farthest
         b.feed(uat_at(near), SENTRY, 0.5)                                            # evicts N
-        b.feed(modes(sim.me_identification("NEW1"), addr=0xABCDE0), SENTRY, 1)       # evicts N-1, caches all
+        b.feed(self.near(0xABCDE0), SENTRY, 1)                                       # evicts N-1, caches all
         b.feed(uat_at(near + 2), SENTRY, 10)
-        b.feed(modes(sim.me_identification("NEW2"), addr=0xABCDE1), SENTRY, 10.1)
+        b.feed(self.near(0xABCDE1), SENTRY, 10.1)
         addresses = {r.address for r in self.reports(b, 10.2)}
         self.assertNotIn(0xABC000, addresses)
         self.assertIn(self.N - 2, addresses)
@@ -449,18 +542,20 @@ class FrameRules:
     def test_full_table_evicts_an_unreported_target_first(self):
         b = self.make_bridge()
         self.fill_table(b)
-        b.feed(modes(sim.me_identification("NOPOS"), addr=0xABCDE0), SENTRY, 0.5)   # evicts N
-        b.feed(modes(sim.me_identification("NEW"), addr=0xABCDE1), SENTRY, 0.6)     # NOPOS is new: N-1 goes
+        b.feed(self.near(0xABCDE0), SENTRY, 0.5)     # evicts N; one message, so it never gets a position
+        b.feed(self.near(0xABCDE1), SENTRY, 0.6)     # NOPOS is new: N-1 goes
         self.assertEqual(len(self.reports(b, 1)), bridge.MAX_TARGETS - 2)
         late = bridge.ACQUIRE_S + 0.6                # NOPOS never got a position: now it goes first
-        b.feed(modes(sim.me_identification("LATE"), addr=0xABCDE2), SENTRY, late)
+        b.feed(modes(sim.me_identification("LATE"), addr=0xABCDE2), SENTRY, late)   # whatever its distance
         addresses = {r.address for r in self.reports(b, late)}
         self.assertEqual(len(addresses), bridge.MAX_TARGETS - 2)
         self.assertIn(self.N - 2, addresses)
 
     def test_aircraft_beyond_half_a_zone_is_not_placed_at_its_alias(self):
         """An aircraft 200 NM north of ownship: its first message decoded against ownship alone lands
-        about 160 NM south. It must not be shown there, and its even/odd pair must place it correctly."""
+        about 160 NM south. It must not be shown there, and its even/odd pair must place it correctly.
+        Changed in the closure phase (open item O2): a single message no longer places even close traffic;
+        only a pair places a new target."""
         b = self.make_bridge(ref=sim.ORIGIN)
         lat = sim.ORIGIN[0] + 200 / 60.0
         b.feed(modes(sim.me_airborne_position(lat, sim.ORIGIN[1], 30000, 0)), SENTRY, 0)
@@ -468,9 +563,9 @@ class FrameRules:
         b.feed(modes(sim.me_airborne_position(lat, sim.ORIGIN[1], 30000, 1)), SENTRY, 0.5)
         r, = self.reports(b, 1)
         self.assertLess(bridge.dist_nm(r.lat, r.lon, lat, sim.ORIGIN[1]), 0.1)
-        near = self.make_bridge(ref=sim.ORIGIN)   # close traffic still decodes from one message
+        near = self.make_bridge(ref=sim.ORIGIN)   # close traffic is not placed from one message either
         near.feed(modes(sim.me_airborne_position(sim.ORIGIN[0] + 50 / 60.0, sim.ORIGIN[1], 30000, 0)), SENTRY, 0)
-        self.assertEqual(len(self.reports(near, 0.2)), 1)
+        self.assertEqual(self.reports(near, 0.2), [])
 
     def test_interleaved_newcomers_get_their_pair_in_a_full_table(self):
         """Two new aircraft whose even and odd messages interleave must not evict each other before
@@ -491,14 +586,16 @@ class FrameRules:
         self.assertTrue(set(new) <= addresses)
 
     def crowd_with_newcomers(self, b, t):
-        """A full table plus ACQUIRE_SLOTS + 1 new targets without a position (identifications), first heard
-        at t, so it is crowded: the next victim would be one of them."""
+        """A full table plus ACQUIRE_SLOTS + 1 new targets without a position (one near message each), first
+        heard at t, so it is crowded: the next victim would be one of them."""
         for n in range(bridge.ACQUIRE_SLOTS + 1):
-            b.feed(modes(sim.me_identification("NEW"), addr=0xB00000 + n), SENTRY, t)
+            b.feed(self.near(0xB00000 + n), SENTRY, t)
 
     def test_crowded_table_keeps_new_targets_long_enough_to_pair(self):
         """A crowded full table drops a newcomer's message rather than evict a new target that has had less
-        than MIN_RESIDENCE_S, unless that one message places the newcomer near the reference."""
+        than MIN_RESIDENCE_S, unless that one message places the newcomer near the reference.
+        Changed in the closure phase (open item O2): one 1090ES message never places a newcomer, so a single
+        message near the reference is turned away too."""
         b = self.make_bridge()
         self.fill_table(b)
         self.crowd_with_newcomers(b, 1)
@@ -506,13 +603,14 @@ class FrameRules:
         far = sim.ORIGIN[0] + 100 / 60.0                                                # beyond a one-message decode
         b.feed(modes(sim.me_airborne_position(far, sim.ORIGIN[1], 3000, 0), addr=0xC00002), SENTRY, 1.5)
         b.feed(modes(sim.me_airborne_position(far, sim.ORIGIN[1], 3000, 1), addr=0xC00002), SENTRY, 1.6)
-        b.feed(modes(sim.me_airborne_position(sim.ORIGIN[0] + 0.1, sim.ORIGIN[1], 3000, 0), addr=0xC00001),
-               SENTRY, 1.7)                                                             # placed at once: admitted
+        for odd, t in ((0, 1.7), (1, 1.75)):   # near, but one message places nothing: turned away, so no pair
+            b.feed(modes(sim.me_airborne_position(sim.ORIGIN[0] + 0.1, sim.ORIGIN[1], 3000, odd), addr=0xC00001),
+                   SENTRY, t)
         late = 1 + bridge.MIN_RESIDENCE_S + 0.1
         b.feed(modes(sim.me_airborne_position(far, sim.ORIGIN[1], 3000, 0), addr=0xC00003), SENTRY, late)
         b.feed(modes(sim.me_airborne_position(far, sim.ORIGIN[1], 3000, 1), addr=0xC00003), SENTRY, late + 0.1)
         addresses = {r.address for r in self.reports(b, late + 0.2)}
-        self.assertIn(0xC00001, addresses)
+        self.assertNotIn(0xC00001, addresses)
         self.assertNotIn(0xC00002, addresses)    # turned away twice: no pair
         self.assertIn(0xC00003, addresses)        # the oldest new target had its time: replaced
 

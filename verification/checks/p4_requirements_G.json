@@ -1,0 +1,288 @@
+[
+ {
+  "id": "REQ-P4G-FLAG-VALUE-ONE",
+  "statement": "Every has_* flag of sbd_modes, sbd_velocity and sbd_uat is exactly 1 when the field is present and exactly 0 when it is absent.",
+  "source": "docs/Decoder-Spec.md (has_spd = 1, has_trk = 1, has_vs = 1, has_pos = 1, has_alt = 1, has_gs = 1, has_ms = 1, \"Return 1 and set *feet\"); has_callsign/has_cpr/has_vel/has_opstatus: gap list (proposed)",
+  "evidence": {
+   "documented requirement": [
+    "test_p4_gaps_g.TestFlagValueOne.test_modes_flags",
+    "test_p4_gaps_g.TestFlagValueOne.test_uat_flags"
+   ],
+   "proposed requirement": [
+    "test_p4_gaps_g.TestFlagValueOne.test_other_modes_flags"
+   ]
+  },
+  "boundaries": [
+   "airborne velocity subtypes 1-4 all present / all absent",
+   "surface movement and track present / absent",
+   "TC 11 with and without altitude",
+   "UAT airborne, supersonic, on ground, all absent; types 1, 2, 3"
+  ],
+  "checks": [
+   "test_p4_gaps_g.TestFlagValueOne.test_modes_flags",
+   "test_p4_gaps_g.TestFlagValueOne.test_uat_flags",
+   "test_p4_gaps_g.TestFlagValueOne.test_other_modes_flags"
+  ]
+ },
+ {
+  "id": "REQ-P4G-DOCUMENTED-RETURN-ONE",
+  "statement": "sbd_cpr_global returns exactly 1 for a pair it decodes and 0 for a straddling pair; sbd_decode_uat returns exactly 1 for an accepted raw FEC block or corrected payload; sbd_decode_modes exactly 1 for a valid DF17/18.",
+  "source": "core/sbdecode.h",
+  "evidence": {
+   "documented requirement": [
+    "test_p4_gaps_g.TestDocumentedReturnOne.test_cpr_global",
+    "test_p4_gaps_g.TestDocumentedReturnOne.test_decode_uat",
+    "test_p4_gaps_g.TestDocumentedReturnOne.test_decode_modes"
+   ]
+  },
+  "boundaries": [
+   "decodable pairs both orders; NL-straddling pair",
+   "34, 18, 48, 30 byte inputs; long type 0 rejected",
+   "DF17, DF18 CF 0, corrupted parity"
+  ],
+  "checks": [
+   "test_p4_gaps_g.TestDocumentedReturnOne.test_cpr_global",
+   "test_p4_gaps_g.TestDocumentedReturnOne.test_decode_uat",
+   "test_p4_gaps_g.TestDocumentedReturnOne.test_decode_modes"
+  ]
+ },
+ {
+  "id": "REQ-P4G-CRC24-REMAINDER-VALUE",
+  "statement": "sbd_crc24 returns the full CRC-24 remainder M(x) x^24 mod 0x1FFF409: 13 zero bytes then 0x01 give 0xFFF409, 14 zero bytes give 0, a valid DF17 gives 0.",
+  "source": "core/sbdecode.h; docs/Decoder-Spec.md Parity; CRC polynomial definition",
+  "evidence": {
+   "documented requirement": [
+    "test_p4_gaps_g.TestCrc24Remainder.test_stated_values"
+   ],
+   "independent": [
+    "test_p4_gaps_g.TestCrc24Remainder.test_every_single_bit_and_random_messages"
+   ]
+  },
+  "boundaries": [
+   "the three stated messages",
+   "all 112 single-bit messages",
+   "500 seeded random messages"
+  ],
+  "checks": [
+   "test_p4_gaps_g.TestCrc24Remainder.test_stated_values",
+   "test_p4_gaps_g.TestCrc24Remainder.test_every_single_bit_and_random_messages"
+  ]
+ },
+ {
+  "id": "REQ-P4G-MODES-IDENT-CHARSET",
+  "statement": "In identification messages only values 1-26 (A-Z) and 48-57 (0-9) appear in the callsign, in order; space (32) and every other value are left out, in the decoder and in the bridges' target callsign.",
+  "source": "docs/Decoder-Spec.md Identification",
+  "evidence": {
+   "documented requirement": [
+    "test_p4_gaps_g.TestModesIdentCharset.test_decoder_every_value_every_position",
+    "test_p4_gaps_g.TestModesIdentCharset.test_decoder_mixed_order",
+    "test_p4_gaps_g.TestModesIdentCharset.test_bridges_callsign"
+   ]
+  },
+  "boundaries": [
+   "every value 0-63 in every position, TC 1 and 4",
+   "0/1, 26/27, 47/48, 57/58, 32, 63 mixed; all invalid",
+   "bridges: boundary values at positions 0, 4, 7"
+  ],
+  "checks": [
+   "test_p4_gaps_g.TestModesIdentCharset.test_decoder_every_value_every_position",
+   "test_p4_gaps_g.TestModesIdentCharset.test_decoder_mixed_order",
+   "test_p4_gaps_g.TestModesIdentCharset.test_bridges_callsign"
+  ]
+ },
+ {
+  "id": "REQ-P4G-CPR-NL-87-BAND",
+  "statement": "NL is 2 for latitudes within 1e-08 + 1e-05 * 87 degrees of +-87 and 1 farther beyond (Decoder-Spec; open item O3 records this as a deviation from DO-260B, which gives NL 1 above 87).",
+  "source": "docs/Decoder-Spec.md NL steps 2 and 3; SPECIFICATION-DECISIONS section 6 O3",
+  "evidence": {
+   "documented requirement": [
+    "test_p4_gaps_g.TestCprNl87Band.test_band_edge_codes",
+    "test_p4_gaps_g.TestCprNl87Band.test_local_even_both_hemispheres",
+    "test_p4_gaps_g.TestCprNl87Band.test_global_pairs_across_the_edge"
+   ]
+  },
+  "boundaries": [
+   "even YZ 65555 (87.00086975, in) / 65556 (87.00091553, out)",
+   "odd YZ 33878 (87.00082547, in) / 33879 (87.00087208, out)",
+   "both hemispheres; local and global; both orders"
+  ],
+  "checks": [
+   "test_p4_gaps_g.TestCprNl87Band.test_band_edge_codes",
+   "test_p4_gaps_g.TestCprNl87Band.test_local_even_both_hemispheres",
+   "test_p4_gaps_g.TestCprNl87Band.test_global_pairs_across_the_edge"
+  ]
+ },
+ {
+  "id": "REQ-P4G-CPR-GLOBAL-BIT-EXACT",
+  "statement": "The global decode is bit-identical to the Decoder-Spec formula with YZ from ME bits 22..38 only; even and odd YZ 1000, odd newer, give latitude 0.046552237817796611.",
+  "source": "docs/Decoder-Spec.md CPR fields, Global airborne position",
+  "evidence": {
+   "documented requirement": [
+    "test_p4_gaps_g.TestCprGlobalBitExact.test_stated_pair",
+    "test_p4_gaps_g.TestCprGlobalBitExact.test_sweep"
+   ]
+  },
+  "boundaries": [
+   "stated pair both orders",
+   "1000 encoded positions and 500 raw code pairs, TC 11 and 20, both orders"
+  ],
+  "checks": [
+   "test_p4_gaps_g.TestCprGlobalBitExact.test_stated_pair",
+   "test_p4_gaps_g.TestCprGlobalBitExact.test_sweep"
+  ]
+ },
+ {
+  "id": "REQ-P4G-CPR-GLOBAL-LAT-WRAP",
+  "statement": "In a global decode an intermediate latitude is reduced by 360 only when it is 270 or more.",
+  "source": "docs/Decoder-Spec.md Global step 2; DO-260B (exact CPR oracle)",
+  "evidence": {
+   "documented requirement": [
+    "test_p4_gaps_g.TestCprGlobalLatWrap.test_wrap_boundary"
+   ]
+  },
+  "boundaries": [
+   "placed latitude in [269, 270) even newer and odd newer",
+   "odd latitude exactly 270.0 (YZ1 32768)",
+   "just above 270 (YZ1 32769)"
+  ],
+  "checks": [
+   "test_p4_gaps_g.TestCprGlobalLatWrap.test_wrap_boundary"
+  ]
+ },
+ {
+  "id": "REQ-P4G-CPR-LON-NORMALIZATION",
+  "statement": "A decoded longitude of exactly 180.0 or -180.0 stays; only values beyond are shifted by 360 (global: > 180; local: > 180, else < -180).",
+  "source": "docs/Decoder-Spec.md Global step 6, Local step 5",
+  "evidence": {
+   "documented requirement": [
+    "test_p4_gaps_g.TestCprLonNormalization.test_global",
+    "test_p4_gaps_g.TestCprLonNormalization.test_local"
+   ]
+  },
+  "boundaries": [
+   "global even XZ 65535/65536/65537",
+   "local YZ 65556 ref 86.5, +-10, XZ 65535/65536/65537"
+  ],
+  "checks": [
+   "test_p4_gaps_g.TestCprLonNormalization.test_global",
+   "test_p4_gaps_g.TestCprLonNormalization.test_local"
+  ]
+ },
+ {
+  "id": "REQ-P4G-SURFACE-MOVEMENT-TABLE",
+  "statement": "Surface movement code 1 is 0.0 kt and 2 is 0.125 kt, each with speed present; the whole table as written; the bridges' target ground speed follows it.",
+  "source": "docs/Decoder-Spec.md Surface velocity table; core/sbcore.h sb_target, sb_target_json",
+  "evidence": {
+   "documented requirement": [
+    "test_p4_gaps_g.TestSurfaceMovementTable.test_decoder_every_code",
+    "test_p4_gaps_g.TestSurfaceMovementTable.test_bridges_ground_speed"
+   ]
+  },
+  "boundaries": [
+   "codes 0-127 (decoder)",
+   "codes 0, 1, 2, 3 end to end"
+  ],
+  "checks": [
+   "test_p4_gaps_g.TestSurfaceMovementTable.test_decoder_every_code",
+   "test_p4_gaps_g.TestSurfaceMovementTable.test_bridges_ground_speed"
+  ]
+ },
+ {
+  "id": "REQ-P4G-UAT-MS-EMITTER",
+  "statement": "Emitter category = (first mode-status word / 1600) % 40, integer division.",
+  "source": "docs/Decoder-Spec.md UAT mode status; DO-282B base-40 packing",
+  "evidence": {
+   "documented requirement": [
+    "test_p4_gaps_g.TestUatModeStatus.test_emitter_boundaries",
+    "test_p4_gaps_g.TestUatModeStatus.test_emitter_every_word",
+    "test_p4_gaps_g.TestUatModeStatus.test_emitter_bridges"
+   ]
+  },
+  "boundaries": [
+   "w0 1599, 1600, 63999, 64000, 65535; types 1 and 3",
+   "every w0 0-65535",
+   "bridges: 1600, 64000, 65535"
+  ],
+  "checks": [
+   "test_p4_gaps_g.TestUatModeStatus.test_emitter_boundaries",
+   "test_p4_gaps_g.TestUatModeStatus.test_emitter_every_word",
+   "test_p4_gaps_g.TestUatModeStatus.test_emitter_bridges"
+  ]
+ },
+ {
+  "id": "REQ-P4G-UAT-MS-CALLSIGN",
+  "statement": "Each callsign character is the base-40 table entry for (w / 1600) % 40, (w / 40) % 40 or w % 40; full length before trailing spaces are removed.",
+  "source": "docs/Decoder-Spec.md UAT mode status",
+  "evidence": {
+   "documented requirement": [
+    "test_p4_gaps_g.TestUatModeStatus.test_callsign_boundaries",
+    "test_p4_gaps_g.TestUatModeStatus.test_callsign_every_word"
+   ]
+  },
+  "boundaries": [
+   "w1 and w2 1599, 1600, 62399, 62400, 63999, 64000",
+   "every w1 and every w2 0-65535"
+  ],
+  "checks": [
+   "test_p4_gaps_g.TestUatModeStatus.test_callsign_boundaries",
+   "test_p4_gaps_g.TestUatModeStatus.test_callsign_every_word"
+  ]
+ },
+ {
+  "id": "REQ-P4G-UAT-MS-CALLSIGN-TRIM",
+  "statement": "Trailing spaces are removed down to the empty string; with the flight-ID flag set an all-space callsign does not replace the bridge's stored callsign. (Sanitizer cleanliness not checkable in this copy.)",
+  "source": "docs/Decoder-Spec.md UAT mode status; bridge part: gap list (proposed)",
+  "evidence": {
+   "documented requirement": [
+    "test_p4_gaps_g.TestUatModeStatusCallsignTrim.test_decoder"
+   ],
+   "proposed requirement": [
+    "test_p4_gaps_g.TestUatModeStatusCallsignTrim.test_bridges_keep_stored_callsign"
+   ]
+  },
+  "boundaries": [
+   "all 36, all 37, mixed",
+   "one character then spaces",
+   "inner and leading space",
+   "bridges: after N123AB, first message, single character"
+  ],
+  "checks": [
+   "test_p4_gaps_g.TestUatModeStatusCallsignTrim.test_decoder",
+   "test_p4_gaps_g.TestUatModeStatusCallsignTrim.test_bridges_keep_stored_callsign"
+  ]
+ },
+ {
+  "id": "REQ-P4G-UAT-MS-NACP",
+  "statement": "NACp is bits 200..203 only.",
+  "source": "docs/Decoder-Spec.md UAT mode status",
+  "evidence": {
+   "documented requirement": [
+    "test_p4_gaps_g.TestUatModeStatus.test_nacp_bits"
+   ]
+  },
+  "boundaries": [
+   "NACp 0-15 x bit 199 x bit 204"
+  ],
+  "checks": [
+   "test_p4_gaps_g.TestUatModeStatus.test_nacp_bits"
+  ]
+ },
+ {
+  "id": "REQ-P4G-UAT-SECONDARY-ALTITUDE",
+  "statement": "The secondary altitude is bits 232..243 only, (raw - 1) * 25 - 1000, raw 0 none, payload types 1, 2, 5, 6 only.",
+  "source": "docs/Decoder-Spec.md UAT long blocks",
+  "evidence": {
+   "documented requirement": [
+    "test_p4_gaps_g.TestUatSecondaryAltitude.test_bits"
+   ]
+  },
+  "boundaries": [
+   "types 1-10",
+   "raw 0, 1, 2, 4094, 4095",
+   "bit 231 and bit 244 set and clear"
+  ],
+  "checks": [
+   "test_p4_gaps_g.TestUatSecondaryAltitude.test_bits"
+  ]
+ }
+]

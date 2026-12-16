@@ -142,6 +142,10 @@ class TestParity(unittest.TestCase):
         c.feed(seq[0][1], SENTRY, seq[0][0])
         c.feed(seq[7][1], SENTRY, seq[7][0])
         self.assertGreater(c.range_nm[0][9], 0)
+        # Sector 36 does not exist: not band 1's sector 0, which follows band 0's last sector in memory
+        c.feed(uat_at(0xB00009, 5, 20, 0), SENTRY, seq[7][0] + 0.1)
+        self.assertGreater(c.range_nm[1][0], 0)
+        self.assertEqual(LIB.sb_range_nm(c.buf, 0, 36), 0.0)
         LIB.sb_range_reset(c.buf)
         self.assertEqual(c.range_nm, [[0.0] * 36, [0.0] * 36])
         self.assertEqual((LIB.sb_range_nm(c.buf, 2, 0), LIB.sb_range_nm(c.buf, 0, 36), LIB.sb_range_nm(c.buf, -1, -1)),
@@ -224,7 +228,8 @@ class TestParity(unittest.TestCase):
         first_line = full.split("\n")[0] + "\n"
         self.assertEqual(c.flight_points(2_011.0, UTC0, cap=len(first_line) + 1), first_line)
         self.assertEqual(c.flight_points(2_011.0, UTC0, cap=len(first_line)), "")
-        self.assertEqual(c.flight_points(2_021.0, UTC0), "")   # fix older than 10 s
+        self.assertEqual(c.flight_points(2_021.25, UTC0), "")   # fix older than 10 s (exactly 10 s is still used)
+        self.assertTrue(c.flight_points(2_021.0, UTC0))
         self.assertEqual(sbcore_ffi.CBridge(LIB).flight_points(0.0, UTC0), "")
 
     def test_traffic_callouts(self):
@@ -284,6 +289,13 @@ class TestParity(unittest.TestCase):
         s = sim.SimSentry(gps_fix=False)
         dg = [(1_700_000_000.0 + t, d) for t in range(60) for d in s.datagrams(t)]
         self.replay(dg)
+        # Without a fix the simulated ownship report claims no accuracy: gdl90.Report defaults to the ICD's unknown
+        # NIC 0, NACp 0 and emitter category 0 (decided after the closure phase, G5)
+        own = [gdl90.decode_report(f.msg) for _, d in dg[:4] for f in gdl90.parse(d) if f.msg_id == gdl90.MSG_OWNSHIP]
+        self.assertTrue(own)
+        self.assertEqual({(r.nic, r.nacp, r.emitter) for r in own}, {(0, 0, 0)})
+        r = gdl90.decode_report(gdl90.parse(gdl90.encode_report(gdl90.Report(address=1, lat=40.0, lon=-100.0)))[0].msg)
+        self.assertEqual((r.nic, r.nacp, r.emitter), (0, 0, 0))   # with a position too: only given values are claimed
 
     def test_busy_traffic_global_decode(self):
         ticks, reports, py = self.replay(busy_traffic())
@@ -344,6 +356,13 @@ class TestParity(unittest.TestCase):
                     own = gdl90.Report(address=0, lat=REF[0] + rng.uniform(-0.2, 0.2), lon=REF[1] + rng.uniform(-0.2, 0.2),
                                        alt_ft=rng.choice([None, 1300, 4500]), nic=rng.choice([0, 8, 9]))
                     seq.append((t, gdl90.encode_report(own, gdl90.MSG_OWNSHIP)))
+                if rng.random() < 0.1:   # an even/odd pair at the aircraft's own spot (since O2 only a pair places it)
+                    k, first = rng.randrange(len(icaos)), rng.randrange(2)
+                    for odd in (first, 1 - first):
+                        me = sim.me_airborne_position(REF[0] + 0.05 * k, REF[1], 3000, odd)
+                        seq.append((t, gdl90.frame(b"\x21\xff\xff\xff" + sim.df17(icaos[k], me))))
+                        t += 0.05
+                    continue
                 tc = rng.choice(tcs)
                 me0 = (tc << 3) | rng.randrange(8)
                 if tc == 19 and rng.random() < 0.5:
@@ -360,6 +379,35 @@ class TestParity(unittest.TestCase):
             ticks, reports, py = self.replay(seq, ref=ref)
             self.assertGreater(py.stats.pos_decoded, 50)
             self.assertGreater(reports, 50)
+
+    def test_structured_fuzz_pairs_in_every_namespace(self):
+        """As the structured fuzz, but every aircraft is first placed by an even/odd pair in its own namespace
+        (DF17, DF18 CF 0, 1, 2 and 5): since a new target needs a pair, TIS-B and ADS-R targets are otherwise
+        rarely positioned, and their feed and flight-log output would go uncompared."""
+        rng = random.Random(78)
+        icaos = [0xA00001, 0xA12345, 0xAB761C, 0xC0FFEE, 0x0D0FF3]
+        dfs = [0x8D, 0x90, 0x91, 0x92, 0x95]
+        tcs = list(range(1, 23)) + [19, 19, 19, 11, 11, 12, 20, 5, 6]
+        seq, t = [], 1_700_000_000.0
+        own = gdl90.Report(address=0, lat=REF[0], lon=REF[1], alt_ft=4500, nic=8, nacp=9)
+        for i in range(3000):
+            if i % 40 == 0:
+                seq.append((t, gdl90.encode_report(own, gdl90.MSG_OWNSHIP)))
+            k, dfb = rng.randrange(len(icaos)), rng.choice(dfs)
+            if i % 7 == 0:
+                for odd in (0, 1):
+                    me = sim.me_airborne_position(REF[0] + 0.01 * k, REF[1], 3000, odd)
+                    seq.append((t, gdl90.frame(b"\x21\xff\xff\xff" + sim.df17(icaos[k], me, ca=dfb & 7, df=dfb >> 3))))
+                    t += 0.05
+                continue
+            tc = rng.choice(tcs)
+            first11 = bytes([dfb]) + icaos[k].to_bytes(3, "big") + bytes([(tc << 3) | rng.randrange(8)]) + \
+                bytes(rng.randrange(256) for _ in range(6))
+            seq.append((t, gdl90.frame(b"\x21\xff\xff\xff" + first11 + sim.modes_parity(int.from_bytes(first11, "big")).to_bytes(3, "big"))))
+            t += rng.choice([0.05, 0.2, 0.5, 1.0])
+        ticks, reports, py = self.replay(seq, ref=REF)
+        self.assertGreater(py.stats.pos_decoded, 50)
+        self.assertGreater(reports, 50)
 
     def test_crowded_sky_eviction(self):
         """More aircraft than table slots, reception falling with range: the eviction order (and
@@ -474,9 +522,15 @@ class TestParity(unittest.TestCase):
                 heading.append((t, modes(sim.me_airborne_position(REF[0] + 0.05, REF[1], 7000, sec % 2), addr=addr)))
                 heading.append((t + 0.2, modes((19 << 51) | (3 << 48) | (1 << 42) | (round(250 / 360 * 1024) << 32)
                                                | (tas << 31) | ((140 + 1) << 21), addr=addr)))
+        # Ground speed due north (east-west component 0): the track is exactly 0, not 360.
+        north = []
+        for sec in range(20):
+            t = 1_700_000_000.0 + sec
+            north.append((t, modes(sim.me_airborne_position(REF[0] + 0.07, REF[1], 6000, sec % 2), addr=0xC00003)))
+            north.append((t + 0.2, modes((19 << 51) | (1 << 48) | (1 << 32) | (201 << 21), addr=0xC00003)))
         seen = ""
         for name, seq, kw in (("busy", busy_traffic(), {"stale_s": 5.0}), ("uat", uat_datagrams()[0], {}),
-                              ("heading", heading, {"ref": REF}),
+                              ("heading", heading, {"ref": REF}), ("north", north, {"ref": REF}),
                               ("fix", fix, {}), ("mixed", mixed, {"ref": REF}),
                               ("recording", recording(), {"ref": REF})):
             py, c = self.pair(**kw)
@@ -514,6 +568,42 @@ class TestParity(unittest.TestCase):
         self.assertEqual(c.feeds(0, 1.0, when, cap=40), ("", ""))
         self.assertTrue(all(c.feeds(0, 1.0, when)))
 
+    def test_cpr_decoders_bit_identical(self):
+        """bridge.py's own CPR decoding (cpr_pair, cpr_local) gives the C entry points' doubles bit for bit: random
+        codes, pairs and references, including latitudes near 0 and +-87 and references beyond +-180."""
+        dbl = sbcore_ffi.ctypes.c_double
+        P = sbcore_ffi.ctypes.POINTER(dbl)
+        LIB.sbd_cpr_global.argtypes = [sbcore_ffi.ctypes.c_char_p] * 2 + [dbl] * 2 + [P, P]
+        LIB.sbd_cpr_surface.argtypes = [sbcore_ffi.ctypes.c_char_p] * 2 + [dbl] * 4 + [P, P]
+        LIB.sbd_cpr_local.argtypes = [sbcore_ffi.ctypes.c_char_p] + [dbl] * 3 + [P, P]
+        LIB.sbd_cpr_global.restype = LIB.sbd_cpr_surface.restype = sbcore_ffi.ctypes.c_int
+        LIB.sbd_cpr_local.restype = None
+        rng = random.Random(87)
+
+        def msg(odd, yz, xz, tc):
+            return sim.df17(0xABCDEF, (tc << 51) | (odd << 34) | (yz << 17) | xz)
+
+        def code(lat):   # a 17-bit latitude code near lat in a 6-degree even zone
+            return int((lat % 6.0) / 6.0 * 131072) & 0x1FFFF
+        for i in range(20000):
+            special = rng.choice((None, 0.0, 87.0, -87.0, 86.99, 87.001))
+            y0 = code(special) if special is not None else rng.randrange(131072)
+            y1, x0, x1 = rng.randrange(131072), rng.randrange(131072), rng.randrange(131072)
+            ref = (rng.uniform(-90, 90), rng.uniform(-400, 400))
+            te, to = rng.choice(((1.0, 2.0), (2.0, 1.0)))
+            for tc, span in ((11, 360.0), (7, 90.0)):
+                e, o = msg(0, y0, x0, tc), msg(1, y1, x1, tc)
+                lat, lon = dbl(), dbl()
+                if span == 360.0:
+                    ok = LIB.sbd_cpr_global(e, o, te, to, lat, lon)
+                    py = bridge.cpr_pair(e.hex(), o.hex(), te, to)
+                else:
+                    ok = LIB.sbd_cpr_surface(e, o, te, to, ref[0], ref[1], lat, lon)
+                    py = bridge.cpr_pair(e.hex(), o.hex(), te, to, ref)
+                self.assertEqual(py, (lat.value, lon.value) if ok else None, (i, tc, y0, x0, y1, x1, ref))
+                LIB.sbd_cpr_local(e, span, ref[0], ref[1], lat, lon)
+                self.assertEqual(bridge.cpr_local(e.hex(), span, *ref), (lat.value, lon.value), (i, tc, y0, x0, ref))
+
     def test_helpers(self):
         for data in (b'{"App":"ForeFlight","GDL90":{"port":4000}}', b"i-want-to-play-ffm-udp",
                      b'{"GDL90":{"port":"x"}}', b'{"GDL90":{"port":4001}}', b'{"App":"X","GDL90":{"port":0}}',
@@ -524,7 +614,34 @@ class TestParity(unittest.TestCase):
                      # Announced names become printable ASCII labels on every platform
                      '{"App":"Flüg EFB ✈","GDL90":{"port":4000}}'.encode(),
                      b'{"App":"A\\\\B","GDL90":{"port":4000}}',
-                     b'{"App":"' + b"N" * 100 + b'","GDL90":{"port":4000}}'):
+                     # JSON escapes: a quote, a slash, \u escapes (printable ASCII kept), control characters
+                     b'{"App":"say \\"hi\\" a\\/b \\u0041\\u00fc\\t.","GDL90":{"port":4000}}',
+                     b'{"App":"' + b"N" * 100 + b'","GDL90":{"port":4000}}',
+                     # A port has at most 5 digits; leading zeros are not JSON (once read as port 400)
+                     b'{"GDL90":{"port":0004000}}', b'{"GDL90":{"port":400000}}', b'{"GDL90":{"port":65535}}',
+                     # The whole number or nothing: not 4 from 4e3, 4000 from 4000.5 or 40 from "40 00" (open item O9)
+                     b'{"GDL90":{"port":4e3}}', b'{"GDL90":{"port":4000.5}}', b'{"GDL90":{"port":4000.0}}',
+                     b'{"GDL90":{"port":40 00}}', b'{"GDL90":{"port":4000x}}', b'{"GDL90":{"port":4000',
+                     b'{"GDL90":{"port" : 4000 ,"x":1}}', b'{"GDL90":{"port":-4000}}', b'{"GDL90":{"port":"4000"}}',
+                     b'{"GDL90":{"port":" 4000"}}', b'{"GDL90":{"port":"+4000"}}', b'{"GDL90":{"port":"4000.0"}}',
+                     b'{"GDL90":{"port":"4_000"}}', b'{"GDL90":{"port":"65536"}}', b'{"GDL90":{"port":[4000]}}',
+                     # Open item O11: only the top-level GDL90 object's own port counts; a repeated GDL90, App or
+                     # port is ambiguous and rejected; escaped key names are the same names
+                     b'{"x":{"GDL90":{"port":1111}},"GDL90":{"port":4000}}', b'{"GDL90":{"x":{"port":1111},"port":4000}}',
+                     b'{"GDL90":{"port":1111,"port":4000}}', b'{"GDL90":{"port":4000},"GDL90":{"port":1111}}',
+                     b'{"App":"A","App":"B","GDL90":{"port":4000}}', b'{"x":["GDL90",{"port":1111}],"GDL90":{"port":4000}}',
+                     b'{"App":"a\\"GDL90\\":{\\"port\\":1111}","GDL90":{"port":4000}}',
+                     b'{"GDL\\u0039\\u0030":{"p\\u006Frt":4000},"\\u0041pp":"E"}', b'{"GDL90":{"x":"}","port":4000}}',
+                     b'{"GDL90":{"port":4000}} x', b'{"GDL90":{"port":4000}}  ', b'[{"GDL90":{"port":4000}}]',
+                     b'{"App":5,"GDL90":{"port":4000}}', b'{"App":null,"GDL90":{"port":4000}}', b'{"GDL90":[4000]}',
+                     b'{"GDL90":{"Port":4000}}', b'{"GDL90 ":{"port":4000}}', b'{"GDL90":{"port":4000,"x":[1,{"port":2}]}}',
+                     # an escaped digit is a digit; nesting deeper than 32 (here also past Python's recursion) is
+                     # rejected by every reader, never a crash (independent review after the closure phase)
+                     b'{"GDL90":{"port":"\\u0034000"}}', b'{"GDL90":{"port":"4\\u00300\\u0030"}}',
+                     b'{"GDL90":{"port":"\\u00304000"}}', b'{"GDL90":{"port":"4000\\n"}}',
+                     b'{"x":' + b'[' * 30 + b']' * 30 + b',"GDL90":{"port":4000}}',
+                     b'{"x":' + b'[' * 31 + b']' * 31 + b',"GDL90":{"port":4000}}',
+                     b'{"x":' + b'[' * 2000 + b']' * 2000 + b',"GDL90":{"port":4000}}'):
             app_py, port_py = bridge.parse_announce(data)
             # The GUIs' copy (tools/discovery.py, kept free of the decoder's imports) must agree too.
             self.assertEqual(discovery.parse_announce(data), (app_py, port_py), data)
@@ -533,17 +650,73 @@ class TestParity(unittest.TestCase):
             self.assertEqual(port_py, None if port < 0 else port, data)
             if port_py:
                 self.assertEqual(app_py, app.value.decode(), data)
-        # C reads the port without a full JSON parse, so a cut-off App value leaves the "?" label.
+        # A cut-off announcement is not read (open item O11: C reads the top-level object as a whole, as Python does)
         data = b'{"GDL90":{"port":4000},"App":  '
         app = sbcore_ffi.ctypes.create_string_buffer(64)
-        self.assertEqual(LIB.sb_parse_announce(data, len(data), app, 64), 4000)
-        self.assertEqual(app.value, b"?")
+        self.assertEqual(LIB.sb_parse_announce(data, len(data), app, 64), -1)
         for js in ('{"Power":{"autoOnEnabled":false,"powerSavings":true}}', '{"Power":{"powerSavings":false}}',
                    '{"Power":', '{"Power":{"powerSavings":',
-                   "null pagebuffer", '{"Power":{}}', '{"client":{"powerSavings":true}}'):
+                   "null pagebuffer", '{"Power":{}}', '{"client":{"powerSavings":true}}',
+                   # valid JSON with the keys nested or repeated: only the top-level Power's own member counts
+                   '{"Power":{},"x":{"powerSavings":true}}', '{"a":{"Power":{"powerSavings":true}}}',
+                   '{"Power":{"a":{"powerSavings":true}}}', '{"Power":{"powerSavings":true},"Power":{}}',
+                   '{"Power":{"powerSavings":true,"powerSavings":false}}', '{"Power":{"powerSavings":true}} x',
+                   '{"Power":{"powerSavings":trueX}}', ' {"Power": {"powerSavings" : false} } ',
+                   '{"x":' + '[' * 40 + ']' * 40 + ',"Power":{"powerSavings":true}}'):
             py = bridge.power_savings_on(js)
             c = LIB.sb_power_savings_on(js.encode(), len(js))
             self.assertEqual(py, {1: True, 0: False, -1: None}[c], js)
+
+    def test_announcement_structure_fuzz(self):
+        """Open item O11: the C core, bridge.py and the GUI's copy (tools/discovery.py) read the same port and label
+        from random valid JSON announcements that nest, repeat and escape the keys they look for, add other keys,
+        values of every type and white space, and reject the same valid ones. Each is also broken (a cut, or another
+        member made invalid: a wrong bracket, a bare word, a missing colon or comma): Python rejects those; C may
+        still read them (O8, O9: unspecified), but only to the port the intact announcement has."""
+        rng = random.Random(11)
+        keys = ["GDL90", "port", "App", "x", "GDL9", "Port", "GDL\\u0039\\u0030", "p\\u006Frt", "\\u0041pp"]
+
+        def ws():
+            return rng.choice(["", "", " ", "\n\t "])
+
+        def scalar():
+            return rng.choice(["4000", "1", "65535", "65536", '"4000"', '"x"', "true", "null", "4e3", "-1", '"A}\\"{"',
+                               '"' + "".join(rng.choice("AB \\u00e9") for _ in range(rng.randrange(4))) + '"'])
+
+        def value(depth):
+            r = rng.random()
+            if depth < 3 and r < 0.3:
+                return obj(depth + 1)
+            if depth < 3 and r < 0.4:
+                return "[" + ",".join(value(depth + 1) for _ in range(rng.randrange(3))) + "]"
+            return scalar()
+
+        def obj(depth, must=()):
+            members = [(k, v) for k, v in must] + [(rng.choice(keys), value(depth)) for _ in range(rng.randrange(4))]
+            rng.shuffle(members)
+            return "{" + ",".join(f'{ws()}"{k}"{ws()}:{ws()}{v}{ws()}' for k, v in members) + "}"
+        seen = {"port": 0, "none": 0}
+        for i in range(3000):
+            gdl = obj(1, [("port", rng.choice(["4000", '"4000"', "51234", "0"]))]) if rng.random() < 0.8 else value(1)
+            text = ws() + obj(0, [("GDL90", gdl)] + ([("App", scalar())] if rng.random() < 0.5 else [])) + ws()
+            data = text.encode()
+            want = bridge.parse_announce(data)
+            self.assertEqual(discovery.parse_announce(data), want, data)
+            app = sbcore_ffi.ctypes.create_string_buffer(64)
+            port = LIB.sb_parse_announce(data, len(data), app, 64)
+            self.assertEqual(None if port < 0 else port, want[1], data)
+            if want[1]:
+                self.assertEqual(app.value.decode(), want[0], data)
+            seen["port" if want[1] else "none"] += 1
+            broken = rng.choice(['{"y":1]', "tru", "01", '{"a" 1}', "[1 2]", "1 2", '"x" "y"', "nul", "{", "]"])
+            body = text.strip()
+            for bad in (data[:rng.randrange(len(data.rstrip()))],   # always loses the closing brace
+                        ("{" + f'"zz":{broken},' + body[1:]).encode() if body != "{}" else b"{"):
+                self.assertEqual(bridge.parse_announce(bad), ("", None), bad)
+                self.assertEqual(discovery.parse_announce(bad), ("", None), bad)
+                port = LIB.sb_parse_announce(bad, len(bad), app, 64)
+                self.assertIn(None if port < 0 else port, (None, want[1]), bad)
+        self.assertGreater(min(seen.values()), 500, seen)
 
     def test_rs_matches_python(self):
         rng = random.Random(5)
@@ -557,6 +730,86 @@ class TestParity(unittest.TestCase):
             py = uat.rs_correct(bytes(cw), 14)
             ok = LIB.sb_uat_correct(bytes(cw), 48, out, sbcore_ffi.ctypes.byref(nerr))
             self.assertEqual(py, (out.raw[:34], nerr.value) if ok else None)
+
+    def test_rs_rejects_an_error_outside_the_shortened_block(self):
+        """A block that is a codeword one symbol longer cut before its last (x^0) symbol has the syndromes of one
+        error at x^254: a cyclic shift of a codeword, outside the transmitted block. Nothing in the block can be
+        corrected to a codeword, so both decoders reject it (the C Chien search must stop at the block's end)."""
+        rng = random.Random(254)
+        out = sbcore_ffi.ctypes.create_string_buffer(48)
+        nerr = sbcore_ffi.ctypes.c_int()
+        for n, nroots in ((48, 14), (30, 12)):
+            done = 0
+            while done < 40:
+                cw = uat.rs_encode(bytes(rng.randrange(256) for _ in range(n + 1 - nroots)), nroots)
+                if not cw[-1]:
+                    continue
+                done += 1
+                self.assertIsNone(uat.rs_correct(cw[:n], nroots), cw.hex())
+                self.assertEqual(LIB.sb_uat_correct(cw[:n], n, out, sbcore_ffi.ctypes.byref(nerr)), 0, cw.hex())
+
+    def test_null_emit_discards_output(self):
+        """sbcore.h: emit may be NULL for sb_feed and sb_tick; relayed frames and reports are then discarded."""
+        c = sbcore_ffi.CBridge(LIB, relay=True, ref=REF)
+        null = sbcore_ffi.EMIT_FN()   # a NULL function pointer
+        hb = gdl90.encode_heartbeat(True, 0)
+        self.assertEqual(LIB.sb_feed(c.buf, hb, len(hb), sbcore_ffi.ip(SENTRY), 1.0, null, None), 1)
+        u = sim.wrap_0x24(uat.rs_encode(sim.uat_payload(0xB00001, *REF, 5000, 100, 90, 0), uat.LONG_ROOTS))
+        LIB.sb_feed(c.buf, u, len(u), sbcore_ffi.ip(SENTRY), 1.5, null, None)
+        self.assertEqual(LIB.sb_tick(c.buf, 2.0, null, None), 1)
+
+    def test_ghost_hint_needs_a_valid_ownship_altitude(self):
+        """The ownship-ghost hint compares altitudes, so an ownship report without a valid altitude (0xFFF) never
+        gives it, even when a target sits on the stale value. Control: the same target with a valid ownship
+        altitude 25 ft away gives the hint after 10 s."""
+        la, lo = REF
+        target = sim.wrap_0x24(uat.rs_encode(sim.uat_payload(0xA1B2C3, la, lo, 101350, 100, 90, 0), uat.LONG_ROOTS))
+        for own_alt, hint in ((101325, True), (None, False)):
+            own = gdl90.encode_report(gdl90.Report(address=0, lat=la, lon=lo, alt_ft=own_alt, nic=8, nacp=8),
+                                      gdl90.MSG_OWNSHIP)
+            py, c = self.pair()
+            logs = []
+            py.log = logs.append
+            for sec in range(15):
+                for b in (py, c):
+                    b.feed(own, SENTRY, 100.0 + sec)
+                    b.feed(target, SENTRY, 100.2 + sec)
+                    b.tick(100.5 + sec)
+            got = [any("HINT" in m for m in logs), any("HINT" in m for m in c.logs)]
+            self.assertEqual(got, [hint, hint], own_alt)
+
+    def test_flight_export_names_and_partial_lines(self):
+        """A one-character call sign is still followed by a space in the track name ("A A1B2C3"), and a line of
+        a track that parses only partly (an altitude of 7 digits) adds no point, between two that do."""
+        import xml.etree.ElementTree as ET
+        ns = {"g": "http://www.topografix.com/GPX/1/1"}
+        log = ("O,1800000000,33,-112,\n"
+               "T,1800000000,A1B2C3,A,33.010000,-112.010000,5000\n"
+               "T,1800000001,A1B2C3,A,33.500000,-112.500000,1234567\n"
+               "T,1800000002,A1B2C3,A,33.010200,-112.010200,5000\n").encode()
+        for impl in (bridge.flight_export, lambda data, kml: sbcore_ffi.flight_export(LIB, data, kml)):
+            count, _, gpx = impl(log, False)
+            trk = ET.fromstring(gpx).findall("g:trk", ns)
+            self.assertEqual([t.find("g:name", ns).text for t in trk], ["Ownship", "A A1B2C3"])
+            pts = trk[1].findall(".//g:trkpt", ns)
+            self.assertEqual([p.get("lat") for p in pts], ["33.010000", "33.010200"])
+            self.assertIn("<name>A A1B2C3</name>", impl(log, True)[2])
+
+    def test_summary_truncation(self):
+        """sb_summary at every capacity: the line cut at cap - 1 characters, NUL-terminated, and a return value
+        below cap only when the whole line fit (sbcore.h). The value past that is not specified."""
+        c = sbcore_ffi.CBridge(LIB)
+        for t, d in uat_datagrams()[0][:40]:
+            c.feed(d, SENTRY, t)
+        full = c.summary().encode()
+        LIB.sb_summary.restype = sbcore_ffi.ctypes.c_int
+        for cap in range(1, len(full) + 3):
+            buf = sbcore_ffi.ctypes.create_string_buffer(b"\xAA" * cap, cap)
+            n = LIB.sb_summary(c.buf, buf, cap)
+            self.assertEqual(buf.value, full[:cap - 1], cap)
+            self.assertEqual(n < cap, len(full) < cap, cap)
+            if n < cap:
+                self.assertEqual(n, len(full))
 
 
 if __name__ == "__main__":
