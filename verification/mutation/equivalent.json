@@ -1,5 +1,5 @@
 {
-  "_comment": "Mutants judged equivalent (no observable behaviour can differ), approved by the owner. Each entry: file, function, the exact (stripped) line text, column and operator; the reason; the class (PROOF, or DOMAIN with the constraint the code guarantees); and function_sha256 (plus depends_on: {function: sha256} for the functions the argument relies on), from verification/mutation/score.py function_hash. An edit to any bound function retires the entry: the runner then counts the mutant as a survivor and flags it for review. Owner review required (protected path). Emptied in the closure phase: the pass-2 sbd_xz entry was wrong (a bit-exact check kills that mutant), and the other entry needs re-approval after its function changed; both are in the closure approval manifest.",
+  "_comment": "Mutants judged equivalent (no observable behaviour can differ), approved by the owner. Each entry: file, function, the exact (stripped) line text, column and operator; the reason; the class (PROOF, or DOMAIN with the constraint the code guarantees); and function_sha256 (plus depends_on: {function: sha256} for the functions the argument relies on), from verification/mutation/score.py function_hash. An edit to any bound function retires the entry: the runner then counts the mutant as a survivor and flags it for review. Owner review required (protected path). Emptied in the closure phase: the pass-2 sbd_xz entry was wrong (a bit-exact check kills that mutant), and the other entry needs re-approval after its function changed; both are in the closure approval manifest. The 445 entries after the first 26 were approved by the owner on 2026-12-15 on their existing validated proofs, mapped to the merged code by file, function, text, operator and column with the function's code unchanged since the verdict; their reason names the verdict's source.",
   "equivalent": [
     {
       "file": "core/sbcore.c",
@@ -260,6 +260,4011 @@
       "class": "PROOF",
       "reason": "fresh 2 instead of 1: a truth value (core/sbcore.h); its only reader is if (b->fresh) in sb_feed. Approved by the owner on 2026-12-15 under contract-defined observability (follow-up round 2; core/sbcore.h field semantics).",
       "function_sha256": "9dbb572e6620c1e10f45adc4ebb74ad99157510f39765e72b64041404690b1d0"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "accept_pos",
+      "text": "if (!(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180)) return 0;",
+      "op": "const 180->181",
+      "col": 49,
+      "function_sha256": "544dcab6f035a8b969e99a572d2ec40d795a6afca0ba43acac4f91e5427ce775",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "accept_pos",
+      "text": "if (!(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180)) return 0;",
+      "op": "const 180->181",
+      "col": 63,
+      "function_sha256": "544dcab6f035a8b969e99a572d2ec40d795a6afca0ba43acac4f91e5427ce775",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "accept_pos",
+      "text": "if (!(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180)) return 0;",
+      "op": "logic &&->||",
+      "col": 53,
+      "function_sha256": "544dcab6f035a8b969e99a572d2ec40d795a6afca0ba43acac4f91e5427ce775",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "accept_pos",
+      "text": "if (k && (k + 1) * HEARTBEAT_S > dt) dt = (k + 1) * HEARTBEAT_S;",
+      "op": "arith *->/",
+      "col": 26,
+      "function_sha256": "544dcab6f035a8b969e99a572d2ec40d795a6afca0ba43acac4f91e5427ce775",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "accept_pos",
+      "text": "if (k && (k + 1) * HEARTBEAT_S > dt) dt = (k + 1) * HEARTBEAT_S;",
+      "op": "arith *->/",
+      "col": 59,
+      "function_sha256": "544dcab6f035a8b969e99a572d2ec40d795a6afca0ba43acac4f91e5427ce775",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "accept_pos",
+      "text": "if (k && (k + 1) * HEARTBEAT_S > dt) dt = (k + 1) * HEARTBEAT_S;",
+      "op": "rel_boundary >->>=",
+      "col": 40,
+      "function_sha256": "544dcab6f035a8b969e99a572d2ec40d795a6afca0ba43acac4f91e5427ce775",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "accept_pos",
+      "text": "return 1;",
+      "op": "const 1->2",
+      "col": 12,
+      "function_sha256": "544dcab6f035a8b969e99a572d2ec40d795a6afca0ba43acac4f91e5427ce775",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "bearing_deg",
+      "text": "static uint16_t crc_table[256];",
+      "op": "const 256->257",
+      "col": 27,
+      "function_sha256": "30ecb72ff8547daa40af7749a6a5621e6635403d97eb5177d4113ceb71dd2578",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "clean_callsign",
+      "text": "for (i = 0; i < 8 && t->callsign[i]; i++) {",
+      "op": "const 8->9",
+      "col": 21,
+      "function_sha256": "ff5e7d980e561030f3f7ca20d11d1b57edba776fe13e5f2735ef016373cd80e4",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "clean_callsign",
+      "text": "for (i = 0; i < 8 && t->callsign[i]; i++) {",
+      "op": "rel_boundary <-><=",
+      "col": 19,
+      "function_sha256": "ff5e7d980e561030f3f7ca20d11d1b57edba776fe13e5f2735ef016373cd80e4",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "clean_callsign",
+      "text": "static void clean_callsign(const sb_target *t, char out[9]) {",
+      "op": "const 9->8",
+      "col": 57,
+      "function_sha256": "ff5e7d980e561030f3f7ca20d11d1b57edba776fe13e5f2735ef016373cd80e4",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "crc_init",
+      "text": "crc_ready = 1;",
+      "op": "const 1->0",
+      "col": 17,
+      "function_sha256": "aa03e41778571311e2f008b15df866b88cb05d6159eed11594f4c15915ef5f6d",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "crc_init",
+      "text": "crc_ready = 1;",
+      "op": "const 1->2",
+      "col": 17,
+      "function_sha256": "aa03e41778571311e2f008b15df866b88cb05d6159eed11594f4c15915ef5f6d",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "crc_init",
+      "text": "for (i = 0; i < 256; i++) {",
+      "op": "const 0->1",
+      "col": 14,
+      "function_sha256": "aa03e41778571311e2f008b15df866b88cb05d6159eed11594f4c15915ef5f6d",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "dist_nm",
+      "text": "return 2 * NM_PER_RAD * asin(s < 1.0 ? s : 1.0);",
+      "op": "rel_boundary <-><=",
+      "col": 36,
+      "function_sha256": "5a2939faac63ce726c7afa94ea476d1daca387aee6a8f12a28b99f0ee5a29aaf",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_airborne",
+      "text": "double lat = 0, lon = 0, rlat = 0, rlon = 0;",
+      "op": "const 0->1",
+      "col": 18,
+      "function_sha256": "a57814aa519cde935c6ddf81a21814ee1df3167f8f55047ff90f758d94b15de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_airborne",
+      "text": "double lat = 0, lon = 0, rlat = 0, rlon = 0;",
+      "op": "const 0->1",
+      "col": 27,
+      "function_sha256": "a57814aa519cde935c6ddf81a21814ee1df3167f8f55047ff90f758d94b15de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_airborne",
+      "text": "double lat = 0, lon = 0, rlat = 0, rlon = 0;",
+      "op": "const 0->1",
+      "col": 37,
+      "function_sha256": "a57814aa519cde935c6ddf81a21814ee1df3167f8f55047ff90f758d94b15de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_airborne",
+      "text": "double lat = 0, lon = 0, rlat = 0, rlon = 0;",
+      "op": "const 0->1",
+      "col": 47,
+      "function_sha256": "a57814aa519cde935c6ddf81a21814ee1df3167f8f55047ff90f758d94b15de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_airborne",
+      "text": "if (!ok) return -1;",
+      "op": "const 1->2",
+      "col": 26,
+      "function_sha256": "a57814aa519cde935c6ddf81a21814ee1df3167f8f55047ff90f758d94b15de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_airborne",
+      "text": "if (accept_pos(b, t, lat, lon, now, 1, t->lat, t->lon, MAX_LOCAL_REF_NM)) { set_pos(b, t, lat, lon, m, tc, now); return 0; }",
+      "op": "const 0->1",
+      "col": 129,
+      "function_sha256": "a57814aa519cde935c6ddf81a21814ee1df3167f8f55047ff90f758d94b15de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_airborne",
+      "text": "if (accept_pos(b, t, lat, lon, now, 1, t->lat, t->lon, MAX_LOCAL_REF_NM)) { set_pos(b, t, lat, lon, m, tc, now); return 0; }",
+      "op": "const 1->2",
+      "col": 45,
+      "function_sha256": "a57814aa519cde935c6ddf81a21814ee1df3167f8f55047ff90f758d94b15de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_airborne",
+      "text": "if (accept_pos(b, t, lat, lon, now, hr, rlat, rlon, MAX_GLOBAL_REF_NM)) { set_pos(b, t, lat, lon, m, tc, now); return 0; }",
+      "op": "const 0->1",
+      "col": 131,
+      "function_sha256": "a57814aa519cde935c6ddf81a21814ee1df3167f8f55047ff90f758d94b15de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_airborne",
+      "text": "if (tc < 19) { /* 20-22 carry GNSS height, which a traffic report has no field for */",
+      "op": "const 19->20",
+      "col": 14,
+      "function_sha256": "a57814aa519cde935c6ddf81a21814ee1df3167f8f55047ff90f758d94b15de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_airborne",
+      "text": "if (tc < 19) { /* 20-22 carry GNSS height, which a traffic report has no field for */",
+      "op": "rel_boundary <-><=",
+      "col": 12,
+      "function_sha256": "a57814aa519cde935c6ddf81a21814ee1df3167f8f55047ff90f758d94b15de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_airborne",
+      "text": "int ok = (tc0 >= 9 && tc0 <= 18 && tc1 >= 9 && tc1 <= 18) || (tc0 >= 20 && tc0 <= 22 && tc1 >= 20 && tc1 <= 22);",
+      "op": "const 18->19",
+      "col": 38,
+      "function_sha256": "a57814aa519cde935c6ddf81a21814ee1df3167f8f55047ff90f758d94b15de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_airborne",
+      "text": "int ok = (tc0 >= 9 && tc0 <= 18 && tc1 >= 9 && tc1 <= 18) || (tc0 >= 20 && tc0 <= 22 && tc1 >= 20 && tc1 <= 22);",
+      "op": "const 18->19",
+      "col": 63,
+      "function_sha256": "a57814aa519cde935c6ddf81a21814ee1df3167f8f55047ff90f758d94b15de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_airborne",
+      "text": "int ok = (tc0 >= 9 && tc0 <= 18 && tc1 >= 9 && tc1 <= 18) || (tc0 >= 20 && tc0 <= 22 && tc1 >= 20 && tc1 <= 22);",
+      "op": "const 20->19",
+      "col": 104,
+      "function_sha256": "a57814aa519cde935c6ddf81a21814ee1df3167f8f55047ff90f758d94b15de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_airborne",
+      "text": "int ok = (tc0 >= 9 && tc0 <= 18 && tc1 >= 9 && tc1 <= 18) || (tc0 >= 20 && tc0 <= 22 && tc1 >= 20 && tc1 <= 22);",
+      "op": "const 20->19",
+      "col": 78,
+      "function_sha256": "a57814aa519cde935c6ddf81a21814ee1df3167f8f55047ff90f758d94b15de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_airborne",
+      "text": "int ok = (tc0 >= 9 && tc0 <= 18 && tc1 >= 9 && tc1 <= 18) || (tc0 >= 20 && tc0 <= 22 && tc1 >= 20 && tc1 <= 22);",
+      "op": "const 22->23",
+      "col": 117,
+      "function_sha256": "a57814aa519cde935c6ddf81a21814ee1df3167f8f55047ff90f758d94b15de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_airborne",
+      "text": "int ok = (tc0 >= 9 && tc0 <= 18 && tc1 >= 9 && tc1 <= 18) || (tc0 >= 20 && tc0 <= 22 && tc1 >= 20 && tc1 <= 22);",
+      "op": "const 22->23",
+      "col": 91,
+      "function_sha256": "a57814aa519cde935c6ddf81a21814ee1df3167f8f55047ff90f758d94b15de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_airborne",
+      "text": "int ok = (tc0 >= 9 && tc0 <= 18 && tc1 >= 9 && tc1 <= 18) || (tc0 >= 20 && tc0 <= 22 && tc1 >= 20 && tc1 <= 22);",
+      "op": "const 9->8",
+      "col": 26,
+      "function_sha256": "a57814aa519cde935c6ddf81a21814ee1df3167f8f55047ff90f758d94b15de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_airborne",
+      "text": "int ok = (tc0 >= 9 && tc0 <= 18 && tc1 >= 9 && tc1 <= 18) || (tc0 >= 20 && tc0 <= 22 && tc1 >= 20 && tc1 <= 22);",
+      "op": "const 9->8",
+      "col": 51,
+      "function_sha256": "a57814aa519cde935c6ddf81a21814ee1df3167f8f55047ff90f758d94b15de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_airborne",
+      "text": "return 0;",
+      "op": "const 0->1",
+      "col": 12,
+      "function_sha256": "a57814aa519cde935c6ddf81a21814ee1df3167f8f55047ff90f758d94b15de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_airborne",
+      "text": "return 0;",
+      "op": "const 0->1",
+      "col": 20,
+      "function_sha256": "a57814aa519cde935c6ddf81a21814ee1df3167f8f55047ff90f758d94b15de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_surface",
+      "text": "double rlat = 0, rlon = 0, lat = 0, lon = 0;",
+      "op": "const 0->1",
+      "col": 19,
+      "function_sha256": "e6be256e320e44c981f228034f6be05a078fb094f242b77b6d2a7dd3aad21724",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_surface",
+      "text": "double rlat = 0, rlon = 0, lat = 0, lon = 0;",
+      "op": "const 0->1",
+      "col": 29,
+      "function_sha256": "e6be256e320e44c981f228034f6be05a078fb094f242b77b6d2a7dd3aad21724",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_surface",
+      "text": "double rlat = 0, rlon = 0, lat = 0, lon = 0;",
+      "op": "const 0->1",
+      "col": 38,
+      "function_sha256": "e6be256e320e44c981f228034f6be05a078fb094f242b77b6d2a7dd3aad21724",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_surface",
+      "text": "double rlat = 0, rlon = 0, lat = 0, lon = 0;",
+      "op": "const 0->1",
+      "col": 47,
+      "function_sha256": "e6be256e320e44c981f228034f6be05a078fb094f242b77b6d2a7dd3aad21724",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_surface",
+      "text": "if (accept_pos(b, t, lat, lon, now, 0, 0, 0, 0) && dist_nm(t->lat, t->lon, lat, lon) < 40)",
+      "op": "const 0->1",
+      "col": 48,
+      "function_sha256": "e6be256e320e44c981f228034f6be05a078fb094f242b77b6d2a7dd3aad21724",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_surface",
+      "text": "if (accept_pos(b, t, lat, lon, now, 0, 0, 0, 0) && dist_nm(t->lat, t->lon, lat, lon) < 40)",
+      "op": "const 0->1",
+      "col": 51,
+      "function_sha256": "e6be256e320e44c981f228034f6be05a078fb094f242b77b6d2a7dd3aad21724",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_surface",
+      "text": "if (accept_pos(b, t, lat, lon, now, 0, 0, 0, 0) && dist_nm(t->lat, t->lon, lat, lon) < 40)",
+      "op": "const 0->1",
+      "col": 54,
+      "function_sha256": "e6be256e320e44c981f228034f6be05a078fb094f242b77b6d2a7dd3aad21724",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "do_surface",
+      "text": "if (accept_pos(b, t, lat, lon, now, 1, rlat, rlon, MAX_GLOBAL_REF_NM)) set_pos(b, t, lat, lon, m, tc, now);",
+      "op": "const 1->2",
+      "col": 45,
+      "function_sha256": "e6be256e320e44c981f228034f6be05a078fb094f242b77b6d2a7dd3aad21724",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "emitf",
+      "text": "char s[320];",
+      "op": "const 320->319",
+      "col": 12,
+      "function_sha256": "310ffedb3ac36370a2bd705cdf7367731732212aba2e325e1c4c9bbf86250c8c",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "emitf",
+      "text": "char s[320];",
+      "op": "const 320->321",
+      "col": 12,
+      "function_sha256": "310ffedb3ac36370a2bd705cdf7367731732212aba2e325e1c4c9bbf86250c8c",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "emitf",
+      "text": "if (w > 0 && o->emit) o->emit(o->ctx, (const uint8_t *)s, (size_t)((size_t)w < sizeof s ? (size_t)w : sizeof s - 1));",
+      "op": "arith -->+",
+      "col": 116,
+      "function_sha256": "310ffedb3ac36370a2bd705cdf7367731732212aba2e325e1c4c9bbf86250c8c",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "emitf",
+      "text": "if (w > 0 && o->emit) o->emit(o->ctx, (const uint8_t *)s, (size_t)((size_t)w < sizeof s ? (size_t)w : sizeof s - 1));",
+      "op": "const 0->1",
+      "col": 13,
+      "function_sha256": "310ffedb3ac36370a2bd705cdf7367731732212aba2e325e1c4c9bbf86250c8c",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "emitf",
+      "text": "if (w > 0 && o->emit) o->emit(o->ctx, (const uint8_t *)s, (size_t)((size_t)w < sizeof s ? (size_t)w : sizeof s - 1));",
+      "op": "const 1->0",
+      "col": 118,
+      "function_sha256": "310ffedb3ac36370a2bd705cdf7367731732212aba2e325e1c4c9bbf86250c8c",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "emitf",
+      "text": "if (w > 0 && o->emit) o->emit(o->ctx, (const uint8_t *)s, (size_t)((size_t)w < sizeof s ? (size_t)w : sizeof s - 1));",
+      "op": "const 1->2",
+      "col": 118,
+      "function_sha256": "310ffedb3ac36370a2bd705cdf7367731732212aba2e325e1c4c9bbf86250c8c",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "emitf",
+      "text": "if (w > 0 && o->emit) o->emit(o->ctx, (const uint8_t *)s, (size_t)((size_t)w < sizeof s ? (size_t)w : sizeof s - 1));",
+      "op": "rel_boundary <-><=",
+      "col": 82,
+      "function_sha256": "310ffedb3ac36370a2bd705cdf7367731732212aba2e325e1c4c9bbf86250c8c",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "emitf",
+      "text": "if (w > 0 && o->emit) o->emit(o->ctx, (const uint8_t *)s, (size_t)((size_t)w < sizeof s ? (size_t)w : sizeof s - 1));",
+      "op": "rel_boundary >->>=",
+      "col": 11,
+      "function_sha256": "310ffedb3ac36370a2bd705cdf7367731732212aba2e325e1c4c9bbf86250c8c",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "emitter_for",
+      "text": "if (tc == 4 && ca >= 1 && ca <= 7) return ca;",
+      "op": "const 1->0",
+      "col": 26,
+      "function_sha256": "63e304b36b12be6fb75e65c6cc3000cd615997e6ae5cffcc8a12b2d9e70c7175",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "emitter_for",
+      "text": "if (tc == 4 && ca >= 1 && ca <= 7) return ca;",
+      "op": "const 7->8",
+      "col": 37,
+      "function_sha256": "63e304b36b12be6fb75e65c6cc3000cd615997e6ae5cffcc8a12b2d9e70c7175",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "emitter_for",
+      "text": "static const int m2[8] = {0, 17, 18, 19, 20, 21, 0, 0};",
+      "op": "const 8->9",
+      "col": 29,
+      "function_sha256": "63e304b36b12be6fb75e65c6cc3000cd615997e6ae5cffcc8a12b2d9e70c7175",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "emitter_for",
+      "text": "static const int m3[8] = {0, 9, 10, 11, 12, 0, 14, 15};",
+      "op": "const 8->9",
+      "col": 29,
+      "function_sha256": "63e304b36b12be6fb75e65c6cc3000cd615997e6ae5cffcc8a12b2d9e70c7175",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "if (c >= 'a' && c <= 'z') c = (char)(c - 32);",
+      "op": "arith -->+",
+      "col": 48,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "if (c >= 'a' && c <= 'z') c = (char)(c - 32);",
+      "op": "const 32->31",
+      "col": 50,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "if (c >= 'a' && c <= 'z') c = (char)(c - 32);",
+      "op": "const 32->33",
+      "col": 50,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "if (c >= 'a' && c <= 'z') c = (char)(c - 32);",
+      "op": "rel_boundary <=-><",
+      "col": 27,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "if (c >= 'a' && c <= 'z') c = (char)(c - 32);",
+      "op": "rel_boundary >=->>",
+      "col": 15,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "while (n < 8) cs[n++] = ' ';",
+      "op": "const 8->9",
+      "col": 16,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "while (n < 8) cs[n++] = ' ';",
+      "op": "rel_boundary <-><=",
+      "col": 14,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "alt = pyround((r->alt_ft + 1000) / 25.0);",
+      "op": "const 1000->1001",
+      "col": 36,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "alt = pyround((r->alt_ft + 1000) / 25.0);",
+      "op": "const 1000->999",
+      "col": 36,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "b[1] = (uint8_t)(((0 & 0xF) << 4) | (r->addr_type & 0xF));",
+      "op": "const 4->3",
+      "col": 36,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "b[1] = (uint8_t)(((0 & 0xF) << 4) | (r->addr_type & 0xF));",
+      "op": "const 4->5",
+      "col": 36,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "b[27] = (uint8_t)((r->emergency >= 0 && r->emergency <= 6 ? r->emergency : 0) << 4); /* ICD 3.5.1.12: 7-15 reserved */",
+      "op": "const 0->1",
+      "col": 40,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "b[27] = (uint8_t)((r->emergency >= 0 && r->emergency <= 6 ? r->emergency : 0) << 4); /* ICD 3.5.1.12: 7-15 reserved */",
+      "op": "rel_boundary >=->>",
+      "col": 37,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "char cs[9];",
+      "op": "const 9->10",
+      "col": 13,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "char cs[9];",
+      "op": "const 9->8",
+      "col": 13,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "for (i = 0; r->callsign && r->callsign[i] && n < 8; i++) {",
+      "op": "const 8->9",
+      "col": 54,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "for (i = 0; r->callsign && r->callsign[i] && n < 8; i++) {",
+      "op": "rel_boundary <-><=",
+      "col": 52,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "if (alt < 0) alt = 0;",
+      "op": "const 0->1",
+      "col": 19,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "if (alt < 0) alt = 0;",
+      "op": "rel_boundary <-><=",
+      "col": 17,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "if (alt > 0xFFE) alt = 0xFFE;",
+      "op": "rel_boundary >->>=",
+      "col": 17,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "if (hv < 0) hv = 0;",
+      "op": "const 0->1",
+      "col": 18,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "if (hv < 0) hv = 0;",
+      "op": "const 0->1",
+      "col": 26,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "if (hv < 0) hv = 0;",
+      "op": "rel_boundary <-><=",
+      "col": 16,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "if (hv > 0xFFE) hv = 0xFFE;",
+      "op": "rel_boundary >->>=",
+      "col": 16,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "if (vv < -510) vv = -510;",
+      "op": "const 510->509",
+      "col": 19,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "if (vv < -510) vv = -510;",
+      "op": "const 510->509",
+      "col": 30,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "if (vv < -510) vv = -510;",
+      "op": "const 510->511",
+      "col": 19,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "if (vv < -510) vv = -510;",
+      "op": "const 510->511",
+      "col": 30,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "if (vv < -510) vv = -510;",
+      "op": "rel_boundary <-><=",
+      "col": 16,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "if (vv > 510) vv = 510;",
+      "op": "const 510->509",
+      "col": 18,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "if (vv > 510) vv = 510;",
+      "op": "const 510->509",
+      "col": 28,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "if (vv > 510) vv = 510;",
+      "op": "const 510->511",
+      "col": 18,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "if (vv > 510) vv = 510;",
+      "op": "const 510->511",
+      "col": 28,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "if (vv > 510) vv = 510;",
+      "op": "rel_boundary >->>=",
+      "col": 16,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "memcpy(b + 19, cs, 8);",
+      "op": "const 8->9",
+      "col": 24,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "encode_traffic",
+      "text": "memset(b, 0, sizeof b);",
+      "op": "const 0->1",
+      "col": 15,
+      "function_sha256": "fadee51ff3515e4538ded62a799ccda3f0d4f7c4093b06f3db9399efe92e7d5e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "evict_key",
+      "text": "double rlon, double k[3]) {",
+      "op": "const 3->2",
+      "col": 45,
+      "function_sha256": "0377ddd691761676d18cd3149b37855d5841044f8db231c21b46548b191fe932",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: targeted 4c9e404 (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "evict_key",
+      "text": "k[0] = 0; k[1] = t->last_seen; k[2] = 0;",
+      "op": "const 0->1",
+      "col": 47,
+      "function_sha256": "0377ddd691761676d18cd3149b37855d5841044f8db231c21b46548b191fe932",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: targeted 4c9e404 (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "evict_key",
+      "text": "k[0] = crowded ? 1 : 3; k[1] = sure_now(t, has_ref); k[2] = t->first_seen; /* unsure ones first */",
+      "op": "const 3->4",
+      "col": 30,
+      "function_sha256": "0377ddd691761676d18cd3149b37855d5841044f8db231c21b46548b191fe932",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: targeted 4c9e404 (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "gdiv",
+      "text": "return a ? gf_exp[(gf_log[a] + 255 - gf_log[b]) % 255] : 0;",
+      "op": "const 0->1",
+      "col": 62,
+      "function_sha256": "e41f99c2768714685d3a0850c47ebc0d97efa0545664348f996c17b652a05bc5",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "gf_init",
+      "text": "for (i = 0; i < 255; i++) {",
+      "op": "const 255->256",
+      "col": 21,
+      "function_sha256": "e5535fed1e311fbda88c99c8b701a2d96cbd2ad9e31976290adfe4cc1d86f9ab",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "gf_init",
+      "text": "for (i = 0; i < 255; i++) {",
+      "op": "rel_boundary <-><=",
+      "col": 19,
+      "function_sha256": "e5535fed1e311fbda88c99c8b701a2d96cbd2ad9e31976290adfe4cc1d86f9ab",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "gf_init",
+      "text": "for (i = 255; i < 512; i++) gf_exp[i] = gf_exp[i - 255];",
+      "op": "const 512->511",
+      "col": 23,
+      "function_sha256": "e5535fed1e311fbda88c99c8b701a2d96cbd2ad9e31976290adfe4cc1d86f9ab",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "gf_init",
+      "text": "gf_ready = 1;",
+      "op": "const 1->2",
+      "col": 16,
+      "function_sha256": "e5535fed1e311fbda88c99c8b701a2d96cbd2ad9e31976290adfe4cc1d86f9ab",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "ghost_check",
+      "text": "close = dist_nm(b->own_lat, b->own_lon, t->lat, t->lon) <= 0.2 && abs(t->alt_ft - b->own_alt) <= 300;",
+      "op": "const 300->301",
+      "col": 102,
+      "function_sha256": "07080fa9c27f111ae71e9b2b876bd704ff7d8b5c7c6f4cab8a612597c4191596",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "iso_utc",
+      "text": "char id[8], cs[9];",
+      "op": "const 8->9",
+      "col": 13,
+      "function_sha256": "60a7b2d53af429dbc91b02f05bcb6db321704a71a707c3d1a6ca90f965019934",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "iso_utc",
+      "text": "char id[8], cs[9];",
+      "op": "const 9->10",
+      "col": 20,
+      "function_sha256": "60a7b2d53af429dbc91b02f05bcb6db321704a71a707c3d1a6ca90f965019934",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "iso_utc",
+      "text": "snprintf(out, 48, \"%04lld-%02u-%02uT%02u:%02u:%02uZ\", y, m, d, sec / 3600, sec / 60 % 60, sec % 60);",
+      "op": "const 48->47",
+      "col": 19,
+      "function_sha256": "60a7b2d53af429dbc91b02f05bcb6db321704a71a707c3d1a6ca90f965019934",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "iso_utc",
+      "text": "snprintf(out, 48, \"%04lld-%02u-%02uT%02u:%02u:%02uZ\", y, m, d, sec / 3600, sec / 60 % 60, sec % 60);",
+      "op": "const 48->49",
+      "col": 19,
+      "function_sha256": "60a7b2d53af429dbc91b02f05bcb6db321704a71a707c3d1a6ca90f965019934",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "iso_utc",
+      "text": "static void iso_utc(long long t, char out[48]) {",
+      "op": "const 48->47",
+      "col": 43,
+      "function_sha256": "60a7b2d53af429dbc91b02f05bcb6db321704a71a707c3d1a6ca90f965019934",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "iso_utc",
+      "text": "yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;",
+      "op": "const 1460->1459",
+      "col": 24,
+      "function_sha256": "60a7b2d53af429dbc91b02f05bcb6db321704a71a707c3d1a6ca90f965019934",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "iso_utc",
+      "text": "yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;",
+      "op": "const 146096->146095",
+      "col": 51,
+      "function_sha256": "60a7b2d53af429dbc91b02f05bcb6db321704a71a707c3d1a6ca90f965019934",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "iso_utc",
+      "text": "yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;",
+      "op": "const 36524->36523",
+      "col": 37,
+      "function_sha256": "60a7b2d53af429dbc91b02f05bcb6db321704a71a707c3d1a6ca90f965019934",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_char",
+      "text": "else if (c == 'f') c = 12;",
+      "op": "const 12->11",
+      "col": 32,
+      "function_sha256": "b821e119b175097a35039a3f7957676774eee39340c8f9431f59c72236bdaa67",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_char",
+      "text": "else if (c == 'f') c = 12;",
+      "op": "const 12->13",
+      "col": 32,
+      "function_sha256": "b821e119b175097a35039a3f7957676774eee39340c8f9431f59c72236bdaa67",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_char",
+      "text": "else if (c == 'n') c = 10;",
+      "op": "const 10->11",
+      "col": 32,
+      "function_sha256": "b821e119b175097a35039a3f7957676774eee39340c8f9431f59c72236bdaa67",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_char",
+      "text": "else if (c == 'n') c = 10;",
+      "op": "const 10->9",
+      "col": 32,
+      "function_sha256": "b821e119b175097a35039a3f7957676774eee39340c8f9431f59c72236bdaa67",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_char",
+      "text": "else if (c == 'r') c = 13;",
+      "op": "const 13->12",
+      "col": 32,
+      "function_sha256": "b821e119b175097a35039a3f7957676774eee39340c8f9431f59c72236bdaa67",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_char",
+      "text": "else if (c == 'r') c = 13;",
+      "op": "const 13->14",
+      "col": 32,
+      "function_sha256": "b821e119b175097a35039a3f7957676774eee39340c8f9431f59c72236bdaa67",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_char",
+      "text": "else if (c == 't') c = 9;",
+      "op": "const 9->10",
+      "col": 32,
+      "function_sha256": "b821e119b175097a35039a3f7957676774eee39340c8f9431f59c72236bdaa67",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_char",
+      "text": "else if (c == 't') c = 9;",
+      "op": "const 9->8",
+      "col": 32,
+      "function_sha256": "b821e119b175097a35039a3f7957676774eee39340c8f9431f59c72236bdaa67",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_char",
+      "text": "} else if (c == 'b') c = 8;",
+      "op": "const 8->7",
+      "col": 34,
+      "function_sha256": "b821e119b175097a35039a3f7957676774eee39340c8f9431f59c72236bdaa67",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_char",
+      "text": "} else if (c == 'b') c = 8;",
+      "op": "const 8->9",
+      "col": 34,
+      "function_sha256": "b821e119b175097a35039a3f7957676774eee39340c8f9431f59c72236bdaa67",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_char",
+      "text": "else if (c != '\"' && c != '\\\\' && c != '/') return -2;",
+      "op": "const 2->3",
+      "col": 61,
+      "function_sha256": "b821e119b175097a35039a3f7957676774eee39340c8f9431f59c72236bdaa67",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_char",
+      "text": "if (c < 0x20) return -2;",
+      "op": "const 2->3",
+      "col": 27,
+      "function_sha256": "b821e119b175097a35039a3f7957676774eee39340c8f9431f59c72236bdaa67",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_char",
+      "text": "if (p >= e || !*p || !strchr(\"0123456789abcdefABCDEF\", *p)) return -2;",
+      "op": "const 2->3",
+      "col": 85,
+      "function_sha256": "b821e119b175097a35039a3f7957676774eee39340c8f9431f59c72236bdaa67",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_char",
+      "text": "if (p >= e) return -2;",
+      "op": "const 2->1",
+      "col": 29,
+      "function_sha256": "b821e119b175097a35039a3f7957676774eee39340c8f9431f59c72236bdaa67",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_char",
+      "text": "if (p >= e) return -2;",
+      "op": "const 2->3",
+      "col": 25,
+      "function_sha256": "b821e119b175097a35039a3f7957676774eee39340c8f9431f59c72236bdaa67",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_char",
+      "text": "if (p >= e) return -2;",
+      "op": "const 2->3",
+      "col": 29,
+      "function_sha256": "b821e119b175097a35039a3f7957676774eee39340c8f9431f59c72236bdaa67",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_depth_ok",
+      "text": "return 1;",
+      "op": "const 1->2",
+      "col": 12,
+      "function_sha256": "2c642a19f5fcb1074f9d0f06e7aaad1074c408ee3cbc5460247b3d97ec8f973a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_member",
+      "text": "if ((p = skip_ws(p, e)) >= e || *p != ':') return -1;",
+      "op": "const 1->0",
+      "col": 60,
+      "function_sha256": "45db8b1b2688c73a9340b392fbb7dcb7662f4436ce5168bf88348e1d8e2c1104",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_member",
+      "text": "if ((p = skip_ws(p, e)) >= e || *p != ':') return -1;",
+      "op": "const 1->2",
+      "col": 60,
+      "function_sha256": "45db8b1b2688c73a9340b392fbb7dcb7662f4436ce5168bf88348e1d8e2c1104",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_member",
+      "text": "if (*p != ',') return -1;",
+      "op": "const 1->0",
+      "col": 32,
+      "function_sha256": "45db8b1b2688c73a9340b392fbb7dcb7662f4436ce5168bf88348e1d8e2c1104",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_member",
+      "text": "if (*p != ',') return -1;",
+      "op": "const 1->2",
+      "col": 32,
+      "function_sha256": "45db8b1b2688c73a9340b392fbb7dcb7662f4436ce5168bf88348e1d8e2c1104",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_member",
+      "text": "if (p < e && *p == '}') { if (end) *end = p + 1; return 0; }",
+      "op": "arith +->-",
+      "col": 49,
+      "function_sha256": "45db8b1b2688c73a9340b392fbb7dcb7662f4436ce5168bf88348e1d8e2c1104",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_member",
+      "text": "if (p < e && *p == '}') { if (end) *end = p + 1; return 0; }",
+      "op": "const 1->0",
+      "col": 51,
+      "function_sha256": "45db8b1b2688c73a9340b392fbb7dcb7662f4436ce5168bf88348e1d8e2c1104",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_member",
+      "text": "if (p < e && *p == '}') { if (end) *end = p + 1; return 0; }",
+      "op": "const 1->2",
+      "col": 51,
+      "function_sha256": "45db8b1b2688c73a9340b392fbb7dcb7662f4436ce5168bf88348e1d8e2c1104",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_member",
+      "text": "if (!(p = json_value(v, e)) || (p = skip_ws(p, e)) >= e) return -1;",
+      "op": "const 1->0",
+      "col": 74,
+      "function_sha256": "45db8b1b2688c73a9340b392fbb7dcb7662f4436ce5168bf88348e1d8e2c1104",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_member",
+      "text": "if (!(p = json_value(v, e)) || (p = skip_ws(p, e)) >= e) return -1;",
+      "op": "const 1->2",
+      "col": 74,
+      "function_sha256": "45db8b1b2688c73a9340b392fbb7dcb7662f4436ce5168bf88348e1d8e2c1104",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_member",
+      "text": "if (found++) return -1;",
+      "op": "const 1->2",
+      "col": 34,
+      "function_sha256": "45db8b1b2688c73a9340b392fbb7dcb7662f4436ce5168bf88348e1d8e2c1104",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_member",
+      "text": "if (p >= e || *p != '\"' || !(p = json_string(p, e, name, &match))) return -1;",
+      "op": "const 1->0",
+      "col": 84,
+      "function_sha256": "45db8b1b2688c73a9340b392fbb7dcb7662f4436ce5168bf88348e1d8e2c1104",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_member",
+      "text": "if (p >= e || *p != '\"' || !(p = json_string(p, e, name, &match))) return -1;",
+      "op": "const 1->2",
+      "col": 84,
+      "function_sha256": "45db8b1b2688c73a9340b392fbb7dcb7662f4436ce5168bf88348e1d8e2c1104",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "json_string",
+      "text": "int same = 1;",
+      "op": "const 1->2",
+      "col": 16,
+      "function_sha256": "99aacc778adaf1d9829e39573cbc07695557f848bae6b9c6c6e357b7dc83f875",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "line_is",
+      "text": "c = memchr(p + 2, ',', n - 2);",
+      "op": "const 2->1",
+      "col": 32,
+      "function_sha256": "cc1638dad05a6552beef20a2550de2e4fb3eb9e4e5b8ac473213af16ac1f19c3",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "line_is",
+      "text": "c = memchr(p + 2, ',', n - 2);",
+      "op": "const 2->3",
+      "col": 20,
+      "function_sha256": "cc1638dad05a6552beef20a2550de2e4fb3eb9e4e5b8ac473213af16ac1f19c3",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "line_is",
+      "text": "if (n < 2 || p[0] != (k ? 'T' : 'O') || p[1] != ',') return 0;",
+      "op": "const 0->1",
+      "col": 65,
+      "function_sha256": "cc1638dad05a6552beef20a2550de2e4fb3eb9e4e5b8ac473213af16ac1f19c3",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "line_is",
+      "text": "if (n < 2 || p[0] != (k ? 'T' : 'O') || p[1] != ',') return 0;",
+      "op": "const 2->1",
+      "col": 13,
+      "function_sha256": "cc1638dad05a6552beef20a2550de2e4fb3eb9e4e5b8ac473213af16ac1f19c3",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "line_is",
+      "text": "if (n < 2 || p[0] != (k ? 'T' : 'O') || p[1] != ',') return 0;",
+      "op": "const 2->3",
+      "col": 13,
+      "function_sha256": "cc1638dad05a6552beef20a2550de2e4fb3eb9e4e5b8ac473213af16ac1f19c3",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "line_is",
+      "text": "if (n < 2 || p[0] != (k ? 'T' : 'O') || p[1] != ',') return 0;",
+      "op": "rel_boundary <-><=",
+      "col": 11,
+      "function_sha256": "cc1638dad05a6552beef20a2550de2e4fb3eb9e4e5b8ac473213af16ac1f19c3",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "line_is",
+      "text": "return c && (size_t)(p + n - c) > k + 1 && !memcmp(c + 1, tr->id, k) && c[1 + k] == ',';",
+      "op": "arith +->-",
+      "col": 28,
+      "function_sha256": "cc1638dad05a6552beef20a2550de2e4fb3eb9e4e5b8ac473213af16ac1f19c3",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "line_is",
+      "text": "return c && (size_t)(p + n - c) > k + 1 && !memcmp(c + 1, tr->id, k) && c[1 + k] == ',';",
+      "op": "arith +->-",
+      "col": 41,
+      "function_sha256": "cc1638dad05a6552beef20a2550de2e4fb3eb9e4e5b8ac473213af16ac1f19c3",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "line_is",
+      "text": "return c && (size_t)(p + n - c) > k + 1 && !memcmp(c + 1, tr->id, k) && c[1 + k] == ',';",
+      "op": "const 1->0",
+      "col": 43,
+      "function_sha256": "cc1638dad05a6552beef20a2550de2e4fb3eb9e4e5b8ac473213af16ac1f19c3",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "line_is",
+      "text": "return c && (size_t)(p + n - c) > k + 1 && !memcmp(c + 1, tr->id, k) && c[1 + k] == ',';",
+      "op": "const 1->2",
+      "col": 43,
+      "function_sha256": "cc1638dad05a6552beef20a2550de2e4fb3eb9e4e5b8ac473213af16ac1f19c3",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "line_is",
+      "text": "return c && (size_t)(p + n - c) > k + 1 && !memcmp(c + 1, tr->id, k) && c[1 + k] == ',';",
+      "op": "rel_boundary >->>=",
+      "col": 37,
+      "function_sha256": "cc1638dad05a6552beef20a2550de2e4fb3eb9e4e5b8ac473213af16ac1f19c3",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "line_is",
+      "text": "if (!k) return 1;",
+      "op": "const 1->2",
+      "col": 20,
+      "function_sha256": "cc1638dad05a6552beef20a2550de2e4fb3eb9e4e5b8ac473213af16ac1f19c3",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "logf_",
+      "text": "char buf[256];",
+      "op": "const 256->255",
+      "col": 14,
+      "function_sha256": "eb0d8bd03e619e2130ce35d3aa4d85d175f86561805d18a5304ffe6411727b8a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "logf_",
+      "text": "char buf[256];",
+      "op": "const 256->257",
+      "col": 14,
+      "function_sha256": "eb0d8bd03e619e2130ce35d3aa4d85d175f86561805d18a5304ffe6411727b8a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "modes_addr_type",
+      "text": "case 5: return modes_imf(m) ? -1 : 3;",
+      "op": "const 1->2",
+      "col": 36,
+      "function_sha256": "3aa643cd748fd1fca2ee7828b5ec02c7b0dae8fae09602c415e90e7674584330",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "modes_addr_type",
+      "text": "default: return -1;",
+      "op": "const 1->2",
+      "col": 22,
+      "function_sha256": "3aa643cd748fd1fca2ee7828b5ec02c7b0dae8fae09602c415e90e7674584330",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "modes_imf",
+      "text": "if ((tc >= 9 && tc <= 18) || (tc >= 20 && tc <= 22)) return m[4] & 1;",
+      "op": "const 9->8",
+      "col": 16,
+      "function_sha256": "65a1d1efa8a231bfaaba1075461a931980760dca4d326121aa93fd267203cd6c",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "modes_imf",
+      "text": "int tc = m[4] >> 3, adsr = (m[0] & 7) == 6;",
+      "op": "const 7->6",
+      "col": 40,
+      "function_sha256": "65a1d1efa8a231bfaaba1075461a931980760dca4d326121aa93fd267203cd6c",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "new_target",
+      "text": "double best[3], k[3];",
+      "op": "const 3->4",
+      "col": 27,
+      "function_sha256": "8ee6d30ecd4c3eae128a1d355922a1839cf1e510bca1c22da3e2c56085077b18",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: targeted 4c9e404 (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "new_target",
+      "text": "double rlat = 0, rlon = 0, est = HUGE_VAL;",
+      "op": "const 0->1",
+      "col": 19,
+      "function_sha256": "8ee6d30ecd4c3eae128a1d355922a1839cf1e510bca1c22da3e2c56085077b18",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: targeted 4c9e404 (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "new_target",
+      "text": "double rlat = 0, rlon = 0, est = HUGE_VAL;",
+      "op": "const 0->1",
+      "col": 29,
+      "function_sha256": "8ee6d30ecd4c3eae128a1d355922a1839cf1e510bca1c22da3e2c56085077b18",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: targeted 4c9e404 (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "new_target",
+      "text": "for (i = 1; i < SB_MAX_TARGETS; i++) {",
+      "op": "const 1->0",
+      "col": 18,
+      "function_sha256": "8ee6d30ecd4c3eae128a1d355922a1839cf1e510bca1c22da3e2c56085077b18",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: targeted 4c9e404 (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "new_target",
+      "text": "int i, victim = -1, sure = 0, has_ref;",
+      "op": "const 1->2",
+      "col": 22,
+      "function_sha256": "8ee6d30ecd4c3eae128a1d355922a1839cf1e510bca1c22da3e2c56085077b18",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: record correction (PROOF, on the candidate)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "newcomer_nm",
+      "text": "else if (tc >= 5 && tc <= 8) sbd_cpr_local(m, 90.0, rlat, rlon, &lat, &lon);",
+      "op": "const 8->9",
+      "col": 31,
+      "function_sha256": "c1c36d820daf6bc7440d543dda5235a0029b07dc54a36055634b9720e2a382eb",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: targeted 4c9e404 (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "next_line",
+      "text": "*n = nl ? (size_t)(nl - (log + at)) : len - at;",
+      "op": "arith -->+",
+      "col": 47,
+      "function_sha256": "89eaa95d113803e873edb0d70a54ff1ec3b18172c686d70d39cf6fa31d9339a5",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "next_line",
+      "text": "return at + *n + (nl ? 1 : 0);",
+      "op": "const 0->1",
+      "col": 32,
+      "function_sha256": "89eaa95d113803e873edb0d70a54ff1ec3b18172c686d70d39cf6fa31d9339a5",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "nic_for_tc",
+      "text": "default: return 8;",
+      "op": "const 8->7",
+      "col": 21,
+      "function_sha256": "7fdddc599bfb8e5047eda43c637ed89562398c176d9accfc785ed012a39cc096",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "nic_for_tc",
+      "text": "default: return 8;",
+      "op": "const 8->9",
+      "col": 21,
+      "function_sha256": "7fdddc599bfb8e5047eda43c637ed89562398c176d9accfc785ed012a39cc096",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "note_estimate",
+      "text": "double rlat = 0, rlon = 0;",
+      "op": "const 0->1",
+      "col": 19,
+      "function_sha256": "40755c177946e370029e7712d54c3d3034b31905e9c5e8b8fdc3d95fa4102c87",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: targeted 4c9e404 (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "note_estimate",
+      "text": "double rlat = 0, rlon = 0;",
+      "op": "const 0->1",
+      "col": 29,
+      "function_sha256": "40755c177946e370029e7712d54c3d3034b31905e9c5e8b8fdc3d95fa4102c87",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: targeted 4c9e404 (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "note_range",
+      "text": "if (d > b->range_nm[band][s]) b->range_nm[band][s] = d;",
+      "op": "rel_boundary >->>=",
+      "col": 11,
+      "function_sha256": "8146aa14cb97b4a629ae5fa9ff1dfd65fbb4a59b8e934b7e503e1fc8dfe1b1b1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "parse_flight",
+      "text": "char tmp[96], *f[7], *s;",
+      "op": "const 7->8",
+      "col": 22,
+      "function_sha256": "0cf5eb5ce2a3fef05bc52a8d619f8ead02492f0fdf4dce48e6b074b7d7353453",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "parse_flight",
+      "text": "char tmp[96], *f[7], *s;",
+      "op": "const 96->95",
+      "col": 14,
+      "function_sha256": "0cf5eb5ce2a3fef05bc52a8d619f8ead02492f0fdf4dce48e6b074b7d7353453",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "parse_flight",
+      "text": "char tmp[96], *f[7], *s;",
+      "op": "const 96->97",
+      "col": 14,
+      "function_sha256": "0cf5eb5ce2a3fef05bc52a8d619f8ead02492f0fdf4dce48e6b074b7d7353453",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "parse_flight",
+      "text": "if (!plain_number(f[1], 0, 0) || strlen(f[1]) > 12) return 0;",
+      "op": "const 0->1",
+      "col": 29,
+      "function_sha256": "0cf5eb5ce2a3fef05bc52a8d619f8ead02492f0fdf4dce48e6b074b7d7353453",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "parse_flight",
+      "text": "if (!plain_number(f[i + 2], 1, 0) || strlen(f[i + 2]) > 6) return 0;",
+      "op": "const 1->2",
+      "col": 37,
+      "function_sha256": "0cf5eb5ce2a3fef05bc52a8d619f8ead02492f0fdf4dce48e6b074b7d7353453",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "parse_flight",
+      "text": "if (!plain_number(f[i], 1, 1) || !plain_number(f[i + 1], 1, 1) || strlen(f[i]) > 12 || strlen(f[i + 1]) > 12) return 0;",
+      "op": "const 1->2",
+      "col": 29,
+      "function_sha256": "0cf5eb5ce2a3fef05bc52a8d619f8ead02492f0fdf4dce48e6b074b7d7353453",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "parse_flight",
+      "text": "if (!plain_number(f[i], 1, 1) || !plain_number(f[i + 1], 1, 1) || strlen(f[i]) > 12 || strlen(f[i + 1]) > 12) return 0;",
+      "op": "const 1->2",
+      "col": 32,
+      "function_sha256": "0cf5eb5ce2a3fef05bc52a8d619f8ead02492f0fdf4dce48e6b074b7d7353453",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "parse_flight",
+      "text": "if (!plain_number(f[i], 1, 1) || !plain_number(f[i + 1], 1, 1) || strlen(f[i]) > 12 || strlen(f[i + 1]) > 12) return 0;",
+      "op": "const 1->2",
+      "col": 62,
+      "function_sha256": "0cf5eb5ce2a3fef05bc52a8d619f8ead02492f0fdf4dce48e6b074b7d7353453",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "parse_flight",
+      "text": "if (!plain_number(f[i], 1, 1) || !plain_number(f[i + 1], 1, 1) || strlen(f[i]) > 12 || strlen(f[i + 1]) > 12) return 0;",
+      "op": "const 1->2",
+      "col": 65,
+      "function_sha256": "0cf5eb5ce2a3fef05bc52a8d619f8ead02492f0fdf4dce48e6b074b7d7353453",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "parse_flight",
+      "text": "pt->has_alt = 1;",
+      "op": "const 1->2",
+      "col": 23,
+      "function_sha256": "0cf5eb5ce2a3fef05bc52a8d619f8ead02492f0fdf4dce48e6b074b7d7353453",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "parse_flight",
+      "text": "return 1;",
+      "op": "const 1->2",
+      "col": 12,
+      "function_sha256": "0cf5eb5ce2a3fef05bc52a8d619f8ead02492f0fdf4dce48e6b074b7d7353453",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "put",
+      "text": "if (w < 0 || (size_t)w >= o->cap - o->n) o->ok = 0;",
+      "op": "const 0->1",
+      "col": 13,
+      "function_sha256": "ddf941a2f7e0469253adf3bcc0b9318bc623f944ae6c4cda826ac75120bb73de",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "put",
+      "text": "if (w < 0 || (size_t)w >= o->cap - o->n) o->ok = 0;",
+      "op": "rel_boundary <-><=",
+      "col": 11,
+      "function_sha256": "ddf941a2f7e0469253adf3bcc0b9318bc623f944ae6c4cda826ac75120bb73de",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "pymod_d",
+      "text": "if (r != 0.0 && ((r < 0) != (n < 0))) r += n;",
+      "op": "const 0->1",
+      "col": 27,
+      "function_sha256": "08508f27c473fbf7676eb5b052737608f8867a15a956d88faa5af7d76286138e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "pymod_d",
+      "text": "if (r != 0.0 && ((r < 0) != (n < 0))) r += n;",
+      "op": "const 0->1",
+      "col": 38,
+      "function_sha256": "08508f27c473fbf7676eb5b052737608f8867a15a956d88faa5af7d76286138e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "pymod_d",
+      "text": "if (r != 0.0 && ((r < 0) != (n < 0))) r += n;",
+      "op": "rel_boundary <-><=",
+      "col": 25,
+      "function_sha256": "08508f27c473fbf7676eb5b052737608f8867a15a956d88faa5af7d76286138e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "pymod_d",
+      "text": "if (r != 0.0 && ((r < 0) != (n < 0))) r += n;",
+      "op": "rel_boundary <-><=",
+      "col": 36,
+      "function_sha256": "08508f27c473fbf7676eb5b052737608f8867a15a956d88faa5af7d76286138e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "pymod_l",
+      "text": "return (r != 0 && ((r < 0) != (n < 0))) ? r + n : r;",
+      "op": "const 0->1",
+      "col": 18,
+      "function_sha256": "c7e3aa1cffbe72e19010d0e9f9a3e265d6b3cb15556307d264fd41991643761a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "pymod_l",
+      "text": "return (r != 0 && ((r < 0) != (n < 0))) ? r + n : r;",
+      "op": "const 0->1",
+      "col": 29,
+      "function_sha256": "c7e3aa1cffbe72e19010d0e9f9a3e265d6b3cb15556307d264fd41991643761a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "pymod_l",
+      "text": "return (r != 0 && ((r < 0) != (n < 0))) ? r + n : r;",
+      "op": "const 0->1",
+      "col": 40,
+      "function_sha256": "c7e3aa1cffbe72e19010d0e9f9a3e265d6b3cb15556307d264fd41991643761a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "pymod_l",
+      "text": "return (r != 0 && ((r < 0) != (n < 0))) ? r + n : r;",
+      "op": "rel_boundary <-><=",
+      "col": 27,
+      "function_sha256": "c7e3aa1cffbe72e19010d0e9f9a3e265d6b3cb15556307d264fd41991643761a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "pymod_l",
+      "text": "return (r != 0 && ((r < 0) != (n < 0))) ? r + n : r;",
+      "op": "rel_boundary <-><=",
+      "col": 38,
+      "function_sha256": "c7e3aa1cffbe72e19010d0e9f9a3e265d6b3cb15556307d264fd41991643761a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "raw_modes",
+      "text": "if (t->adsb_version == 2 && ME(m, 5, 3) == 0 && (m[0] >> 3) == 18 && (m[0] & 7) == 6)",
+      "op": "const 7->6",
+      "col": 86,
+      "function_sha256": "1ffc3ea87e2226b999f062a02bc1abc2be26cbd30579a80a55bab05b4d722466",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: targeted 4c9e404 (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "raw_modes",
+      "text": "uint8_t m[14];",
+      "op": "const 14->15",
+      "col": 15,
+      "function_sha256": "1ffc3ea87e2226b999f062a02bc1abc2be26cbd30579a80a55bab05b4d722466",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: targeted 4c9e404 (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "raw_modes",
+      "text": "} else if (tc >= 5 && tc <= 8) {",
+      "op": "const 5->4",
+      "col": 22,
+      "function_sha256": "1ffc3ea87e2226b999f062a02bc1abc2be26cbd30579a80a55bab05b4d722466",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: targeted 4c9e404 (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "ref_position",
+      "text": "if (b->cfg.has_ref) { *lat = b->cfg.ref_lat; *lon = b->cfg.ref_lon; return 2; }",
+      "op": "const 2->3",
+      "col": 80,
+      "function_sha256": "361e164a78a3206f7caba965404e5cc0e16403ede2171c4705a93d8a1bc0a124",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: targeted 4c9e404 (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "same_track",
+      "text": "return tr->id[0] ? !pt->own && !strcmp(pt->id, tr->id) : pt->own;",
+      "op": "const 0->1",
+      "col": 19,
+      "function_sha256": "ba8ab28cc1badda281f8e73ff64974c1414e1792a172027ceaa3c50edafb11c9",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_callouts",
+      "text": "(b->cfg.ownship_icao < 0 && d <= 0.2 && labs(dalt) <= 300)) continue; /* without an Ownship ICAO: our own transponder */",
+      "op": "const 300->301",
+      "col": 67,
+      "function_sha256": "c27fe6a907dc3f882e0525c996a36b46f3768e12da2202d31777fe6eafec0920",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_callouts",
+      "text": "char line[96], height[32];",
+      "op": "const 32->31",
+      "col": 27,
+      "function_sha256": "c27fe6a907dc3f882e0525c996a36b46f3768e12da2202d31777fe6eafec0920",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_callouts",
+      "text": "char line[96], height[32];",
+      "op": "const 32->33",
+      "col": 27,
+      "function_sha256": "c27fe6a907dc3f882e0525c996a36b46f3768e12da2202d31777fe6eafec0920",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_callouts",
+      "text": "char line[96], height[32];",
+      "op": "const 96->95",
+      "col": 15,
+      "function_sha256": "c27fe6a907dc3f882e0525c996a36b46f3768e12da2202d31777fe6eafec0920",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_callouts",
+      "text": "char line[96], height[32];",
+      "op": "const 96->97",
+      "col": 15,
+      "function_sha256": "c27fe6a907dc3f882e0525c996a36b46f3768e12da2202d31777fe6eafec0920",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_callouts",
+      "text": "clock = pyround(pymod_d(bearing_deg(b->own_lat, b->own_lon, t->lat, t->lon) - b->own_trk, 360.0) / 30) % 12;",
+      "op": "const 12->13",
+      "col": 114,
+      "function_sha256": "c27fe6a907dc3f882e0525c996a36b46f3768e12da2202d31777fe6eafec0920",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_callouts",
+      "text": "if (h) snprintf(height, sizeof height, \"%ld feet %s\", labs(h), h > 0 ? \"above\" : \"below\");",
+      "op": "const 0->1",
+      "col": 76,
+      "function_sha256": "c27fe6a907dc3f882e0525c996a36b46f3768e12da2202d31777fe6eafec0920",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_callouts",
+      "text": "if (h) snprintf(height, sizeof height, \"%ld feet %s\", labs(h), h > 0 ? \"above\" : \"below\");",
+      "op": "rel_boundary >->>=",
+      "col": 74,
+      "function_sha256": "c27fe6a907dc3f882e0525c996a36b46f3768e12da2202d31777fe6eafec0920",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_callouts",
+      "text": "if (w < 0 || (size_t)w >= sizeof line || (size_t)w >= cap - n) break; /* whole lines only */",
+      "op": "const 0->1",
+      "col": 17,
+      "function_sha256": "c27fe6a907dc3f882e0525c996a36b46f3768e12da2202d31777fe6eafec0920",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_callouts",
+      "text": "if (w < 0 || (size_t)w >= sizeof line || (size_t)w >= cap - n) break; /* whole lines only */",
+      "op": "rel_boundary <-><=",
+      "col": 15,
+      "function_sha256": "c27fe6a907dc3f882e0525c996a36b46f3768e12da2202d31777fe6eafec0920",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_callouts",
+      "text": "if (w < 0 || (size_t)w >= sizeof line || (size_t)w >= cap - n) break; /* whole lines only */",
+      "op": "rel_boundary >=->>",
+      "col": 32,
+      "function_sha256": "c27fe6a907dc3f882e0525c996a36b46f3768e12da2202d31777fe6eafec0920",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_feed",
+      "text": "else if (c == 0x7D) { esc = 1; continue; }",
+      "op": "const 1->2",
+      "col": 41,
+      "function_sha256": "9dbb572e6620c1e10f45adc4ebb74ad99157510f39765e72b64041404690b1d0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_feed",
+      "text": "else overflow = 1;",
+      "op": "const 1->2",
+      "col": 29,
+      "function_sha256": "9dbb572e6620c1e10f45adc4ebb74ad99157510f39765e72b64041404690b1d0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_feed",
+      "text": "if (fabs(r.lat) <= 90 && !(fabs(r.lat) < 1e-6 && fabs(r.lon) < 1e-6)) {",
+      "op": "const 6->5",
+      "col": 61,
+      "function_sha256": "9dbb572e6620c1e10f45adc4ebb74ad99157510f39765e72b64041404690b1d0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_feed",
+      "text": "if (fabs(r.lat) <= 90 && !(fabs(r.lat) < 1e-6 && fabs(r.lon) < 1e-6)) {",
+      "op": "const 6->5",
+      "col": 83,
+      "function_sha256": "9dbb572e6620c1e10f45adc4ebb74ad99157510f39765e72b64041404690b1d0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_feed",
+      "text": "if (fabs(r.lat) <= 90 && !(fabs(r.lat) < 1e-6 && fabs(r.lon) < 1e-6)) {",
+      "op": "const 6->7",
+      "col": 61,
+      "function_sha256": "9dbb572e6620c1e10f45adc4ebb74ad99157510f39765e72b64041404690b1d0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_feed",
+      "text": "if (fabs(r.lat) <= 90 && !(fabs(r.lat) < 1e-6 && fabs(r.lon) < 1e-6)) {",
+      "op": "const 6->7",
+      "col": 83,
+      "function_sha256": "9dbb572e6620c1e10f45adc4ebb74ad99157510f39765e72b64041404690b1d0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_feed",
+      "text": "if (fabs(r.lat) <= 90 && !(fabs(r.lat) < 1e-6 && fabs(r.lon) < 1e-6)) {",
+      "op": "rel_boundary <-><=",
+      "col": 56,
+      "function_sha256": "9dbb572e6620c1e10f45adc4ebb74ad99157510f39765e72b64041404690b1d0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_feed",
+      "text": "if (fabs(r.lat) <= 90 && !(fabs(r.lat) < 1e-6 && fabs(r.lon) < 1e-6)) {",
+      "op": "rel_boundary <-><=",
+      "col": 78,
+      "function_sha256": "9dbb572e6620c1e10f45adc4ebb74ad99157510f39765e72b64041404690b1d0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_feed",
+      "text": "uint8_t raw[1024], out[2 * 1024 + 4];",
+      "op": "const 1024->1023",
+      "col": 32,
+      "function_sha256": "9dbb572e6620c1e10f45adc4ebb74ad99157510f39765e72b64041404690b1d0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_feed",
+      "text": "uint8_t raw[1024], out[2 * 1024 + 4];",
+      "op": "const 1024->1025",
+      "col": 32,
+      "function_sha256": "9dbb572e6620c1e10f45adc4ebb74ad99157510f39765e72b64041404690b1d0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_feed",
+      "text": "uint8_t raw[1024], out[2 * 1024 + 4];",
+      "op": "const 2->3",
+      "col": 28,
+      "function_sha256": "9dbb572e6620c1e10f45adc4ebb74ad99157510f39765e72b64041404690b1d0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_feed",
+      "text": "uint8_t raw[1024], out[2 * 1024 + 4];",
+      "op": "const 4->3",
+      "col": 39,
+      "function_sha256": "9dbb572e6620c1e10f45adc4ebb74ad99157510f39765e72b64041404690b1d0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_feed",
+      "text": "uint8_t raw[1024], out[2 * 1024 + 4];",
+      "op": "const 4->5",
+      "col": 39,
+      "function_sha256": "9dbb572e6620c1e10f45adc4ebb74ad99157510f39765e72b64041404690b1d0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_feed",
+      "text": "while (i <= n) {",
+      "op": "rel_boundary <=-><",
+      "col": 14,
+      "function_sha256": "9dbb572e6620c1e10f45adc4ebb74ad99157510f39765e72b64041404690b1d0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_flight_export",
+      "text": "char when[48];",
+      "op": "const 48->49",
+      "col": 15,
+      "function_sha256": "ab354b1c94268bad00eece5bf0b3de8fd25fc447bf4702b60eb45ca942ef767e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_flight_export",
+      "text": "flight_track tracks[1 + SB_FLIGHT_MAX_AIRCRAFT];",
+      "op": "const 1->2",
+      "col": 25,
+      "function_sha256": "ab354b1c94268bad00eece5bf0b3de8fd25fc447bf4702b60eb45ca942ef767e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_flight_export",
+      "text": "long long first = 0;",
+      "op": "const 0->1",
+      "col": 23,
+      "function_sha256": "ab354b1c94268bad00eece5bf0b3de8fd25fc447bf4702b60eb45ca942ef767e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_flight_export",
+      "text": "tracks[i].all_alt = 1;",
+      "op": "const 1->2",
+      "col": 33,
+      "function_sha256": "ab354b1c94268bad00eece5bf0b3de8fd25fc447bf4702b60eb45ca942ef767e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_flight_points",
+      "text": "char id[8], cs[9];  /* T only: \"A1B2C3\", or \"~\" and six digits for an address that is not ICAO */",
+      "op": "const 8->9",
+      "col": 13,
+      "function_sha256": "547f35a59e59226d2139cae5e6348aa50e3e5729272021bed18df32c3b7b10ed",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_flight_points",
+      "text": "char id[8], cs[9];  /* T only: \"A1B2C3\", or \"~\" and six digits for an address that is not ICAO */",
+      "op": "const 9->10",
+      "col": 20,
+      "function_sha256": "547f35a59e59226d2139cae5e6348aa50e3e5729272021bed18df32c3b7b10ed",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_flight_points",
+      "text": "char line[96], cs[9], alt[16];",
+      "op": "const 16->15",
+      "col": 31,
+      "function_sha256": "547f35a59e59226d2139cae5e6348aa50e3e5729272021bed18df32c3b7b10ed",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_flight_points",
+      "text": "char line[96], cs[9], alt[16];",
+      "op": "const 16->17",
+      "col": 31,
+      "function_sha256": "547f35a59e59226d2139cae5e6348aa50e3e5729272021bed18df32c3b7b10ed",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_flight_points",
+      "text": "char line[96], cs[9], alt[16];",
+      "op": "const 9->10",
+      "col": 23,
+      "function_sha256": "547f35a59e59226d2139cae5e6348aa50e3e5729272021bed18df32c3b7b10ed",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_flight_points",
+      "text": "char line[96], cs[9], alt[16];",
+      "op": "const 96->95",
+      "col": 15,
+      "function_sha256": "547f35a59e59226d2139cae5e6348aa50e3e5729272021bed18df32c3b7b10ed",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_flight_points",
+      "text": "char line[96], cs[9], alt[16];",
+      "op": "const 96->97",
+      "col": 15,
+      "function_sha256": "547f35a59e59226d2139cae5e6348aa50e3e5729272021bed18df32c3b7b10ed",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_flight_points",
+      "text": "if (w < 0 || (size_t)w >= sizeof line || (size_t)w >= cap - n) break; /* whole lines only */",
+      "op": "const 0->1",
+      "col": 17,
+      "function_sha256": "547f35a59e59226d2139cae5e6348aa50e3e5729272021bed18df32c3b7b10ed",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_flight_points",
+      "text": "if (w < 0 || (size_t)w >= sizeof line || (size_t)w >= cap - n) break; /* whole lines only */",
+      "op": "rel_boundary <-><=",
+      "col": 15,
+      "function_sha256": "547f35a59e59226d2139cae5e6348aa50e3e5729272021bed18df32c3b7b10ed",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_flight_points",
+      "text": "if (w < 0 || (size_t)w >= sizeof line || (size_t)w >= cap - n) break; /* whole lines only */",
+      "op": "rel_boundary >=->>",
+      "col": 32,
+      "function_sha256": "547f35a59e59226d2139cae5e6348aa50e3e5729272021bed18df32c3b7b10ed",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_frame",
+      "text": "if (cap < 2) return 0;",
+      "op": "const 2->1",
+      "col": 15,
+      "function_sha256": "8fd9ce741b6c1fc145a176d14961a4d024e7a73fb97cf2fe88ed43be29cd337c",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_frame",
+      "text": "if (cap < 2) return 0;",
+      "op": "const 2->3",
+      "col": 15,
+      "function_sha256": "8fd9ce741b6c1fc145a176d14961a4d024e7a73fb97cf2fe88ed43be29cd337c",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_frame",
+      "text": "if (cap < 2) return 0;",
+      "op": "rel_boundary <-><=",
+      "col": 13,
+      "function_sha256": "8fd9ce741b6c1fc145a176d14961a4d024e7a73fb97cf2fe88ed43be29cd337c",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_parse_announce",
+      "text": "if ((v = skip_ws(v, e)) >= e || (*v != ',' && *v != '}')) return -1;",
+      "op": "rel_boundary >=->>",
+      "col": 33,
+      "function_sha256": "05c57f05593acc04ad83df4c53b1fc78b2c893893540a866683c615c1031864a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_parse_announce",
+      "text": "if (c < '0' || c > '9' || ++digits > 5) return -1;",
+      "op": "const 5->6",
+      "col": 50,
+      "function_sha256": "05c57f05593acc04ad83df4c53b1fc78b2c893893540a866683c615c1031864a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_parse_announce",
+      "text": "if (digits > 1 && v[-digits] == '0') return -1;",
+      "op": "const 1->0",
+      "col": 22,
+      "function_sha256": "05c57f05593acc04ad83df4c53b1fc78b2c893893540a866683c615c1031864a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_parse_announce",
+      "text": "if (digits > 1 && v[-digits] == '0') return -1;",
+      "op": "rel_boundary >->>=",
+      "col": 20,
+      "function_sha256": "05c57f05593acc04ad83df4c53b1fc78b2c893893540a866683c615c1031864a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_parse_announce",
+      "text": "while (v < e && *v >= '0' && *v <= '9') { if (++digits > 5) return -1; port = port * 10 + (*v - '0'); v++; }",
+      "op": "const 5->6",
+      "col": 66,
+      "function_sha256": "05c57f05593acc04ad83df4c53b1fc78b2c893893540a866683c615c1031864a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_parse_announce",
+      "text": "while (v < e && *v >= '0' && *v <= '9') { if (++digits > 5) return -1; port = port * 10 + (*v - '0'); v++; }",
+      "op": "rel_boundary <-><=",
+      "col": 18,
+      "function_sha256": "05c57f05593acc04ad83df4c53b1fc78b2c893893540a866683c615c1031864a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_parse_announce",
+      "text": "c = 0;",
+      "op": "const 0->1",
+      "col": 29,
+      "function_sha256": "05c57f05593acc04ad83df4c53b1fc78b2c893893540a866683c615c1031864a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_parse_announce",
+      "text": "c = k == 4 ? v : 0;",
+      "op": "const 0->1",
+      "col": 42,
+      "function_sha256": "05c57f05593acc04ad83df4c53b1fc78b2c893893540a866683c615c1031864a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_parse_announce",
+      "text": "for (; a < e && *a != '\"' && n + 1 < app_cap; a++) {",
+      "op": "rel_boundary <-><=",
+      "col": 22,
+      "function_sha256": "05c57f05593acc04ad83df4c53b1fc78b2c893893540a866683c615c1031864a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_parse_announce",
+      "text": "for (k = 0; k < 4 && a + 1 < e && a[1] && strchr(\"0123456789abcdefABCDEF\", a[1]); k++) {",
+      "op": "arith +->-",
+      "col": 48,
+      "function_sha256": "05c57f05593acc04ad83df4c53b1fc78b2c893893540a866683c615c1031864a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_parse_announce",
+      "text": "for (k = 0; k < 4 && a + 1 < e && a[1] && strchr(\"0123456789abcdefABCDEF\", a[1]); k++) {",
+      "op": "const 1->0",
+      "col": 50,
+      "function_sha256": "05c57f05593acc04ad83df4c53b1fc78b2c893893540a866683c615c1031864a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_parse_announce",
+      "text": "for (k = 0; k < 4 && a + 1 < e && a[1] && strchr(\"0123456789abcdefABCDEF\", a[1]); k++) {",
+      "op": "const 1->0",
+      "col": 61,
+      "function_sha256": "05c57f05593acc04ad83df4c53b1fc78b2c893893540a866683c615c1031864a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_parse_announce",
+      "text": "for (k = 0; k < 4 && a + 1 < e && a[1] && strchr(\"0123456789abcdefABCDEF\", a[1]); k++) {",
+      "op": "const 1->2",
+      "col": 50,
+      "function_sha256": "05c57f05593acc04ad83df4c53b1fc78b2c893893540a866683c615c1031864a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_parse_announce",
+      "text": "for (k = 0; k < 4 && a + 1 < e && a[1] && strchr(\"0123456789abcdefABCDEF\", a[1]); k++) {",
+      "op": "const 1->2",
+      "col": 61,
+      "function_sha256": "05c57f05593acc04ad83df4c53b1fc78b2c893893540a866683c615c1031864a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_parse_announce",
+      "text": "for (k = 0; k < 4 && a + 1 < e && a[1] && strchr(\"0123456789abcdefABCDEF\", a[1]); k++) {",
+      "op": "rel_boundary <-><=",
+      "col": 52,
+      "function_sha256": "05c57f05593acc04ad83df4c53b1fc78b2c893893540a866683c615c1031864a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_parse_announce",
+      "text": "if (++a >= e) break;",
+      "op": "rel_boundary >=->>",
+      "col": 29,
+      "function_sha256": "05c57f05593acc04ad83df4c53b1fc78b2c893893540a866683c615c1031864a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_parse_announce",
+      "text": "if (c != -1 || (digits > 1 && lead)) return -1;",
+      "op": "const 1->0",
+      "col": 34,
+      "function_sha256": "05c57f05593acc04ad83df4c53b1fc78b2c893893540a866683c615c1031864a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_parse_announce",
+      "text": "if (c != -1 || (digits > 1 && lead)) return -1;",
+      "op": "rel_boundary >->>=",
+      "col": 32,
+      "function_sha256": "05c57f05593acc04ad83df4c53b1fc78b2c893893540a866683c615c1031864a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_parse_announce",
+      "text": "int lead = 0;",
+      "op": "const 0->1",
+      "col": 20,
+      "function_sha256": "05c57f05593acc04ad83df4c53b1fc78b2c893893540a866683c615c1031864a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_parse_announce",
+      "text": "while ((c = json_char(&v, e)) >= 0) {",
+      "op": "const 0->1",
+      "col": 42,
+      "function_sha256": "05c57f05593acc04ad83df4c53b1fc78b2c893893540a866683c615c1031864a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_parse_announce",
+      "text": "while ((c = json_char(&v, e)) >= 0) {",
+      "op": "rel_boundary >=->>",
+      "col": 39,
+      "function_sha256": "05c57f05593acc04ad83df4c53b1fc78b2c893893540a866683c615c1031864a",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_parse_ipv4",
+      "text": "uint32_t v = 0;",
+      "op": "const 0->1",
+      "col": 18,
+      "function_sha256": "5369306479f918dc00c534f609db9658b36cbebb75c35c2b57dbd92d5f77cf83",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_parse_ref",
+      "text": "int used = -1;",
+      "op": "const 1->0",
+      "col": 17,
+      "function_sha256": "a967b46f2678ea6c319bf2953b620740b9319eb61a798e2103f137cb10381765",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_parse_ref",
+      "text": "int used = -1;",
+      "op": "const 1->2",
+      "col": 17,
+      "function_sha256": "a967b46f2678ea6c319bf2953b620740b9319eb61a798e2103f137cb10381765",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_parse_ref",
+      "text": "used < 0 || s[used] || !(la >= -90 && la <= 90) || !(lo >= -180 && lo <= 180))",
+      "op": "const 0->1",
+      "col": 16,
+      "function_sha256": "a967b46f2678ea6c319bf2953b620740b9319eb61a798e2103f137cb10381765",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_parse_ref",
+      "text": "used < 0 || s[used] || !(la >= -90 && la <= 90) || !(lo >= -180 && lo <= 180))",
+      "op": "rel_boundary <-><=",
+      "col": 14,
+      "function_sha256": "a967b46f2678ea6c319bf2953b620740b9319eb61a798e2103f137cb10381765",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_sbs_lines",
+      "text": "char cs[9], alt[16] = \"\", gs[16] = \"\", trk[16] = \"\", vs[16] = \"\", lat[16], lon[16];",
+      "op": "const 16->15",
+      "col": 21,
+      "function_sha256": "129dea3ec856ca9e20561e7851669e1177e07d31f9e86e703ad89e5d4a1865cb",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_sbs_lines",
+      "text": "char cs[9], alt[16] = \"\", gs[16] = \"\", trk[16] = \"\", vs[16] = \"\", lat[16], lon[16];",
+      "op": "const 16->15",
+      "col": 34,
+      "function_sha256": "129dea3ec856ca9e20561e7851669e1177e07d31f9e86e703ad89e5d4a1865cb",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_sbs_lines",
+      "text": "char cs[9], alt[16] = \"\", gs[16] = \"\", trk[16] = \"\", vs[16] = \"\", lat[16], lon[16];",
+      "op": "const 16->15",
+      "col": 48,
+      "function_sha256": "129dea3ec856ca9e20561e7851669e1177e07d31f9e86e703ad89e5d4a1865cb",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_sbs_lines",
+      "text": "char cs[9], alt[16] = \"\", gs[16] = \"\", trk[16] = \"\", vs[16] = \"\", lat[16], lon[16];",
+      "op": "const 16->15",
+      "col": 61,
+      "function_sha256": "129dea3ec856ca9e20561e7851669e1177e07d31f9e86e703ad89e5d4a1865cb",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_sbs_lines",
+      "text": "char cs[9], alt[16] = \"\", gs[16] = \"\", trk[16] = \"\", vs[16] = \"\", lat[16], lon[16];",
+      "op": "const 16->15",
+      "col": 75,
+      "function_sha256": "129dea3ec856ca9e20561e7851669e1177e07d31f9e86e703ad89e5d4a1865cb",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_sbs_lines",
+      "text": "char cs[9], alt[16] = \"\", gs[16] = \"\", trk[16] = \"\", vs[16] = \"\", lat[16], lon[16];",
+      "op": "const 16->15",
+      "col": 84,
+      "function_sha256": "129dea3ec856ca9e20561e7851669e1177e07d31f9e86e703ad89e5d4a1865cb",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_sbs_lines",
+      "text": "char cs[9], alt[16] = \"\", gs[16] = \"\", trk[16] = \"\", vs[16] = \"\", lat[16], lon[16];",
+      "op": "const 16->17",
+      "col": 21,
+      "function_sha256": "129dea3ec856ca9e20561e7851669e1177e07d31f9e86e703ad89e5d4a1865cb",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_sbs_lines",
+      "text": "char cs[9], alt[16] = \"\", gs[16] = \"\", trk[16] = \"\", vs[16] = \"\", lat[16], lon[16];",
+      "op": "const 16->17",
+      "col": 34,
+      "function_sha256": "129dea3ec856ca9e20561e7851669e1177e07d31f9e86e703ad89e5d4a1865cb",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_sbs_lines",
+      "text": "char cs[9], alt[16] = \"\", gs[16] = \"\", trk[16] = \"\", vs[16] = \"\", lat[16], lon[16];",
+      "op": "const 16->17",
+      "col": 48,
+      "function_sha256": "129dea3ec856ca9e20561e7851669e1177e07d31f9e86e703ad89e5d4a1865cb",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_sbs_lines",
+      "text": "char cs[9], alt[16] = \"\", gs[16] = \"\", trk[16] = \"\", vs[16] = \"\", lat[16], lon[16];",
+      "op": "const 16->17",
+      "col": 61,
+      "function_sha256": "129dea3ec856ca9e20561e7851669e1177e07d31f9e86e703ad89e5d4a1865cb",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_sbs_lines",
+      "text": "char cs[9], alt[16] = \"\", gs[16] = \"\", trk[16] = \"\", vs[16] = \"\", lat[16], lon[16];",
+      "op": "const 16->17",
+      "col": 75,
+      "function_sha256": "129dea3ec856ca9e20561e7851669e1177e07d31f9e86e703ad89e5d4a1865cb",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_sbs_lines",
+      "text": "char cs[9], alt[16] = \"\", gs[16] = \"\", trk[16] = \"\", vs[16] = \"\", lat[16], lon[16];",
+      "op": "const 16->17",
+      "col": 84,
+      "function_sha256": "129dea3ec856ca9e20561e7851669e1177e07d31f9e86e703ad89e5d4a1865cb",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_sbs_lines",
+      "text": "char cs[9], alt[16] = \"\", gs[16] = \"\", trk[16] = \"\", vs[16] = \"\", lat[16], lon[16];",
+      "op": "const 9->10",
+      "col": 13,
+      "function_sha256": "129dea3ec856ca9e20561e7851669e1177e07d31f9e86e703ad89e5d4a1865cb",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_sbs_lines",
+      "text": "const char *f[12] = {\"\", \"\", \"\", \"\", \"\", \"\", \"\", \"\", \"\", \"\", \"\", \"\"};",
+      "op": "const 12->13",
+      "col": 19,
+      "function_sha256": "129dea3ec856ca9e20561e7851669e1177e07d31f9e86e703ad89e5d4a1865cb",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_sbs_lines",
+      "text": "const char *v[12] = {\"\", \"\", gs, trk, \"\", \"\", vs, \"\", \"\", \"\", \"\", \"\"};",
+      "op": "const 12->13",
+      "col": 27,
+      "function_sha256": "129dea3ec856ca9e20561e7851669e1177e07d31f9e86e703ad89e5d4a1865cb",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_sbs_lines",
+      "text": "o.p = buf; o.cap = cap; o.n = 0; o.ok = 1;",
+      "op": "const 1->2",
+      "col": 45,
+      "function_sha256": "129dea3ec856ca9e20561e7851669e1177e07d31f9e86e703ad89e5d4a1865cb",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_target_json",
+      "text": "(unsigned)t->icao, t->addr_type < 5 ? types[t->addr_type] : \"unknown\");",
+      "op": "const 5->6",
+      "col": 43,
+      "function_sha256": "78aa39e76e95a9a577428cbc632fafbe0f1ade1d54e5272a0aec394b11c9e312",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_target_json",
+      "text": "(unsigned)t->icao, t->addr_type < 5 ? types[t->addr_type] : \"unknown\");",
+      "op": "rel_boundary <-><=",
+      "col": 41,
+      "function_sha256": "78aa39e76e95a9a577428cbc632fafbe0f1ade1d54e5272a0aec394b11c9e312",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_target_json",
+      "text": "char cs[9];",
+      "op": "const 9->10",
+      "col": 13,
+      "function_sha256": "78aa39e76e95a9a577428cbc632fafbe0f1ade1d54e5272a0aec394b11c9e312",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_target_json",
+      "text": "o.p = buf; o.cap = cap; o.n = 0; o.ok = 1;",
+      "op": "const 1->2",
+      "col": 45,
+      "function_sha256": "78aa39e76e95a9a577428cbc632fafbe0f1ade1d54e5272a0aec394b11c9e312",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_tick",
+      "text": "memset(&r, 0, sizeof r);",
+      "op": "const 0->1",
+      "col": 20,
+      "function_sha256": "78a8b73c1ab64266430e3523fc9aea2f0c00083ec60a163f0609ccd0a2caa755",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_tick",
+      "text": "r.track_type = t->has_trk ? t->track_type : 0;",
+      "op": "const 0->1",
+      "col": 53,
+      "function_sha256": "78a8b73c1ab64266430e3523fc9aea2f0c00083ec60a163f0609ccd0a2caa755",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "for (i = 0; i < prev_len; i++) tmp[m + i] ^= gmul(coef, prev[i]);",
+      "op": "rel_boundary <-><=",
+      "col": 23,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "for (i = 1; i < lam_len; i += 2) dl ^= gmul(lam[i], apow(-deg * (i - 1)));",
+      "op": "const 1->0",
+      "col": 18,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "for (i = 1; i < lam_len; i += 2) dl ^= gmul(lam[i], apow(-deg * (i - 1)));",
+      "op": "rel_boundary <-><=",
+      "col": 23,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "for (i = lam_len - 1; i >= 0; i--) y = (uint8_t)(gmul(y, xinv) ^ lam[i]);",
+      "op": "arith -->+",
+      "col": 26,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "for (i = lam_len - 1; i >= 0; i--) y = (uint8_t)(gmul(y, xinv) ^ lam[i]);",
+      "op": "const 1->0",
+      "col": 28,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "for (i = nroots - 1; i >= 0; i--) om = (uint8_t)(gmul(om, xinv) ^ omega[i]);",
+      "op": "const 1->2",
+      "col": 27,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "for (j = 0; j < nroots; j++)",
+      "op": "const 0->1",
+      "col": 14,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "for (j = 0; j < nroots; j++)",
+      "op": "rel_boundary <-><=",
+      "col": 19,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "for (k = 0; k < lam_len; k++)",
+      "op": "rel_boundary <-><=",
+      "col": 23,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "if (dl == 0) return 0;",
+      "op": "const 0->1",
+      "col": 29,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "if (i < lam_len) d ^= gmul(lam[i], synd[k - i]);",
+      "op": "rel_boundary <-><=",
+      "col": 19,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "if (newlen > 16) return 0;",
+      "op": "const 0->1",
+      "col": 33,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "if (newlen > 16) return 0;",
+      "op": "const 16->15",
+      "col": 22,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "if (newlen > 16) return 0;",
+      "op": "const 16->17",
+      "col": 22,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "if (newlen > 16) return 0;",
+      "op": "rel_boundary >->>=",
+      "col": 20,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "if (npos >= 16) return 0;",
+      "op": "const 0->1",
+      "col": 36,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "if (npos >= 16) return 0;",
+      "op": "const 16->15",
+      "col": 25,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "if (npos >= 16) return 0;",
+      "op": "const 16->17",
+      "col": 25,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "if (npos >= 16) return 0;",
+      "op": "rel_boundary >=->>",
+      "col": 22,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "int nroots, j, k, L = 0, m = 1, lam_len = 1, prev_len = 1, nerr, npos = 0, pos[16];",
+      "op": "const 1->0",
+      "col": 61,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "int nroots, j, k, L = 0, m = 1, lam_len = 1, prev_len = 1, nerr, npos = 0, pos[16];",
+      "op": "const 1->2",
+      "col": 47,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "int nroots, j, k, L = 0, m = 1, lam_len = 1, prev_len = 1, nerr, npos = 0, pos[16];",
+      "op": "const 1->2",
+      "col": 61,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "int nroots, j, k, L = 0, m = 1, lam_len = 1, prev_len = 1, nerr, npos = 0, pos[16];",
+      "op": "const 16->15",
+      "col": 84,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "int nroots, j, k, L = 0, m = 1, lam_len = 1, prev_len = 1, nerr, npos = 0, pos[16];",
+      "op": "const 16->17",
+      "col": 84,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "memcpy(lam, tmp, 16);",
+      "op": "const 16->15",
+      "col": 26,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "memset(lam, 0, sizeof lam);",
+      "op": "const 0->1",
+      "col": 17,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "memset(prev, 0, sizeof prev);",
+      "op": "const 0->1",
+      "col": 18,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "newlen = lam_len > slen ? lam_len : slen;",
+      "op": "rel_boundary >->>=",
+      "col": 26,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "prev[0] = 1;",
+      "op": "const 0->1",
+      "col": 10,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "prev[0] = 1;",
+      "op": "const 1->0",
+      "col": 15,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "prev[0] = 1;",
+      "op": "const 1->2",
+      "col": 15,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "uint8_t bcoef = 1;",
+      "op": "const 1->0",
+      "col": 21,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "uint8_t bcoef = 1;",
+      "op": "const 1->2",
+      "col": 21,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "uint8_t cw[48], synd[14], lam[16], prev[16], tmp[32], omega[14];",
+      "op": "const 14->15",
+      "col": 26,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "uint8_t cw[48], synd[14], lam[16], prev[16], tmp[32], omega[14];",
+      "op": "const 14->15",
+      "col": 65,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "uint8_t cw[48], synd[14], lam[16], prev[16], tmp[32], omega[14];",
+      "op": "const 16->17",
+      "col": 45,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "uint8_t cw[48], synd[14], lam[16], prev[16], tmp[32], omega[14];",
+      "op": "const 32->31",
+      "col": 54,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "uint8_t cw[48], synd[14], lam[16], prev[16], tmp[32], omega[14];",
+      "op": "const 32->33",
+      "col": 54,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "uint8_t cw[48], synd[14], lam[16], prev[16], tmp[32], omega[14];",
+      "op": "const 48->49",
+      "col": 16,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "while (lam_len > 1 && lam[lam_len - 1] == 0) lam_len--;",
+      "op": "const 1->0",
+      "col": 22,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "while (lam_len > 1 && lam[lam_len - 1] == 0) lam_len--;",
+      "op": "const 1->2",
+      "col": 22,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sb_uat_correct",
+      "text": "while (lam_len > 1 && lam[lam_len - 1] == 0) lam_len--;",
+      "op": "rel_boundary >->>=",
+      "col": 20,
+      "function_sha256": "d3f6100313c8a982dfb17f64f2ba607d3d230be0b8eb37b2cab12eeabcdebd17",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sbd_decode_modes",
+      "text": "static uint8_t gf_exp[512], gf_log[256];",
+      "op": "const 256->257",
+      "col": 36,
+      "function_sha256": "4747f2b73af0b1562d7842265beaf827d799858f4eea4aeac5bd1257620ce8e4",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sbd_decode_modes",
+      "text": "static uint8_t gf_exp[512], gf_log[256];",
+      "op": "const 512->513",
+      "col": 23,
+      "function_sha256": "4747f2b73af0b1562d7842265beaf827d799858f4eea4aeac5bd1257620ce8e4",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sbd_decode_modes",
+      "text": "} else if ((tc >= 5 && tc <= 18) || (tc >= 20 && tc <= 22)) {",
+      "op": "const 5->4",
+      "col": 23,
+      "function_sha256": "4747f2b73af0b1562d7842265beaf827d799858f4eea4aeac5bd1257620ce8e4",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "sbs_msg",
+      "text": "static void sbs_msg(outbuf *o, int kind, const sb_target *t, const char *when, const char *const f[12]) {",
+      "op": "const 12->11",
+      "col": 100,
+      "function_sha256": "d13edfe4a858eb6739dee2dde04aff979936b69c635ee1da2549104d3c12f757",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "set_pos",
+      "text": "((m[0] >> 3) == 17 || (m[0] & 7) <= 1) ? (m[4] & 1) : (m[0] & 7) == 6 && t->nic_sup_b,",
+      "op": "const 7->6",
+      "col": 61,
+      "function_sha256": "93629ff27d767cc37e5e3075c1073c2a146e9e9c875056ac222d837c6bd6d7ff",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "set_pos",
+      "text": "((m[0] >> 3) == 17 || (m[0] & 7) <= 1) ? (m[4] & 1) : (m[0] & 7) == 6 && t->nic_sup_b,",
+      "op": "const 7->6",
+      "col": 93,
+      "function_sha256": "93629ff27d767cc37e5e3075c1073c2a146e9e9c875056ac222d837c6bd6d7ff",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "set_pos",
+      "text": "if ((m[0] >> 3) == 17 || (m[0] & 7) <= 1) note_range(b, 0, lat, lon, now);",
+      "op": "const 7->6",
+      "col": 38,
+      "function_sha256": "93629ff27d767cc37e5e3075c1073c2a146e9e9c875056ac222d837c6bd6d7ff",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "stuff_byte",
+      "text": "if (pos + 1 > cap) return (size_t)-1;",
+      "op": "const 1->2",
+      "col": 15,
+      "function_sha256": "cdf7ea6539f1face0281d4f594df138a4d4a62d9e9ca9502fb4fd7307712fbe2",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "stuff_byte",
+      "text": "if (pos + 1 > cap) return (size_t)-1;",
+      "op": "rel_boundary >->>=",
+      "col": 17,
+      "function_sha256": "cdf7ea6539f1face0281d4f594df138a4d4a62d9e9ca9502fb4fd7307712fbe2",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "stuff_byte",
+      "text": "if (pos + 2 > cap) return (size_t)-1;",
+      "op": "const 2->3",
+      "col": 19,
+      "function_sha256": "cdf7ea6539f1face0281d4f594df138a4d4a62d9e9ca9502fb4fd7307712fbe2",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "stuff_byte",
+      "text": "if (pos + 2 > cap) return (size_t)-1;",
+      "op": "rel_boundary >->>=",
+      "col": 21,
+      "function_sha256": "cdf7ea6539f1face0281d4f594df138a4d4a62d9e9ca9502fb4fd7307712fbe2",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "track_uat",
+      "text": "double pos[2];",
+      "op": "const 2->3",
+      "col": 16,
+      "function_sha256": "05a3665d424a3543e27556ed605f130ce7234dbd02cfb5a0aaef08d5dfefd432",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "track_uat",
+      "text": "if (accept_pos(b, t, r.lat, r.lon, now, 0, 0, 0, 0)) {",
+      "op": "const 0->1",
+      "col": 48,
+      "function_sha256": "05a3665d424a3543e27556ed605f130ce7234dbd02cfb5a0aaef08d5dfefd432",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "track_uat",
+      "text": "if (accept_pos(b, t, r.lat, r.lon, now, 0, 0, 0, 0)) {",
+      "op": "const 0->1",
+      "col": 51,
+      "function_sha256": "05a3665d424a3543e27556ed605f130ce7234dbd02cfb5a0aaef08d5dfefd432",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "track_uat",
+      "text": "if (accept_pos(b, t, r.lat, r.lon, now, 0, 0, 0, 0)) {",
+      "op": "const 0->1",
+      "col": 54,
+      "function_sha256": "05a3665d424a3543e27556ed605f130ce7234dbd02cfb5a0aaef08d5dfefd432",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "track_uat",
+      "text": "static const int qmap[8] = {0, 1, 2, 3, 4, -1, 1, -1};",
+      "op": "const 1->2",
+      "col": 49,
+      "function_sha256": "05a3665d424a3543e27556ed605f130ce7234dbd02cfb5a0aaef08d5dfefd432",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "track_uat",
+      "text": "static const int qmap[8] = {0, 1, 2, 3, 4, -1, 1, -1};",
+      "op": "const 1->2",
+      "col": 56,
+      "function_sha256": "05a3665d424a3543e27556ed605f130ce7234dbd02cfb5a0aaef08d5dfefd432",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "track_uat",
+      "text": "static const int qmap[8] = {0, 1, 2, 3, 4, -1, 1, -1};",
+      "op": "const 8->9",
+      "col": 27,
+      "function_sha256": "05a3665d424a3543e27556ed605f130ce7234dbd02cfb5a0aaef08d5dfefd432",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "uat_decode_frame",
+      "text": "if (len < 4 || msg[0] != 0x24 || (len - 4 != 48 && len - 4 != 30)) return 0;",
+      "op": "const 4->3",
+      "col": 15,
+      "function_sha256": "56a8db1467d95dfd771c622e4c9fc466a56738117cdd3b20526fe9c1b02b979b",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "uat_decode_frame",
+      "text": "if (len < 4 || msg[0] != 0x24 || (len - 4 != 48 && len - 4 != 30)) return 0;",
+      "op": "const 4->5",
+      "col": 15,
+      "function_sha256": "56a8db1467d95dfd771c622e4c9fc466a56738117cdd3b20526fe9c1b02b979b",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "uat_decode_frame",
+      "text": "if (len < 4 || msg[0] != 0x24 || (len - 4 != 48 && len - 4 != 30)) return 0;",
+      "op": "rel_boundary <-><=",
+      "col": 13,
+      "function_sha256": "56a8db1467d95dfd771c622e4c9fc466a56738117cdd3b20526fe9c1b02b979b",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "write_track",
+      "text": "char when[48];",
+      "op": "const 48->49",
+      "col": 15,
+      "function_sha256": "142b533220fe17d94a077fb0143e4eab250d65171da47c652f230543b6b27de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "write_track",
+      "text": "const char *sp = tr->cs[0] ? \" \" : \"\", *id = tr->id[0] ? tr->id : \"Ownship\"; /* \"UAL123 A1B2C3\" */",
+      "op": "const 0->1",
+      "col": 57,
+      "function_sha256": "142b533220fe17d94a077fb0143e4eab250d65171da47c652f230543b6b27de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "write_track",
+      "text": "emitf(o, \"<trk><name>%s%s%s</name>%s\\n\", tr->cs, sp, id, tr->id[0] ? \"<type>traffic</type>\" : \"\");",
+      "op": "const 0->1",
+      "col": 73,
+      "function_sha256": "142b533220fe17d94a077fb0143e4eab250d65171da47c652f230543b6b27de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "write_track",
+      "text": "long long prev = 0;",
+      "op": "const 0->1",
+      "col": 22,
+      "function_sha256": "142b533220fe17d94a077fb0143e4eab250d65171da47c652f230543b6b27de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "write_track",
+      "text": "tr->id[0] ? \"traffic\" : \"own\");",
+      "op": "const 0->1",
+      "col": 22,
+      "function_sha256": "142b533220fe17d94a077fb0143e4eab250d65171da47c652f230543b6b27de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "write_track",
+      "text": "while (at <= tr->last && at < len) {",
+      "op": "logic &&->||",
+      "col": 27,
+      "function_sha256": "142b533220fe17d94a077fb0143e4eab250d65171da47c652f230543b6b27de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbcore.c",
+      "function": "write_track",
+      "text": "while (at <= tr->last && at < len) {",
+      "op": "rel_boundary <-><=",
+      "col": 33,
+      "function_sha256": "142b533220fe17d94a077fb0143e4eab250d65171da47c652f230543b6b27de1",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_altitude",
+      "text": "if (tc < 9 || tc > 18 || raw == 0)",
+      "op": "const 0->1",
+      "col": 37,
+      "function_sha256": "d4a2f39032d193aa8914a4e4e59c1c779a5cbdefe9a829d037c37cfa98d1060c",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_altitude",
+      "text": "if (tc < 9 || tc > 18 || raw == 0)",
+      "op": "const 18->19",
+      "col": 24,
+      "function_sha256": "d4a2f39032d193aa8914a4e4e59c1c779a5cbdefe9a829d037c37cfa98d1060c",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_callsign",
+      "text": "static void sbd_callsign(const uint8_t *msg, char out[9])",
+      "op": "const 9->8",
+      "col": 55,
+      "function_sha256": "7f46462ee272c4d34f1307ffa55a20929a051233068e981863b1b68c1cec5278",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_cpr_global",
+      "text": "ni = nl - 1 > 1 ? nl - 1 : 1;",
+      "op": "const 1->0",
+      "col": 19,
+      "function_sha256": "107567935921959c5f991673a91c7371cbf6ed03bfcd72f781ef97ab96434b10",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_cpr_global",
+      "text": "ni = nl - 1 > 1 ? nl - 1 : 1;",
+      "op": "const 1->0",
+      "col": 23,
+      "function_sha256": "107567935921959c5f991673a91c7371cbf6ed03bfcd72f781ef97ab96434b10",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_cpr_global",
+      "text": "ni = nl - 1 > 1 ? nl - 1 : 1;",
+      "op": "rel_boundary >->>=",
+      "col": 21,
+      "function_sha256": "107567935921959c5f991673a91c7371cbf6ed03bfcd72f781ef97ab96434b10",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_cpr_global",
+      "text": "ni = nl > 1 ? nl : 1;",
+      "op": "const 1->0",
+      "col": 19,
+      "function_sha256": "107567935921959c5f991673a91c7371cbf6ed03bfcd72f781ef97ab96434b10",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_cpr_global",
+      "text": "ni = nl > 1 ? nl : 1;",
+      "op": "rel_boundary >->>=",
+      "col": 17,
+      "function_sha256": "107567935921959c5f991673a91c7371cbf6ed03bfcd72f781ef97ab96434b10",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_cpr_local",
+      "text": "double dlon = ni > 0 ? span / ni : span;",
+      "op": "const 0->1",
+      "col": 24,
+      "function_sha256": "81892177e2b36a4df95d346e809c8d262813e0cee34dbce1312f3fbf1821a9e4",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_decode_uat",
+      "text": "uint8_t mdb[48];",
+      "op": "const 48->47",
+      "col": 17,
+      "function_sha256": "15b3b9f53fc3b47201722966c1b9ea0f3c3e6cb0f8ddac8a99785eac88139592",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_decode_uat",
+      "text": "uint8_t mdb[48];",
+      "op": "const 48->49",
+      "col": 17,
+      "function_sha256": "15b3b9f53fc3b47201722966c1b9ea0f3c3e6cb0f8ddac8a99785eac88139592",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_fmod360",
+      "text": "if (r != 0 && r < 0)",
+      "op": "const 0->1",
+      "col": 14,
+      "function_sha256": "a1df87eeb56cb42d05ef024be24fa1d24cb47c13d0a575c685932aa768a52dd0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_fmod360",
+      "text": "if (r != 0 && r < 0)",
+      "op": "rel_boundary <-><=",
+      "col": 21,
+      "function_sha256": "a1df87eeb56cb42d05ef024be24fa1d24cb47c13d0a575c685932aa768a52dd0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_nl",
+      "text": "if (fabs(lat) <= 1e-08)",
+      "op": "const 8->7",
+      "col": 25,
+      "function_sha256": "8a705b6be12fa6e5ee415308640429757f1276c32378a379baf7f805da50a7e8",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_nl",
+      "text": "if (fabs(lat) <= 1e-08)",
+      "op": "const 8->9",
+      "col": 25,
+      "function_sha256": "8a705b6be12fa6e5ee415308640429757f1276c32378a379baf7f805da50a7e8",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_nl",
+      "text": "if (fabs(lat) <= 1e-08)",
+      "op": "rel_boundary <=-><",
+      "col": 19,
+      "function_sha256": "8a705b6be12fa6e5ee415308640429757f1276c32378a379baf7f805da50a7e8",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_nl",
+      "text": "if (lat > 87 || lat < -87)",
+      "op": "rel_boundary <-><=",
+      "col": 25,
+      "function_sha256": "8a705b6be12fa6e5ee415308640429757f1276c32378a379baf7f805da50a7e8",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_nl",
+      "text": "if (lat > 87 || lat < -87)",
+      "op": "rel_boundary >->>=",
+      "col": 13,
+      "function_sha256": "8a705b6be12fa6e5ee415308640429757f1276c32378a379baf7f805da50a7e8",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_nl",
+      "text": "return 1;",
+      "op": "const 1->0",
+      "col": 16,
+      "function_sha256": "8a705b6be12fa6e5ee415308640429757f1276c32378a379baf7f805da50a7e8",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_surface_velocity",
+      "text": "for (i = 0; i < 6; i++) {",
+      "op": "const 6->7",
+      "col": 21,
+      "function_sha256": "e3caa3ea99ac71a110a86f98dd6a04e554e70d799c0ff4eea2aad1bae4de6e7e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_surface_velocity",
+      "text": "for (i = 0; i < 6; i++) {",
+      "op": "rel_boundary <-><=",
+      "col": 19,
+      "function_sha256": "e3caa3ea99ac71a110a86f98dd6a04e554e70d799c0ff4eea2aad1bae4de6e7e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_surface_velocity",
+      "text": "if (mov == 1) { v->spd = 0.0; return; }",
+      "op": "const 1->0",
+      "col": 16,
+      "function_sha256": "e3caa3ea99ac71a110a86f98dd6a04e554e70d799c0ff4eea2aad1bae4de6e7e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_surface_velocity",
+      "text": "static const double base[6] = { 0.125, 1, 2, 15, 70, 100 };",
+      "op": "const 6->7",
+      "col": 30,
+      "function_sha256": "e3caa3ea99ac71a110a86f98dd6a04e554e70d799c0ff4eea2aad1bae4de6e7e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_surface_velocity",
+      "text": "static const double step[6] = { 0.125, 0.25, 0.5, 1, 2, 5 };",
+      "op": "const 6->7",
+      "col": 30,
+      "function_sha256": "e3caa3ea99ac71a110a86f98dd6a04e554e70d799c0ff4eea2aad1bae4de6e7e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_surface_velocity",
+      "text": "static const int ranges[6][2] = { {2, 8}, {9, 12}, {13, 38}, {39, 93}, {94, 108}, {109, 123} };",
+      "op": "const 108->109",
+      "col": 81,
+      "function_sha256": "e3caa3ea99ac71a110a86f98dd6a04e554e70d799c0ff4eea2aad1bae4de6e7e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_surface_velocity",
+      "text": "static const int ranges[6][2] = { {2, 8}, {9, 12}, {13, 38}, {39, 93}, {94, 108}, {109, 123} };",
+      "op": "const 12->13",
+      "col": 51,
+      "function_sha256": "e3caa3ea99ac71a110a86f98dd6a04e554e70d799c0ff4eea2aad1bae4de6e7e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_surface_velocity",
+      "text": "static const int ranges[6][2] = { {2, 8}, {9, 12}, {13, 38}, {39, 93}, {94, 108}, {109, 123} };",
+      "op": "const 123->124",
+      "col": 93,
+      "function_sha256": "e3caa3ea99ac71a110a86f98dd6a04e554e70d799c0ff4eea2aad1bae4de6e7e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_surface_velocity",
+      "text": "static const int ranges[6][2] = { {2, 8}, {9, 12}, {13, 38}, {39, 93}, {94, 108}, {109, 123} };",
+      "op": "const 2->3",
+      "col": 32,
+      "function_sha256": "e3caa3ea99ac71a110a86f98dd6a04e554e70d799c0ff4eea2aad1bae4de6e7e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_surface_velocity",
+      "text": "static const int ranges[6][2] = { {2, 8}, {9, 12}, {13, 38}, {39, 93}, {94, 108}, {109, 123} };",
+      "op": "const 38->39",
+      "col": 61,
+      "function_sha256": "e3caa3ea99ac71a110a86f98dd6a04e554e70d799c0ff4eea2aad1bae4de6e7e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_surface_velocity",
+      "text": "static const int ranges[6][2] = { {2, 8}, {9, 12}, {13, 38}, {39, 93}, {94, 108}, {109, 123} };",
+      "op": "const 6->7",
+      "col": 29,
+      "function_sha256": "e3caa3ea99ac71a110a86f98dd6a04e554e70d799c0ff4eea2aad1bae4de6e7e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_surface_velocity",
+      "text": "static const int ranges[6][2] = { {2, 8}, {9, 12}, {13, 38}, {39, 93}, {94, 108}, {109, 123} };",
+      "op": "const 8->9",
+      "col": 43,
+      "function_sha256": "e3caa3ea99ac71a110a86f98dd6a04e554e70d799c0ff4eea2aad1bae4de6e7e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_surface_velocity",
+      "text": "static const int ranges[6][2] = { {2, 8}, {9, 12}, {13, 38}, {39, 93}, {94, 108}, {109, 123} };",
+      "op": "const 93->94",
+      "col": 71,
+      "function_sha256": "e3caa3ea99ac71a110a86f98dd6a04e554e70d799c0ff4eea2aad1bae4de6e7e",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_uat_mdb",
+      "text": "long ew = ((long)mew - 1) * mult * ((ewf & 0x400u) ? -1 : 1);",
+      "op": "arith *->/",
+      "col": 46,
+      "function_sha256": "26d6272aa1ec72710783a6331dd16469810928eb9a19fad721fe631b3756f9af",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_uat_mdb",
+      "text": "long ns = ((long)mns - 1) * mult * ((nsf & 0x400u) ? -1 : 1);",
+      "op": "arith *->/",
+      "col": 46,
+      "function_sha256": "26d6272aa1ec72710783a6331dd16469810928eb9a19fad721fe631b3756f9af",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_uat_mdb",
+      "text": "r->vs_fpm = ((int32_t)vmag - 1) * 64 * (sbd_field(mdb, 122, 122) ? -1 : 1);",
+      "op": "arith *->/",
+      "col": 50,
+      "function_sha256": "26d6272aa1ec72710783a6331dd16469810928eb9a19fad721fe631b3756f9af",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_uat_mdb",
+      "text": "return 1;",
+      "op": "const 1->2",
+      "col": 12,
+      "function_sha256": "26d6272aa1ec72710783a6331dd16469810928eb9a19fad721fe631b3756f9af",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_uat_mdb",
+      "text": "uint32_t nsf = sbd_field(mdb, 99, 109), ewf = sbd_field(mdb, 110, 120);",
+      "op": "const 110->109",
+      "col": 70,
+      "function_sha256": "26d6272aa1ec72710783a6331dd16469810928eb9a19fad721fe631b3756f9af",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_uat_mdb",
+      "text": "uint32_t nsf = sbd_field(mdb, 99, 109), ewf = sbd_field(mdb, 110, 120);",
+      "op": "const 99->98",
+      "col": 39,
+      "function_sha256": "26d6272aa1ec72710783a6331dd16469810928eb9a19fad721fe631b3756f9af",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "core/sbdecode.c",
+      "function": "sbd_uat_mdb",
+      "text": "uint32_t w[3];",
+      "op": "const 3->4",
+      "col": 24,
+      "function_sha256": "26d6272aa1ec72710783a6331dd16469810928eb9a19fad721fe631b3756f9af",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "gdl90.py",
+      "function": "(top)",
+      "text": "for _i in range(256):",
+      "op": "const 256->257",
+      "col": 17,
+      "function_sha256": "0a4fe37194a568d0f31e2c49a3f20af4a6f5e8f7a25ca1e381d2811a9e892c21",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "gdl90.py",
+      "function": "encode_heartbeat",
+      "text": "s2 = 0x80 if ts & 0x10000 else 0",
+      "op": "const 0->1",
+      "col": 36,
+      "function_sha256": "b40a77c09f27714c492451ee83829d8f23e89efc07b5853daa811b835bb0bfa0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "gdl90.py",
+      "function": "encode_report",
+      "text": "b[13] = ((nic if 0 <= nic <= 11 else 0) << 4) | (r.nacp if 0 <= r.nacp <= 11 else 0)",
+      "op": "const 0->1",
+      "col": 22,
+      "function_sha256": "c1b1eb14bd38b0ca69bdd71c151a0a911e3a41bde5ecf93957c28b111a3a0dff",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "gdl90.py",
+      "function": "encode_report",
+      "text": "b[13] = ((nic if 0 <= nic <= 11 else 0) << 4) | (r.nacp if 0 <= r.nacp <= 11 else 0)",
+      "op": "const 0->1",
+      "col": 64,
+      "function_sha256": "c1b1eb14bd38b0ca69bdd71c151a0a911e3a41bde5ecf93957c28b111a3a0dff",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "gdl90.py",
+      "function": "encode_report",
+      "text": "b[13] = ((nic if 0 <= nic <= 11 else 0) << 4) | (r.nacp if 0 <= r.nacp <= 11 else 0)",
+      "op": "rel_boundary <=-><",
+      "col": 24,
+      "function_sha256": "c1b1eb14bd38b0ca69bdd71c151a0a911e3a41bde5ecf93957c28b111a3a0dff",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "gdl90.py",
+      "function": "encode_report",
+      "text": "b[13] = ((nic if 0 <= nic <= 11 else 0) << 4) | (r.nacp if 0 <= r.nacp <= 11 else 0)",
+      "op": "rel_boundary <=-><",
+      "col": 66,
+      "function_sha256": "c1b1eb14bd38b0ca69bdd71c151a0a911e3a41bde5ecf93957c28b111a3a0dff",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "gdl90.py",
+      "function": "encode_report",
+      "text": "b[27] = (r.emergency if 0 <= r.emergency <= 6 else 0) << 4   # ICD 3.5.1.12: 7-15 reserved",
+      "op": "const 0->1",
+      "col": 29,
+      "function_sha256": "c1b1eb14bd38b0ca69bdd71c151a0a911e3a41bde5ecf93957c28b111a3a0dff",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "gdl90.py",
+      "function": "encode_report",
+      "text": "b[27] = (r.emergency if 0 <= r.emergency <= 6 else 0) << 4   # ICD 3.5.1.12: 7-15 reserved",
+      "op": "rel_boundary <=-><",
+      "col": 31,
+      "function_sha256": "c1b1eb14bd38b0ca69bdd71c151a0a911e3a41bde5ecf93957c28b111a3a0dff",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "uat.py",
+      "function": "(top)",
+      "text": "_EXP = [0] * 512",
+      "op": "const 0->1",
+      "col": 9,
+      "function_sha256": "33e6a934518fd4aed7d86f3bdffc90ff6697f0ff2d03d502aeca0a4f620585c8",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "uat.py",
+      "function": "(top)",
+      "text": "_EXP = [0] * 512",
+      "op": "const 512->513",
+      "col": 14,
+      "function_sha256": "33e6a934518fd4aed7d86f3bdffc90ff6697f0ff2d03d502aeca0a4f620585c8",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "uat.py",
+      "function": "(top)",
+      "text": "_LOG = [0] * 256",
+      "op": "const 0->1",
+      "col": 9,
+      "function_sha256": "33e6a934518fd4aed7d86f3bdffc90ff6697f0ff2d03d502aeca0a4f620585c8",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "uat.py",
+      "function": "(top)",
+      "text": "_LOG = [0] * 256",
+      "op": "const 256->257",
+      "col": 14,
+      "function_sha256": "33e6a934518fd4aed7d86f3bdffc90ff6697f0ff2d03d502aeca0a4f620585c8",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "uat.py",
+      "function": "(top)",
+      "text": "for _i in range(255):",
+      "op": "const 255->256",
+      "col": 17,
+      "function_sha256": "33e6a934518fd4aed7d86f3bdffc90ff6697f0ff2d03d502aeca0a4f620585c8",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "uat.py",
+      "function": "(top)",
+      "text": "for _i in range(255, 512):",
+      "op": "const 512->511",
+      "col": 22,
+      "function_sha256": "33e6a934518fd4aed7d86f3bdffc90ff6697f0ff2d03d502aeca0a4f620585c8",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "uat.py",
+      "function": "UatReport",
+      "text": "nic: int = 0",
+      "op": "const 0->1",
+      "col": 16,
+      "function_sha256": "89ce86fa1128d81790a89fa7f142990a3d3b27e7f22018293b4b7c61f0ea60d7",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "uat.py",
+      "function": "_div",
+      "text": "return 0 if a == 0 else _EXP[(_LOG[a] - _LOG[b]) % 255]",
+      "op": "const 0->1",
+      "col": 12,
+      "function_sha256": "1c678ce3684cd935db92d7c4af4800223119264db59364ecbb73885187b322bd",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "uat.py",
+      "function": "decode_frame",
+      "text": "if len(frame) < 4 or frame[0] != 0x24:",
+      "op": "const 4->3",
+      "col": 21,
+      "function_sha256": "0a45db4e8849540e400e76515f31952c78221264d3c77d679a543e657163cad9",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "uat.py",
+      "function": "decode_frame",
+      "text": "if len(frame) < 4 or frame[0] != 0x24:",
+      "op": "const 4->5",
+      "col": 21,
+      "function_sha256": "0a45db4e8849540e400e76515f31952c78221264d3c77d679a543e657163cad9",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "uat.py",
+      "function": "decode_frame",
+      "text": "if len(frame) < 4 or frame[0] != 0x24:",
+      "op": "rel_boundary <-><=",
+      "col": 19,
+      "function_sha256": "0a45db4e8849540e400e76515f31952c78221264d3c77d679a543e657163cad9",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "uat.py",
+      "function": "decode_mdb",
+      "text": "ew = ((raw_ew & 0x3FF) - 1) * mult * (-1 if raw_ew & 0x400 else 1)",
+      "op": "arith *->/",
+      "col": 48,
+      "function_sha256": "99ffa236d85b80c9bb481f058ad650b8b9e1e29a0d6daf22e92c256fdcf7f883",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "uat.py",
+      "function": "decode_mdb",
+      "text": "if len(m) >= 34:",
+      "op": "const 34->33",
+      "col": 18,
+      "function_sha256": "99ffa236d85b80c9bb481f058ad650b8b9e1e29a0d6daf22e92c256fdcf7f883",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (DOMAIN)"
+    },
+    {
+      "file": "uat.py",
+      "function": "decode_mdb",
+      "text": "ns = ((raw_ns & 0x3FF) - 1) * mult * (-1 if raw_ns & 0x400 else 1)",
+      "op": "arith *->/",
+      "col": 48,
+      "function_sha256": "99ffa236d85b80c9bb481f058ad650b8b9e1e29a0d6daf22e92c256fdcf7f883",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_correct",
+      "text": "b = 1",
+      "op": "const 1->2",
+      "col": 9,
+      "function_sha256": "f7132a12afec074701b12f7a226773438dc09f128bf83e0dc746b4f2c2e1573d",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_correct",
+      "text": "for i in range(1, L + 1):",
+      "op": "const 1->2",
+      "col": 31,
+      "function_sha256": "f7132a12afec074701b12f7a226773438dc09f128bf83e0dc746b4f2c2e1573d",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_correct",
+      "text": "for j in range(1, len(lam), 2):",
+      "op": "const 1->0",
+      "col": 24,
+      "function_sha256": "f7132a12afec074701b12f7a226773438dc09f128bf83e0dc746b4f2c2e1573d",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_correct",
+      "text": "if i < len(lam):",
+      "op": "rel_boundary <-><=",
+      "col": 18,
+      "function_sha256": "f7132a12afec074701b12f7a226773438dc09f128bf83e0dc746b4f2c2e1573d",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_correct",
+      "text": "new = lam + [0] * max(0, len(shifted) - len(lam))",
+      "op": "const 0->1",
+      "col": 31,
+      "function_sha256": "f7132a12afec074701b12f7a226773438dc09f128bf83e0dc746b4f2c2e1573d",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_correct",
+      "text": "prev = [1]",
+      "op": "const 1->0",
+      "col": 13,
+      "function_sha256": "f7132a12afec074701b12f7a226773438dc09f128bf83e0dc746b4f2c2e1573d",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_correct",
+      "text": "prev = [1]",
+      "op": "const 1->2",
+      "col": 13,
+      "function_sha256": "f7132a12afec074701b12f7a226773438dc09f128bf83e0dc746b4f2c2e1573d",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_correct",
+      "text": "while len(lam) > 1 and lam[-1] == 0:",
+      "op": "const 1->0",
+      "col": 22,
+      "function_sha256": "f7132a12afec074701b12f7a226773438dc09f128bf83e0dc746b4f2c2e1573d",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_correct",
+      "text": "while len(lam) > 1 and lam[-1] == 0:",
+      "op": "const 1->0",
+      "col": 33,
+      "function_sha256": "f7132a12afec074701b12f7a226773438dc09f128bf83e0dc746b4f2c2e1573d",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_correct",
+      "text": "while len(lam) > 1 and lam[-1] == 0:",
+      "op": "const 1->2",
+      "col": 22,
+      "function_sha256": "f7132a12afec074701b12f7a226773438dc09f128bf83e0dc746b4f2c2e1573d",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_correct",
+      "text": "while len(lam) > 1 and lam[-1] == 0:",
+      "op": "rel_boundary >->>=",
+      "col": 20,
+      "function_sha256": "f7132a12afec074701b12f7a226773438dc09f128bf83e0dc746b4f2c2e1573d",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: category A / follow-up"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_encode",
+      "text": "5: \"beacon\", 6: \"ADS-R\", 7: \"reserved\"}",
+      "op": "const 5->4",
+      "col": 19,
+      "function_sha256": "21dd6c30ba566ee0bd0f82f4471f2f48f8586632ecb5c26f8ccf104c2cfeabd0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_encode",
+      "text": "5: \"beacon\", 6: \"ADS-R\", 7: \"reserved\"}",
+      "op": "const 5->6",
+      "col": 19,
+      "function_sha256": "21dd6c30ba566ee0bd0f82f4471f2f48f8586632ecb5c26f8ccf104c2cfeabd0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_encode",
+      "text": "5: \"beacon\", 6: \"ADS-R\", 7: \"reserved\"}",
+      "op": "const 6->5",
+      "col": 32,
+      "function_sha256": "21dd6c30ba566ee0bd0f82f4471f2f48f8586632ecb5c26f8ccf104c2cfeabd0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_encode",
+      "text": "5: \"beacon\", 6: \"ADS-R\", 7: \"reserved\"}",
+      "op": "const 6->7",
+      "col": 32,
+      "function_sha256": "21dd6c30ba566ee0bd0f82f4471f2f48f8586632ecb5c26f8ccf104c2cfeabd0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_encode",
+      "text": "5: \"beacon\", 6: \"ADS-R\", 7: \"reserved\"}",
+      "op": "const 7->6",
+      "col": 44,
+      "function_sha256": "21dd6c30ba566ee0bd0f82f4471f2f48f8586632ecb5c26f8ccf104c2cfeabd0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_encode",
+      "text": "5: \"beacon\", 6: \"ADS-R\", 7: \"reserved\"}",
+      "op": "const 7->8",
+      "col": 44,
+      "function_sha256": "21dd6c30ba566ee0bd0f82f4471f2f48f8586632ecb5c26f8ccf104c2cfeabd0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_encode",
+      "text": "GDL90_ADDR_TYPE = {0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: None, 6: 1, 7: None}",
+      "op": "const 5->6",
+      "col": 50,
+      "function_sha256": "21dd6c30ba566ee0bd0f82f4471f2f48f8586632ecb5c26f8ccf104c2cfeabd0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_encode",
+      "text": "GDL90_ADDR_TYPE = {0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: None, 6: 1, 7: None}",
+      "op": "const 7->8",
+      "col": 65,
+      "function_sha256": "21dd6c30ba566ee0bd0f82f4471f2f48f8586632ecb5c26f8ccf104c2cfeabd0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_encode",
+      "text": "QUALIFIER_NAME = {0: \"ADS-B\", 1: \"ADS-B anon\", 2: \"TIS-B\", 3: \"TIS-B track\", 4: \"vehicle\",",
+      "op": "const 0->1",
+      "col": 19,
+      "function_sha256": "21dd6c30ba566ee0bd0f82f4471f2f48f8586632ecb5c26f8ccf104c2cfeabd0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_encode",
+      "text": "QUALIFIER_NAME = {0: \"ADS-B\", 1: \"ADS-B anon\", 2: \"TIS-B\", 3: \"TIS-B track\", 4: \"vehicle\",",
+      "op": "const 1->0",
+      "col": 31,
+      "function_sha256": "21dd6c30ba566ee0bd0f82f4471f2f48f8586632ecb5c26f8ccf104c2cfeabd0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_encode",
+      "text": "QUALIFIER_NAME = {0: \"ADS-B\", 1: \"ADS-B anon\", 2: \"TIS-B\", 3: \"TIS-B track\", 4: \"vehicle\",",
+      "op": "const 1->2",
+      "col": 31,
+      "function_sha256": "21dd6c30ba566ee0bd0f82f4471f2f48f8586632ecb5c26f8ccf104c2cfeabd0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_encode",
+      "text": "QUALIFIER_NAME = {0: \"ADS-B\", 1: \"ADS-B anon\", 2: \"TIS-B\", 3: \"TIS-B track\", 4: \"vehicle\",",
+      "op": "const 2->1",
+      "col": 48,
+      "function_sha256": "21dd6c30ba566ee0bd0f82f4471f2f48f8586632ecb5c26f8ccf104c2cfeabd0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_encode",
+      "text": "QUALIFIER_NAME = {0: \"ADS-B\", 1: \"ADS-B anon\", 2: \"TIS-B\", 3: \"TIS-B track\", 4: \"vehicle\",",
+      "op": "const 2->3",
+      "col": 48,
+      "function_sha256": "21dd6c30ba566ee0bd0f82f4471f2f48f8586632ecb5c26f8ccf104c2cfeabd0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_encode",
+      "text": "QUALIFIER_NAME = {0: \"ADS-B\", 1: \"ADS-B anon\", 2: \"TIS-B\", 3: \"TIS-B track\", 4: \"vehicle\",",
+      "op": "const 3->2",
+      "col": 60,
+      "function_sha256": "21dd6c30ba566ee0bd0f82f4471f2f48f8586632ecb5c26f8ccf104c2cfeabd0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_encode",
+      "text": "QUALIFIER_NAME = {0: \"ADS-B\", 1: \"ADS-B anon\", 2: \"TIS-B\", 3: \"TIS-B track\", 4: \"vehicle\",",
+      "op": "const 3->4",
+      "col": 60,
+      "function_sha256": "21dd6c30ba566ee0bd0f82f4471f2f48f8586632ecb5c26f8ccf104c2cfeabd0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_encode",
+      "text": "QUALIFIER_NAME = {0: \"ADS-B\", 1: \"ADS-B anon\", 2: \"TIS-B\", 3: \"TIS-B track\", 4: \"vehicle\",",
+      "op": "const 4->3",
+      "col": 78,
+      "function_sha256": "21dd6c30ba566ee0bd0f82f4471f2f48f8586632ecb5c26f8ccf104c2cfeabd0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
+    },
+    {
+      "file": "uat.py",
+      "function": "rs_encode",
+      "text": "QUALIFIER_NAME = {0: \"ADS-B\", 1: \"ADS-B anon\", 2: \"TIS-B\", 3: \"TIS-B track\", 4: \"vehicle\",",
+      "op": "const 4->5",
+      "col": 78,
+      "function_sha256": "21dd6c30ba566ee0bd0f82f4471f2f48f8586632ecb5c26f8ccf104c2cfeabd0",
+      "reason": "Owner-approved 2026-12-15 on existing validated proof: round 2 review (PROOF)"
     }
   ]
 }
