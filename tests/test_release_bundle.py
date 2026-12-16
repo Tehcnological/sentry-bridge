@@ -251,6 +251,15 @@ class TestReleaseBundle(unittest.TestCase):
         (self.dist / "test-report.json").write_text(json.dumps(self.tests))
         (self.dist / "android-build-report.json").write_text(json.dumps(self.apk))
 
+    def test_executables_match_the_executable_sources_in_git(self):
+        """Publish-Release refuses a commit whose executable public sources differ from EXECUTABLES, so a new
+        executable script must be listed before it reaches a release."""
+        if not (ROOT / ".git").exists():
+            return   # an LF release export has no index; Publish-Release checks the GitHub tree's modes itself
+        listed =subprocess.run(["git", "ls-files", "-s"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+        executable = {line.split("\t", 1)[1] for line in listed.splitlines() if line.startswith("100755 ")}
+        self.assertEqual({p for p in executable if rb.is_public_source(p)}, set(rb.EXECUTABLES))
+
     def test_firmware_is_not_distributed_yet(self):
         # Owner decision: firmware is source-only until it is tested on boards. Shipping it means
         # adding firmware/notices/Third-Party.txt and the newlib notices to the release assets.

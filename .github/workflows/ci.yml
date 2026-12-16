@@ -506,7 +506,8 @@ jobs:
   ios-lite:
     name: iOS Lite UI
     needs: changes
-    if: needs.changes.outputs.ios_ui == 'true'
+    # Disabled while the Lite (App Store) build is on hold; restore needs.changes.outputs.ios_ui == 'true' to re-enable.
+    if: false
     runs-on: xcode-27
     timeout-minutes: 45  # ~15 min of UI tests and room for retries
     env:
