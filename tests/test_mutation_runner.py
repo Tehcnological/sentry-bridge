@@ -183,6 +183,32 @@ class Gates(unittest.TestCase):
             mutation.worker_tree = real
         self.assertEqual(got["status"], "killed:existing")
 
+    def timeout_in(self, phase):
+        """_evaluate on a Python mutant whose suite run `phase` (0 existing, 1 verification) times out."""
+        calls = []
+
+        def fake_suite(tree, env, modules, with_verification, sanitizers=False):
+            calls.append(with_verification)
+            if len(calls) - 1 == phase:
+                raise mutation.subprocess.TimeoutExpired("suite", 600)
+            return "survived"
+        real_tree, real_suite = mutation.worker_tree, mutation.run_suite
+        mutation.worker_tree = lambda *a: Path(tempfile.mkdtemp())
+        mutation.run_suite = fake_suite
+        try:
+            lines, out = mutation.sites(ROOT / "gdl90.py")
+            return mutation._evaluate((Path("."), "gdl90.py", lines, out[0], None), 0)
+        finally:
+            mutation.worker_tree, mutation.run_suite = real_tree, real_suite
+
+    def test_a_verification_timeout_keeps_the_existing_suite_verdict(self):
+        """The existing suite finished and the mutant survived it: a later timeout is the verification phase's
+        result, never the existing suite's (score_existing and --resume read 'existing')."""
+        got = self.timeout_in(1)
+        self.assertEqual((got["status"], got["existing"]), ("killed:timeout", "survived"))
+        got = self.timeout_in(0)
+        self.assertEqual((got["status"], got["existing"]), ("killed:timeout", "killed:timeout"))
+
     def test_the_sanitizer_gate_is_in_the_fingerprint(self):
         self.assertIn("tools/test_sanitizers.py", Path(mutation.__file__).read_text())
 
@@ -272,13 +298,48 @@ class Resume(unittest.TestCase):
 
 
 class Checkpoint(unittest.TestCase):
+    CONFIG = {"all": True, "lines": None, "sample": 60, "seed": 1, "ci_gates": True, "resume_sha256": None}
+
     def test_finished_results_are_reused_only_for_the_same_tree(self):
+        """A checkpoint is bound to its file, the file's content, the tree and the run configuration; one written
+        for anything else is rejected (never reused, never overwritten)."""
         path = Path(tempfile.mkdtemp()) / "cp.jsonl"
-        row = {"line": 10, "col": 5, "op": "rel_boundary <-><=", "status": "killed:existing"}
-        path.write_text('{"fingerprint": "abc", "file": "x.c"}\n' + json.dumps(row) + "\n")
-        self.assertEqual(mutation.load_checkpoint(path, "abc"), {(10, 5, "rel_boundary <-><="): row})
-        self.assertEqual(mutation.load_checkpoint(path, "other tree"), {})
-        self.assertEqual(mutation.load_checkpoint(path.with_name("missing"), "abc"), {})
+        header = mutation.checkpoint_header("core/sbdecode.c", "abc", self.CONFIG)
+        row = {"line": 309, "col": 16, "op": "const 0->1", "status": "killed:existing"}
+        path.write_text(json.dumps(header) + "\n" + json.dumps(row) + "\n")
+        self.assertEqual(mutation.load_checkpoint(path, header), {(309, 16, "const 0->1"): row})
+        self.assertEqual(mutation.load_checkpoint(path.with_name("missing"), header), {})
+        # the same (line, col, op) exists in sbcore.c: another file's checkpoint must not supply its verdict
+        for other in (mutation.checkpoint_header("core/sbcore.c", "abc", self.CONFIG),
+                      mutation.checkpoint_header("core/sbdecode.c", "other tree", self.CONFIG),
+                      mutation.checkpoint_header("core/sbdecode.c", "abc", dict(self.CONFIG, ci_gates=False)),
+                      mutation.checkpoint_header("core/sbdecode.c", "abc", dict(self.CONFIG, all=False)),
+                      dict(header, file_sha256="0" * 64)):
+            with self.assertRaises(ValueError):
+                mutation.load_checkpoint(path, other)
+        old = Path(tempfile.mkdtemp()) / "old.jsonl"   # the earlier format (fingerprint and file only)
+        old.write_text('{"fingerprint": "abc", "file": "core/sbdecode.c"}\n' + json.dumps(row) + "\n")
+        with self.assertRaises(ValueError):
+            mutation.load_checkpoint(old, header)
+
+    def test_the_header_holds_the_file_content_hash(self):
+        header = mutation.checkpoint_header("core/sbdecode.c", "abc", self.CONFIG)
+        self.assertEqual(header["file"], "core/sbdecode.c")
+        self.assertRegex(header["file_sha256"], r"^[0-9a-f]{64}$")
+        self.assertNotEqual(header["file_sha256"], mutation.checkpoint_header("core/sbcore.c", "abc",
+                                                                              self.CONFIG)["file_sha256"])
+
+    def test_an_incompatible_checkpoint_stops_the_run_and_is_left_unchanged(self):
+        path = Path(tempfile.mkdtemp()) / "cp.jsonl"
+        text = '{"fingerprint": "abc", "file": "core/sbcore.c"}\n{"line": 1, "col": 1, "op": "x", "status": "survived"}\n'
+        path.write_text(text)
+        real = mutation.baseline
+        mutation.baseline = lambda *a: self.fail("baseline run before the checkpoint was checked")
+        try:
+            self.assertEqual(mutation.main(["core/sbdecode.c", "--all", "--checkpoint", str(path)]), 2)
+        finally:
+            mutation.baseline = real
+        self.assertEqual(path.read_text(), text)
 
     def test_fingerprint_is_a_sha256(self):
         self.assertRegex(mutation.fingerprint(), r"^[0-9a-f]{64}$")
