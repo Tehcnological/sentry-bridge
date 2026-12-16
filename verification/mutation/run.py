@@ -407,9 +407,9 @@ def main(argv=None):
     picked = cands if args.all or args.lines else random.Random(args.seed).sample(cands, min(args.sample, len(cands)))
     equivalent = {(e["file"], e["function"], e["text"], e["op"], e["col"]): e
                   for e in json.loads((HERE / "equivalent.json").read_text())["equivalent"]}
-    sampled = not (args.all or args.lines)   # sample and seed select nothing otherwise
-    config = {"all": args.all, "lines": args.lines, "sample": args.sample if sampled else None,
-              "seed": args.seed if sampled else None, "ci_gates": CI_GATES,
+    # sample and seed select nothing with --all or --lines
+    config = {"all": args.all, "lines": args.lines, "sample": None if args.all or args.lines else args.sample,
+              "seed": None if args.all or args.lines else args.seed, "ci_gates": CI_GATES,
               "resume_sha256": hashlib.sha256(args.resume.read_bytes()).hexdigest() if args.resume else None}
     header = checkpoint_header(rel, fingerprint(), config)
     try:
