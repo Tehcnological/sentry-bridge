@@ -1,17 +1,21 @@
 # Contributing
 
 Thanks for helping. Bug reports and device reports are welcome. Pull requests are welcome too, with
-one condition on copyright below.
+one condition on licensing below.
 
-## Copyright
+## Copyright and the contributor agreement
 
 Sentry Bridge is published under GPL-3.0-only, with the additional permission in
-[NOTICE](NOTICE.txt). Christopher DeFoe keeps sole copyright so he can publish it in app stores
-under other terms.
+[NOTICE](NOTICE.txt). Outside pull requests need the [Contributor License Agreement](CLA.md). You
+keep the copyright in your contribution and grant Christopher DeFoe, and any later holder of the
+agreement, a license to it, including the right to relicense it under open source or proprietary
+terms, so he can publish Sentry Bridge in app stores under other terms; it also stays available
+under GPL-3.0-only with that additional permission.
 
-That means outside pull requests can only be accepted from authors who first assign the copyright
-in their change to Christopher DeFoe. Without that, please open an issue describing the change
-instead of a pull request.
+On your first pull request, CLA assistant comments with a link. Read the agreement, sign in with
+GitHub there and agree, and the `license/cla` check passes. One acceptance covers all of
+Christopher DeFoe's projects that use the agreement. You must be 18 or older to sign; anyone can
+open issues. Without that, please open an issue describing the change instead of a pull request.
 
 ## Reporting a problem
 
@@ -29,7 +33,8 @@ do not. See [Compatibility](docs/Compatibility.md).
 
 ## Pull requests
 
-1. Outside contributors: assign the copyright in your change first (see [Copyright](#copyright)).
+1. Outside contributors: sign the Contributor License Agreement through the CLA assistant link on your
+   pull request (see [Copyright and the contributor agreement](#copyright-and-the-contributor-agreement)).
 2. Fork the repository and branch from `master`.
 3. Keep one change per pull request, with tests and the docs it affects.
 4. Run the tests locally (below), then open the pull request against `master`.

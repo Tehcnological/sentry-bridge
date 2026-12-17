@@ -53,7 +53,9 @@ then rerun every open pull request.
 Settings > Rules > Rulesets, on the default branch:
 
 - Block force pushes, and restrict deletions
-- Require status checks to pass: `CI`, from GitHub Actions
+- Require status checks to pass: `CI`, from GitHub Actions, and `license/cla`, from CLA assistant. CLA assistant sets
+  it on every pull request and passes the owner, `dependabot[bot]` and `github-actions[bot]` without a signature
+  (see [CONTRIBUTING.md](../CONTRIBUTING.md))
 - Bypass list: Repository admin, so that documentation can still be pushed straight to `master`. An
   admin's merge is not stopped by a red check either, so read the check before merging.
 
