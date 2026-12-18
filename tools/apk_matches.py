@@ -3,6 +3,7 @@ check F-Droid makes before publishing the developer-signed APK. Exit 0 when they
 
 Usage: python tools/apk_matches.py <unsigned.apk> <signed.apk>"""
 import io
+import pathlib
 import struct
 import sys
 import zipfile
@@ -41,7 +42,7 @@ def matches(unsigned, signed):
 
 
 if __name__ == "__main__":
-    unsigned, signed = (open(p, "rb").read() for p in sys.argv[1:3])
+    unsigned, signed = (pathlib.Path(p).read_bytes() for p in sys.argv[1:3])
     ok = matches(unsigned, signed)
     print("Reproducible: the signed APK is the unsigned build plus its signature." if ok else
           "Not reproducible: the APKs differ outside the signing block.")

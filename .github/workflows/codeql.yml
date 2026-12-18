@@ -41,7 +41,7 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
-          queries: security-and-quality
+          queries: security-extended
       # The core and firmware loop (through the shared libraries), the bridge, sbdecode and the fuzz harness
       - if: matrix.build-mode == 'manual'
         run: |

@@ -88,11 +88,15 @@ static mutex_t g_log_lock; /* the Sentry web worker logs too */
 static void logm(const char *fmt, ...) {
     char stamp[16];
     time_t t = time(NULL);
-    struct tm *lt;
+    struct tm lt;
     va_list ap;
     mutex_lock(&g_log_lock);
-    lt = localtime(&t);
-    strftime(stamp, sizeof stamp, "%H:%M:%S", lt);
+#ifdef _WIN32
+    localtime_s(&lt, &t);
+#else
+    localtime_r(&t, &lt);
+#endif
+    strftime(stamp, sizeof stamp, "%H:%M:%S", &lt);
     printf("%s ", stamp);
     va_start(ap, fmt);
     vprintf(fmt, ap);
