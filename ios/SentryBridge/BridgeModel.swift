@@ -507,6 +507,7 @@ enum RunMode { case foreground, audio, session }
                 // Each shared-input rebind result after a WiFi address change is a diagnostics event.
                 if let rebind = value.inputRebind, rebind != previous.inputRebind { self.record("Receiver input: \(rebind)") }
                 if let follow = value.followMessage, follow != previous.followMessage { self.record("EFB: \(follow)") }
+                if let request = value.compatibilityRequest, request != previous.compatibilityRequest { self.record("Receiver: \(request)") }
                 // Following a moved EFB: show and save the addresses this run now sends to.
                 if let followed = value.followedAddresses, followed != self.settings.addresses {
                     self.settings.addresses = followed
@@ -517,7 +518,7 @@ enum RunMode { case foreground, audio, session }
                 }
                 if let warning = value.readings?.coWarning, warning != previous.readings?.coWarning { self.record(warning) }
                 if value.elapsed - self.lastDiagnosticSample >= 30 {
-                    self.record("elapsed=\(Int(value.elapsed)) input=\(value.received) sent=\(value.forwarded) age=\(String(format: "%.2f", value.age)) maxGap=\(String(format: "%.2f", value.maxGap)) weather=\(value.weather) outputErrors=\(value.sendErrors) receiver=\(value.receiverContact ?? "none")")
+                    self.record("elapsed=\(Int(value.elapsed)) input=\(value.received) sent=\(value.forwarded) age=\(String(format: "%.2f", value.age)) maxGap=\(String(format: "%.2f", value.maxGap)) weather=\(value.weather) mode=\(value.mode == 1 ? "public" : value.mode == 2 ? "encrypted" : "unknown") outputErrors=\(value.sendErrors) receiver=\(value.receiverContact ?? "none")")
                     self.lastDiagnosticSample = value.elapsed
                 }
                 self.state = value.activity(since: previous)
