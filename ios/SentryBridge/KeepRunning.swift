@@ -107,6 +107,8 @@ struct DegradedNotice: Equatable {
     static func locationStopped(_ reason: String) -> DegradedNotice {
         DegradedNotice(id: "bridge.location", title: "GPS cross-reference stopped", body: reason + " Open the app to check the bridge.")
     }
+    static let receiverSilent = DegradedNotice(id: "bridge.receiver", title: "Sentry stopped sending to this device",
+                                               body: "Its WiFi still answers. Turn WiFi off and on to reconnect.")
     static let stoppedWhenHidden = DegradedNotice(id: "bridge.foreground", title: "Forwarding stopped",
                                                   body: "The bridge runs only while the app is open.")
 }
