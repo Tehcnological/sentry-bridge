@@ -1474,9 +1474,6 @@ def run(a) -> int:
                 next_stat = m + a.stats_every
     except KeyboardInterrupt:
         log("stopped")
-    finally:
-        if rawlog:
-            rawlog.close()
     return 0
 
 
