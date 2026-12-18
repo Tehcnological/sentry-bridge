@@ -422,7 +422,8 @@ final class BridgeWorker: @unchecked Sendable {
                     lastRefresh = now
                 }
                 if settings.contactsReceiver || loopbackReceiver, now - lastContact >= (silent ? 5 : 30) {
-                    let openPage = s.age >= 15 && now - lastPage >= 30
+                    // Silent since start counts too: age stays -1 until the first datagram.
+                    let openPage = (s.age >= 0 ? s.age : s.elapsed) >= 15 && now - lastPage >= 30
                     contactReceiver(settings.source, reason: silent ? "Receiver silent; status request" : "Keepalive", openPage: openPage)
                     lastContact = now
                     if openPage { lastPage = now }

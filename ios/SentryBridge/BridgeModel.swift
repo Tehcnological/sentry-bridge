@@ -511,7 +511,7 @@ enum RunMode { case foreground, audio, session }
                 if let request = value.compatibilityRequest, request != previous.compatibilityRequest { self.record("Receiver: \(request)") }
                 // The Sentry stopped sending to this device while its web server still answers: in flight only a
                 // new WiFi association brought the stream back. Once per silence.
-                if value.age >= 60, value.receiverContact?.contains("HTTP 200") == true, !self.silenceNotified {
+                if (value.age >= 0 ? value.age : value.elapsed) >= 60, value.receiverContact?.contains("HTTP 200") == true, !self.silenceNotified {
                     self.silenceNotified = true; self.notify(.receiverSilent)
                 } else if value.age >= 0, value.age < 3 { self.silenceNotified = false }
                 // Following a moved EFB: show and save the addresses this run now sends to.
