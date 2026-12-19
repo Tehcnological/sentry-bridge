@@ -18,6 +18,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "0.5.2",
+          "buildVersion": "1",
+          "date": "2026-12-18",
+          "minOSVersion": "26.0",
+          "localizedDescription": "Release notes: https://github.com/Tehcnological/sentry-bridge/releases/tag/v0.5.2",
+          "downloadURL": "https://github.com/Tehcnological/sentry-bridge/releases/download/v0.5.2/sentry-bridge.ipa",
+          "size": 7240080,
+          "sha256": "912ce2acc262ce440ef824d23c7b27035aeaa518e95aee30230c528c7e456195"
+        },
+        {
           "version": "0.5.1",
           "buildVersion": "1",
           "date": "2026-12-16",
@@ -88,11 +98,11 @@
           "NSLocationWhenInUseUsageDescription": "GPS check compares this device's position with the Sentry's and warns on screen when they disagree. The position stays on this device: it is never stored, never sent to the EFB and never changes ownship or traffic data."
         }
       },
-      "version": "0.5.1",
-      "versionDate": "2026-12-16",
-      "versionDescription": "Release notes: https://github.com/Tehcnological/sentry-bridge/releases/tag/v0.5.1",
-      "downloadURL": "https://github.com/Tehcnological/sentry-bridge/releases/download/v0.5.1/sentry-bridge.ipa",
-      "size": 7237857
+      "version": "0.5.2",
+      "versionDate": "2026-12-18",
+      "versionDescription": "Release notes: https://github.com/Tehcnological/sentry-bridge/releases/tag/v0.5.2",
+      "downloadURL": "https://github.com/Tehcnological/sentry-bridge/releases/download/v0.5.2/sentry-bridge.ipa",
+      "size": 7240080
     }
   ],
   "news": []
