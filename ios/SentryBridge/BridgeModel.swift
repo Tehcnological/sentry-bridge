@@ -72,6 +72,7 @@ enum RunMode { case foreground, audio, session }
     }
     private let notifications = LocalNotifications()
     private lazy var watchdog = Watchdog(poster: notifications)
+    private lazy var silence = SilenceNotice(poster: notifications)
     private let speaker = CalloutSpeaker()
     private let location = PhoneLocation()
     private var gpsCheck = GPSCheck()
@@ -85,7 +86,6 @@ enum RunMode { case foreground, audio, session }
     private var forceForeground = false
     @Published private(set) var diagnosticLines: [String] = []
     private var lastDiagnosticSample = -30.0
-    private var silenceNotified = false
     var diagnosticReport: String { diagnosticLines.joined(separator: "\n") }
     private func record(_ event: String) {
         diagnosticLines.append("\(ISO8601DateFormatter().string(from: Date())) monotonic=\(String(format: "%.3f", sbio_now())) \(event)")
@@ -337,7 +337,7 @@ enum RunMode { case foreground, audio, session }
         var fresh = BridgeSnapshot(); fresh.sensorHistory = snapshot.sensorHistory
         snapshot = fresh; message = nil; localNetworkDenied = false; stopReason = nil
         token = UUID(); busy = true; state = "Starting"
-        diagnosticLines = []; lastDiagnosticSample = -30; silenceNotified = false
+        diagnosticLines = []; lastDiagnosticSample = -30
         runMode = mode; gpsCheck = GPSCheck(); gpsStatus = nil; gpsWarning = nil; locationStale = false
         // GPS cross-reference runs with a background method only, and only with location access.
         gpsRequestedForRun = mode != .foreground && choice.gpsCheck && !demo
@@ -388,7 +388,7 @@ enum RunMode { case foreground, audio, session }
         #endif
         location.stop(); gpsRunning = false; gpsRequestedForRun = false; gpsStartedAt = nil
         gpsStatus = nil; gpsWarning = nil
-        watchdog.stop()
+        watchdog.stop(); silence.stop()
     }
     /// Compares positions for the GPS cross-reference. The phone's position is only compared here: it never reaches
     /// the worker, the EFB or any ownship or traffic data.
@@ -509,11 +509,10 @@ enum RunMode { case foreground, audio, session }
                 if let rebind = value.inputRebind, rebind != previous.inputRebind { self.record("Receiver input: \(rebind)") }
                 if let follow = value.followMessage, follow != previous.followMessage { self.record("EFB: \(follow)") }
                 if let request = value.compatibilityRequest, request != previous.compatibilityRequest { self.record("Receiver: \(request)") }
-                // The Sentry stopped sending to this device while its web server still answers: in flight only a
-                // new WiFi association brought the stream back. Once per silence.
-                if (value.age >= 0 ? value.age : value.elapsed) >= 60, value.receiverContact?.contains("HTTP 200") == true, !self.silenceNotified {
-                    self.silenceNotified = true; self.notify(.receiverSilent)
-                } else if value.age >= 0, value.age < 3 { self.silenceNotified = false }
+                if !self.demo, let notice = self.silence.update(age: value.age, elapsed: value.elapsed,
+                                                                answering: value.receiverContact?.contains("HTTP 200") == true) {
+                    self.record("Notification: \(notice.title). \(notice.body)")
+                }
                 // Following a moved EFB: show and save the addresses this run now sends to.
                 if let followed = value.followedAddresses, followed != self.settings.addresses {
                     self.settings.addresses = followed

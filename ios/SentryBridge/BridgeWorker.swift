@@ -218,9 +218,11 @@ final class BridgeWorker: @unchecked Sendable {
     private var contactInFlight = false
     // A Sentry stops streaming to a WiFi client that sends it nothing for a while; a read-only status
     // request keeps this client active and restores the stream. One request at a time.
-    private func contactReceiver(_ receiver: String, reason: String, openPage: Bool = false) {
+    /// false when an earlier request is still running and nothing was queued.
+    @discardableResult
+    private func contactReceiver(_ receiver: String, reason: String, openPage: Bool = false) -> Bool {
         lock.lock(); defer { lock.unlock() }
-        guard !contactInFlight else { return }
+        guard !contactInFlight else { return false }
         contactInFlight = true
         receiverQueue.async { [self] in
             var error = [CChar](repeating: 0, count: 256)
@@ -230,16 +232,18 @@ final class BridgeWorker: @unchecked Sendable {
             if openPage, status > 0 {
                 var pageError = [CChar](repeating: 0, count: 256)
                 if let ws = sbio_ws_open(receiver, receiverHTTPPort, "/", 3000, cancel, &pageError, pageError.count) {
+                    // Stay up to 3 s, as an open page would; the handshake is the attempt, so it is reported as opened.
                     var data: UnsafePointer<UInt8>?, length = 0
-                    let result = sbio_ws_message(ws, 3, cancel, &data, &length, &pageError, pageError.count)
+                    _ = sbio_ws_message(ws, 3, cancel, &data, &length, &pageError, pageError.count)
                     sbio_ws_close(ws, 1)
-                    page = "; status page " + (result == 1 ? "opened" : result == 0 ? "closed" : String(cString: pageError))
+                    page = "; status page opened"
                 } else { page = "; status page: " + String(cString: pageError) }
             }
             lock.lock(); defer { lock.unlock() }
             contactInFlight = false
             if status != SBIO_HTTP_CANCELLED { contactResult = "\(reason): " + (status > 0 ? "HTTP \(status)" : String(cString: error)) + page }
         }
+        return true
     }
     private func requestCompatibility(_ receiver: String) {
         lock.lock(); compatibilityResult = "Compatibility Mode request queued"; lock.unlock()
@@ -424,9 +428,10 @@ final class BridgeWorker: @unchecked Sendable {
                 if settings.contactsReceiver || loopbackReceiver, now - lastContact >= (silent ? 5 : 30) {
                     // Silent since start counts too: age stays -1 until the first datagram.
                     let openPage = (s.age >= 0 ? s.age : s.elapsed) >= 15 && now - lastPage >= 30
-                    contactReceiver(settings.source, reason: silent ? "Receiver silent; status request" : "Keepalive", openPage: openPage)
-                    lastContact = now
-                    if openPage { lastPage = now }
+                    if contactReceiver(settings.source, reason: silent ? "Receiver silent; status request" : "Keepalive", openPage: openPage) {
+                        lastContact = now
+                        if openPage { lastPage = now }
+                    }
                 }
                 var value = BridgeSnapshot(s)
                 if settings.trafficCallouts == true {

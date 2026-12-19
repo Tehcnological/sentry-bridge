@@ -199,6 +199,21 @@ import Foundation
         watchdog.tick(now: 113)
         guard recorder.events.last == "post bridge.watchdog 30" else { fail("watchdog must re-arm on the next run") }
         guard DegradedNotice.watchdog.title == "Sentry Bridge stopped forwarding", DegradedNotice.watchdog.body.contains("Open it") else { fail("watchdog text") }
+        // Receiver silence: once per silence of 60 s while the web server answers, removed when data flows or on Stop.
+        let quiet = Recorder(), silence = SilenceNotice(poster: quiet)
+        silence.update(age: 59, elapsed: 200, answering: true)
+        silence.update(age: 70, elapsed: 210, answering: false)
+        guard quiet.events.isEmpty else { fail("silence must wait 60 s and an answering receiver: \(quiet.events)") }
+        guard silence.update(age: 61, elapsed: 202, answering: true) == DegradedNotice.receiverSilent,
+              silence.update(age: 90, elapsed: 231, answering: true) == nil else { fail("silence notice once: \(quiet.events)") }
+        silence.update(age: 0.5, elapsed: 232, answering: true)
+        guard quiet.events == ["post bridge.receiver now", "remove bridge.receiver"] else { fail("silence notice removed on data: \(quiet.events)") }
+        silence.update(age: 1, elapsed: 233, answering: true)
+        guard quiet.events.count == 2 else { fail("no second remove while data flows: \(quiet.events)") }
+        guard silence.update(age: -1, elapsed: 59, answering: true) == nil,
+              silence.update(age: -1, elapsed: 60, answering: true) == DegradedNotice.receiverNeverSent else { fail("silence since start counts elapsed") }
+        silence.stop()
+        guard quiet.events.last == "remove bridge.receiver" else { fail("silence notice removed on Stop: \(quiet.events)") }
         // GPS cross-reference rule.
         let sentry = SentryFix(gps: true, valid: true, lat: 40, lon: -100, age: 0.5)
         var check = GPSCheck()
