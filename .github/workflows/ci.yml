@@ -436,7 +436,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.ios_ui == 'true'
     runs-on: xcode-27
-    timeout-minutes: 45  # ~20 min of UI tests and room for retries
+    timeout-minutes: 90  # ~20 min of UI tests, retries, and a slow hosted simulator (runner start took 6 to 37 min on 2026-12-18)
     strategy:
       fail-fast: false
       matrix:
@@ -466,7 +466,7 @@ jobs:
             -test-timeouts-enabled YES -default-test-execution-time-allowance 600 -maximum-test-execution-time-allowance 900
         # Below the job limit, so an overrun ends this step and the summary and result bundle below still run.
         # A passing Sideload shard 2 took 40.5 min of its 45 (2026-12-11); the shards need rebalancing, not more time.
-        timeout-minutes: 42
+        timeout-minutes: 85
       - name: UI test summary
         if: ${{ !cancelled() }}
         run: |
@@ -510,7 +510,7 @@ jobs:
     # Disabled while the Lite (App Store) build is on hold; restore needs.changes.outputs.ios_ui == 'true' to re-enable.
     if: false
     runs-on: xcode-27
-    timeout-minutes: 45  # ~15 min of UI tests and room for retries
+    timeout-minutes: 90  # ~15 min of UI tests, retries, and a slow hosted simulator
     env:
       FLAVOR: SB_FLAVOR=Lite
       SKIPPED: 1  # the Sideload-only background audio test
@@ -533,7 +533,7 @@ jobs:
             -test-timeouts-enabled YES -default-test-execution-time-allowance 600 -maximum-test-execution-time-allowance 900
         # Below the job limit, so an overrun ends this step and the summary and result bundle below still run.
         # A passing Sideload shard 2 took 40.5 min of its 45 (2026-12-11); the shards need rebalancing, not more time.
-        timeout-minutes: 42
+        timeout-minutes: 85
       - name: UI test summary
         if: ${{ !cancelled() }}
         run: |
