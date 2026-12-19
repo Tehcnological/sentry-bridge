@@ -88,7 +88,7 @@ static mutex_t g_log_lock; /* the Sentry web worker logs too */
 static void logm(const char *fmt, ...) {
     char stamp[16];
     time_t t = time(NULL);
-    struct tm lt;
+    struct tm lt = {0};
     va_list ap;
     mutex_lock(&g_log_lock);
 #ifdef _WIN32
