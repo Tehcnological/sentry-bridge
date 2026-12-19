@@ -107,6 +107,11 @@ struct DegradedNotice: Equatable {
     static func locationStopped(_ reason: String) -> DegradedNotice {
         DegradedNotice(id: "bridge.location", title: "GPS cross-reference stopped", body: reason + " Open the app to check the bridge.")
     }
+    static let receiverID = "bridge.receiver"
+    static let receiverSilent = DegradedNotice(id: receiverID, title: "Sentry stopped sending to this device",
+                                               body: "Its WiFi still answers. Turn WiFi off and on to reconnect.")
+    static let receiverNeverSent = DegradedNotice(id: receiverID, title: "No data from the Sentry",
+                                                  body: "Its WiFi answers. Check the input port, or turn WiFi off and on.")
     static let stoppedWhenHidden = DegradedNotice(id: "bridge.foreground", title: "Forwarding stopped",
                                                   body: "The bridge runs only while the app is open.")
 }
@@ -149,6 +154,26 @@ final class Watchdog {
     }
     func stop() { poster.remove(DegradedNotice.watchdogID); lastScheduled = nil }
     var armed: Bool { lastScheduled != nil }
+}
+
+/// One notification per receiver silence of 60 s while its web server still answers (in flight only a new WiFi
+/// association brought the stream back), removed when data flows again or on Stop. Before the first datagram the
+/// silence counts from the start of the run, with text that also names a wrong input port.
+final class SilenceNotice {
+    static let after = 60.0
+    private let poster: NoticePosting
+    private var posted = false
+    init(poster: NoticePosting) { self.poster = poster }
+    /// age: seconds since the last datagram, -1 before the first. Returns the notice when one was posted.
+    @discardableResult
+    func update(age: Double, elapsed: Double, answering: Bool) -> DegradedNotice? {
+        if age >= 0 && age < 3 { stop(); return nil }
+        guard !posted, answering, (age >= 0 ? age : elapsed) >= Self.after else { return nil }
+        let notice: DegradedNotice = age >= 0 ? .receiverSilent : .receiverNeverSent
+        poster.post(notice, after: nil); posted = true
+        return notice
+    }
+    func stop() { if posted { poster.remove(DegradedNotice.receiverID) }; posted = false }
 }
 
 /// The phone's latest position, from Core Location. Seconds use sbio_now's monotonic clock.
