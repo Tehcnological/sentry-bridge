@@ -381,6 +381,19 @@ def in_lines(cands, spec):
     return [m for m in cands if m[0] + 1 in keep]   # m[0] is 0-based
 
 
+def shard_slice(items, spec):
+    """Return the K-th of N disjoint shards (1-based, e.g. '1/2') by striding so each shard gets a balanced mix."""
+    if not spec:
+        return items
+    part, sep, total = spec.partition("/")
+    if not sep:
+        raise ValueError(f"invalid --shard {spec!r}: expected K/N (1-based)")
+    k, n = int(part), int(total)
+    if not (1 <= k <= n):
+        raise ValueError(f"invalid --shard {spec!r}: expected 1 <= K <= N")
+    return items[k - 1::n]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("file")
@@ -388,6 +401,7 @@ def main(argv=None):
     parser.add_argument("--seed", type=int, default=20261211)
     parser.add_argument("--all", action="store_true")
     parser.add_argument("--lines", help="targeted run: only sites on these lines, e.g. 540-720,917 (all of them)")
+    parser.add_argument("--shard", help="run only shard K/N (1-based, e.g. 1/2) of the selected mutants")
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--report", type=Path)
     parser.add_argument("--workdir", type=Path)
@@ -405,11 +419,16 @@ def main(argv=None):
     if args.lines:
         cands = in_lines(cands, args.lines)
     picked = cands if args.all or args.lines else random.Random(args.seed).sample(cands, min(args.sample, len(cands)))
+    try:
+        picked = shard_slice(picked, args.shard)
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 2
     equivalent = {(e["file"], e["function"], e["text"], e["op"], e["col"]): e
                   for e in json.loads((HERE / "equivalent.json").read_text())["equivalent"]}
     # sample and seed select nothing with --all or --lines
     config = {"all": args.all, "lines": args.lines, "sample": None if args.all or args.lines else args.sample,
-              "seed": None if args.all or args.lines else args.seed, "ci_gates": CI_GATES,
+              "seed": None if args.all or args.lines else args.seed, "shard": args.shard, "ci_gates": CI_GATES,
               "resume_sha256": hashlib.sha256(args.resume.read_bytes()).hexdigest() if args.resume else None}
     header = checkpoint_header(rel, fingerprint(), config)
     try:
@@ -457,6 +476,7 @@ def main(argv=None):
     killed_after = sum(r["status"].startswith("killed") for r in scored)
     killed_before = sum(r.get("existing", "").startswith("killed") for r in scored)
     summary = {"file": rel, "sites": len(cands), "sampled": len(picked), "seed": None if args.all else args.seed,
+               "shard": args.shard,
                "scored": len(scored), "stillborn": sum(r["status"] == "stillborn" for r in results),
                "equivalent": n_eq, "stale_equivalent": sum("stale_equivalent" in r for r in results),
                "ambiguous_equivalent": sum("ambiguous_equivalent" in r for r in results),

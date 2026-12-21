@@ -23,9 +23,11 @@ section for your device to understand what works and what still needs testing.
 **Tested so far:** a Sentry Plus (WiFi firmware 1.0.32) with ForeFlight, Garmin Pilot, AvareX and
 FltPlan Go on an iPad, the Windows app with a Sentry Plus, including recovery after the Sentry
 restarts, the Android app sending to an iPad, including following it to a new address after the
-Sentry restarts, and the iPhone app (0.5.0, Background audio with GPS cross-reference) on an iPhone 17
-with iOS 27.2, showing traffic in several EFB apps while forwarding in the background for about 40
-minutes. Not yet tested: other EFB versions and other devices.
+Sentry restarts, and the iPhone Sideload app (0.5.0 ground test for about 40 minutes on an iPhone 17
+with iOS 27.2, and 0.5.2 in flight on 2026-12-21 using Background audio + GPS cross-reference for
+85 minutes, 84 minutes continuously in the background, forwarding 832,996 GDL90 frames including
+40,598 FIS-B weather frames with zero output errors and automatic Compatibility Mode activation).
+Not yet tested: other EFB versions and other devices.
 
 ## iPhone and iPad
 
@@ -66,9 +68,9 @@ time is limited as explained below.
   the screen.
 
 Background audio has no four-hour timer, but iOS can still interrupt, pause or close the app. Returning to the app does not automatically restart a stopped bridge. Check its
-status and press **Start** when needed. Background audio kept the bridge forwarding for about 40
-minutes with the app in the background on an iPhone 17 with a real Sentry; recovery through a real
-phone call has not yet been verified on hardware.
+status and press **Start** when needed. Background audio + GPS cross-reference kept the Sideload
+app forwarding continuously in the background for an 85-minute flight (0.5.2, 2026-12-21) with a
+real Sentry; recovery through a real phone call has not yet been verified on hardware.
 
 ### What GPS cross-reference does
 
@@ -80,8 +82,10 @@ an existing disagreement warning clears.
 
 **Your EFB still receives the Sentry's position.** The iPhone or iPad position is only used for
 this check: it is not sent to the EFB, saved as a track, or used to change your aircraft's position
-or traffic reports. The check does not correct a bad Sentry position and has not been tested
-against a real receiver in flight. Its warning appears in Sentry Bridge, not in your EFB.
+or traffic reports. The check does not correct a bad Sentry position. It ran alongside Background
+audio with a live Sentry GPS fix across an 85-minute flight (0.5.2, 2026-12-21) with no false
+mismatch warnings; an intentional position disagreement warning has not yet been induced in flight.
+Its warning appears in Sentry Bridge, not in your EFB.
 
 Choose **Always** in the app's location permissions for background use. If the location prompt was
 closed without an answer, the app says **GPS cross-reference needs location access**: tap
@@ -119,13 +123,14 @@ Check reception in each EFB after a reconnection.
 
 ### What still needs a real-device check
 
-The new background options have been built and tested on computers and simulators. On an iPhone 17
-with a real Sentry, Background audio kept the Sideload app forwarding traffic to EFBs for about 40
-minutes in the background. That does not yet establish phone-call recovery, warning delivery when
-iOS stops the app, the GPS cross-reference comparison with a Sentry that has a GPS fix (the Sentry
-had none in that test), battery use over a flight, or
-installation and updating of the new release through SideStore. Time Sensitive warnings with a
-Focus also remain untested on hardware.
+The Sideload app (0.5.2) with **Background audio + GPS cross-reference** has now completed an
+85-minute flight (2026-12-21, 84 minutes continuously in the background, automatic Compatibility
+Mode activation, 51,379 input datagrams, 832,996 GDL90 frames sent, 40,598 weather frames, 0 output
+errors, one 7.3 s link hiccup that self-recovered without user-visible interruption). That does not
+yet establish phone-call recovery, warning delivery when iOS stops the app, an induced GPS
+disagreement warning in flight, battery use over a longer flight, flight-log (GPX/KML) capture in
+flight, or installation and updating through SideStore. Time Sensitive warnings with a Focus also
+remain untested on hardware.
 
 ## Android
 

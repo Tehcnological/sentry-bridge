@@ -40,13 +40,18 @@ jobs:
           retention-days: 90
 
   mutation:
-    name: Mutation (${{ matrix.file }})
+    name: Mutation (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix:
-        file: [core/sbdecode.c, core/sbcore.c, uat.py, gdl90.py]
+        include:
+          - { name: "core/sbdecode.c", file: core/sbdecode.c, shard: "1/1" }
+          - { name: "core/sbcore.c (1/2)", file: core/sbcore.c, shard: "1/2" }
+          - { name: "core/sbcore.c (2/2)", file: core/sbcore.c, shard: "2/2" }
+          - { name: "uat.py", file: uat.py, shard: "1/1" }
+          - { name: "gdl90.py", file: gdl90.py, shard: "1/1" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -58,7 +63,7 @@ jobs:
           cache-dependency-path: requirements*.txt
       - run: python -m pip install -r requirements-dev.txt
       - name: Sample of 200 mutants, seed from the week number (recorded in the report)
-        run: python verification/mutation/run.py "${{ matrix.file }}" --sample 200 --seed "$(date +%G%V)" --jobs 4 --report "dist/mutation.json"
+        run: python verification/mutation/run.py "${{ matrix.file }}" --sample 200 --seed "$(date +%G%V)" --shard "${{ matrix.shard }}" --jobs 4 --report "dist/mutation.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: ${{ always() }}
         with:

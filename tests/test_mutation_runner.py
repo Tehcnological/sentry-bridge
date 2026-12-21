@@ -358,6 +358,17 @@ class Checkpoint(unittest.TestCase):
     def test_fingerprint_is_a_sha256(self):
         self.assertRegex(mutation.fingerprint(), r"^[0-9a-f]{64}$")
 
+    def test_shard_slice_partitions_disjointly(self):
+        items = list(range(11))
+        self.assertEqual(mutation.shard_slice(items, None), items)
+        self.assertEqual(mutation.shard_slice(items, "1/1"), items)
+        a, b = mutation.shard_slice(items, "1/2"), mutation.shard_slice(items, "2/2")
+        self.assertEqual(sorted(a + b), items)
+        self.assertEqual(set(a) & set(b), set())
+        for bad in ("0/2", "3/2", "1/0", "2"):
+            with self.assertRaises(ValueError):
+                mutation.shard_slice(items, bad)
+
 
 class Coverage(unittest.TestCase):
     """Every site lies in code, and every code line with a relational or logical operator or an integer
