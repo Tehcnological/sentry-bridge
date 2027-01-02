@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Deny cleartext HTTP globally so external traffic (such as update checks) requires HTTPS. -->
+    <base-config cleartextTrafficPermitted="false" />
+    <!-- Allow cleartext HTTP strictly for local loopback GUI and Sentry/Stratux receiver AP hosts. -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">192.168.4.1</domain>
+        <domain includeSubdomains="false">192.168.10.1</domain>
+    </domain-config>
+</network-security-config>

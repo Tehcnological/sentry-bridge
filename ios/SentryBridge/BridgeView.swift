@@ -196,6 +196,21 @@ struct BridgeView: View {
             // Rebind results stay visible here; core log messages can replace the status detail.
             if let rebind = model.snapshot.inputRebind { Text(rebind).font(.caption).accessibilityIdentifier("bridge.inputRebind") }
             if let follow = model.snapshot.followMessage { Text(follow).font(.caption).accessibilityIdentifier("bridge.followEFB") }
+            if model.busy, let candidate = model.snapshot.pendingFollow {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("EFB at \(candidate.from) stopped answering. Switch to \(candidate.to)?")
+                        .font(.callout)
+                    HStack(spacing: 12) {
+                        Button("Switch to \(candidate.to)") { model.confirmPendingFollow() }
+                            .buttonStyle(.borderedProminent).tint(accent)
+                            .accessibilityIdentifier("bridge.confirmFollow")
+                        Button("Keep \(candidate.from)") { model.dismissPendingFollow() }
+                            .buttonStyle(.bordered).foregroundStyle(linkInk)
+                            .accessibilityIdentifier("bridge.dismissFollow")
+                    }
+                }
+                .accessibilityIdentifier("bridge.pendingFollow")
+            }
             if model.snapshot.sendErrors > 0 { Text("Output errors: \(model.snapshot.sendErrors). Check permission, WiFi and routing.").foregroundStyle(warning) }
             if model.busy, !model.snapshot.unreachable.isEmpty {
                 let names = model.snapshot.unreachable.map { BridgeSettings.isLoopback($0) ? "This device" : $0 }

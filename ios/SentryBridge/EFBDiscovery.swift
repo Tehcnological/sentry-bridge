@@ -161,10 +161,16 @@ enum EFBSweep {
     }
 }
 
+struct PendingEFBFollow: Equatable, Hashable {
+    let from: String
+    let to: String
+}
+
 /// The follow rule (tools/gui_server.py _follow_efb, Android NativeGui.watchEfb): while forwarding, check every
 /// Other device address every 30 s. Only an EFB that answered before and then missed two checks in a row counts
 /// as silent; one that never answered (a firewall, perhaps) keeps its route and stays "not seen yet". Exactly
-/// one silent EFB leads to a sweep; several are reported once and nothing changes.
+/// one silent EFB leads to a sweep; several are reported once and nothing changes. A single unlisted device is
+/// surfaced as a pending candidate and only switched after explicit user confirmation.
 struct EFBFollower {
     static let checkS = 30.0, misses = 2
     enum Decision: Equatable { case keep, sweep(String), follow(String), report(String) }
@@ -173,6 +179,8 @@ struct EFBFollower {
     private var seen: Set<String> = [], missed: [String: Int] = [:], reported: Set<String> = []
     /// Addresses whose switch the adapter refused: not swept for again until they answer.
     private var refusedAddresses: Set<String> = []
+    /// Candidates explicitly dismissed by the user during this run until the original answers again.
+    private var dismissedCandidates: Set<PendingEFBFollow> = []
     /// The silent EFBs last reported together; a different set is reported again.
     private var severalReported: [String] = []
     /// After one check of every listed Other device address: sweep for the one silent EFB, report each new set
@@ -182,6 +190,7 @@ struct EFBFollower {
         for address in addresses {
             if answering.contains(address) {
                 seen.insert(address); missed[address] = 0; reported.remove(address); refusedAddresses.remove(address)
+                dismissedCandidates = dismissedCandidates.filter { $0.from != address }
                 states[address] = "answering"
             } else {
                 missed[address, default: 0] += 1
@@ -200,7 +209,11 @@ struct EFBFollower {
     /// After the adapter refused the switch away from current: keep sending there and stop sweeping for it
     /// until it answers again.
     mutating func refused(_ current: String) { refusedAddresses.insert(current) }
-    /// After the sweep for the silent EFB at current: keep (it answered again, or nothing new to say), follow
+    /// After the user explicitly dismissed a proposed replacement candidate for current.
+    mutating func dismissed(from current: String, to target: String) {
+        dismissedCandidates.insert(PendingEFBFollow(from: current, to: target))
+    }
+    /// After the sweep for the silent EFB at current: keep (it answered again, or nothing new to say), propose
     /// the one answering device not listed already, or report once per address that none or several answered.
     mutating func swept(_ candidates: [String], current: String, listed: Set<String>) -> Decision {
         guard let target = EFBSweep.followChoice(candidates, current: current, listed: listed) else {
@@ -208,16 +221,25 @@ struct EFBFollower {
             reported.insert(current)
             return .report("The EFB at \(current) stopped answering. Devices on the receiver's WiFi: \(candidates.isEmpty ? "none" : candidates.joined(separator: ", ")). Choose one with Find EFB.")
         }
-        if target == current { missed[current] = 0; reported.remove(current); states[current] = "answering"; return .keep }  // a short interruption
+        if target == current {
+            missed[current] = 0; reported.remove(current)
+            dismissedCandidates = dismissedCandidates.filter { $0.from != current }
+            states[current] = "answering"; return .keep
+        }  // a short interruption
+        if dismissedCandidates.contains(PendingEFBFollow(from: current, to: target)) { return .keep }
         return .follow(target)
     }
-    /// After the switch from current to target was requested.
+    /// After the user-confirmed switch from current to target was applied.
     mutating func followed(from current: String, to target: String) {
         missed[current] = 0; reported.remove(current)
+        dismissedCandidates = dismissedCandidates.filter { $0.from != current }
         seen.insert(target); missed[target] = 0; states[target] = "answering"
     }
+    static func candidateMessage(from current: String, to target: String) -> String {
+        "The EFB at \(current) stopped answering. Candidate device \(target) found on the receiver's WiFi; confirm to switch or keep \(current)."
+    }
     static func followMessage(from current: String, to target: String) -> String {
-        "The EFB at \(current) stopped answering; now sending to \(target), the only other device on the receiver's WiFi."
+        "Confirmed switch from \(current) to \(target); now sending to \(target)."
     }
 }
 

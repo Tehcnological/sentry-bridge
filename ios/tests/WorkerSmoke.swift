@@ -518,7 +518,13 @@ import Foundation
         for _ in 0..<3 { check(refusedRule.checked(one, answering: []) == .keep, "refused: no sweep every check") }
         _ = refusedRule.checked(one, answering: listed); _ = refusedRule.checked(one, answering: [])
         check(refusedRule.checked(one, answering: []) == .sweep("192.0.2.10"), "refused, then answered: followed again")
-        check(EFBFollower.followMessage(from: "192.0.2.10", to: "192.0.2.9") == "The EFB at 192.0.2.10 stopped answering; now sending to 192.0.2.9, the only other device on the receiver's WiFi.", "follow message")
+        check(EFBFollower.candidateMessage(from: "192.0.2.10", to: "192.0.2.9") == "The EFB at 192.0.2.10 stopped answering. Candidate device 192.0.2.9 found on the receiver's WiFi; confirm to switch or keep 192.0.2.10.", "candidate message")
+        check(EFBFollower.followMessage(from: "192.0.2.10", to: "192.0.2.9") == "Confirmed switch from 192.0.2.10 to 192.0.2.9; now sending to 192.0.2.9.", "follow message")
+        var dismissedRule = EFBFollower()
+        _ = dismissedRule.checked(one, answering: listed); _ = dismissedRule.checked(one, answering: [])
+        check(dismissedRule.checked(one, answering: []) == .sweep("192.0.2.10"), "dismissed: first sweep")
+        dismissedRule.dismissed(from: "192.0.2.10", to: "192.0.2.9")
+        check(dismissedRule.swept(["192.0.2.9"], current: "192.0.2.10", listed: listed) == .keep, "dismissed candidate suppressed")
         print("PASS: readings for \(cases.count) shared stats cases, /24 rule, sweep and cancellation, follow rule")
     }
     /// The follower in a running worker with a stubbed probe and local address: no probe reaches the network,
@@ -551,17 +557,27 @@ import Foundation
         }
         feed.resume()
         let switched = DispatchSemaphore(value: 0), finished = DispatchSemaphore(value: 0)
-        var reported = false
+        var reported = false, confirmed = false
         let refusal = "The EFB at 192.0.2.10 stopped answering, but 192.0.2.20 cannot be used; still sending to 192.0.2.10."
+        let candidateMsg = EFBFollower.candidateMessage(from: "192.0.2.10", to: "192.0.2.20")
         worker.run(settings, duration: nil, update: { status in
             check(status.forwarded == 0 && status.sendErrors == 0, "follow test forwarded a datagram")
+            if !confirmed {
+                check(status.followedAddresses == nil, "candidate switched without explicit confirmation")
+                if status.pendingFollow == PendingEFBFollow(from: "192.0.2.10", to: "192.0.2.20") {
+                    confirmed = true
+                    worker.confirmFollow(from: "192.0.2.10", to: "192.0.2.20")
+                }
+                return
+            }
             if refused {
                 check(status.followedAddresses == nil, "a refused switch was reported as followed")
                 if !reported, status.followMessage == refusal { reported = true; switched.signal() }
             } else {
                 if !reported, status.followedAddresses == ["192.0.2.20"], status.efbStates == ["192.0.2.20": "answering"],
                    status.followMessage == EFBFollower.followMessage(from: "192.0.2.10", to: "192.0.2.20") { reported = true; switched.signal() }
-                check(status.followMessage == nil || status.followMessage == EFBFollower.followMessage(from: "192.0.2.10", to: "192.0.2.20"), "unexpected follow message \(status.followMessage ?? "")")
+                check(status.followMessage == nil || status.followMessage == candidateMsg
+                      || status.followMessage == EFBFollower.followMessage(from: "192.0.2.10", to: "192.0.2.20"), "unexpected follow message \(status.followMessage ?? "")")
             }
         }, finish: { error, _ in check(error == nil, "follow run: \(error ?? "")"); finished.signal() })
         check(switched.wait(timeout: .now() + 5) == .success, refused ? "no message for a refused switch" : "the run did not follow the EFB to its new address")

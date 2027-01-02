@@ -16,6 +16,7 @@ import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.HttpURLConnection
+import javax.net.ssl.HttpsURLConnection
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -88,12 +89,16 @@ object NativeGui {
         Thread({
             val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
             updateDue = try {
-                // The default network, not the receiver WiFi: that has no internet.
-                val c = URL(RELEASES).openConnection() as HttpURLConnection
+                // The default network, not the receiver WiFi: that has no internet. Enforce HTTPS explicitly.
+                val endpoint = URL(RELEASES)
+                require(endpoint.protocol == "https") { "Update check must use HTTPS." }
+                val c = endpoint.openConnection() as HttpsURLConnection
                 val release = try {
                     c.connectTimeout = 5000; c.readTimeout = 5000
                     c.setRequestProperty("Accept", "application/vnd.github+json")
-                    JSONObject(String(NativeDiagnostics.boundedRead(c.inputStream, 256 * 1024), Charsets.UTF_8))
+                    val body = NativeDiagnostics.boundedRead(c.inputStream, 256 * 1024)
+                    require(c.url.protocol == "https") { "Update check redirected off HTTPS." }
+                    JSONObject(String(body, Charsets.UTF_8))
                 } finally { c.disconnect() }
                 val tag = release.getString("tag_name"); val url = release.getString("html_url")
                 update = if (newer(tag, SbCore.version()) && url.startsWith("https://github.com/"))
@@ -468,26 +473,38 @@ object NativeGui {
 
     private var followThread: Thread? = null
     private var followGeneration = -1
+    private data class PendingFollow(val from: String, val to: String, val port: Int, val generation: Int)
+    @Volatile private var pendingFollow: PendingFollow? = null
+    private val dismissedFollows = HashSet<Pair<String, String>>()
+    private var confirmedFollow: Pair<String, String>? = null
     /** Each EFB address's state for one run (BridgeService.generation): answering or not answering; absent: not seen yet. */
     @Volatile private var efbStates = -1 to java.util.concurrent.ConcurrentHashMap<String, String>()
     /** While forwarding to EFBs on other devices, check every listed address at once (tools/gui_server.py _follow_efb).
-     *  When exactly one EFB that answered before stops answering twice in a row, sweep the receiver's WiFi and replace
-     *  its address with the one other device that answers and is not listed already; with none or several, or when
-     *  several listed EFBs are silent at once, only log. One follower per Start (BridgeService.generation): an older
-     *  one stops at its next check and can never change a later run's addresses. It acts only while receiver data
-     *  arrives, so the phone is on the receiver's network. */
+     *  When exactly one EFB that answered before stops answering twice in a row, sweep the receiver's WiFi and surface
+     *  the one unlisted answering device as a pending candidate requiring explicit user confirmation before switching
+     *  routing or persisting settings; with none or several, or when several listed EFBs are silent at once, only log.
+     *  One follower per Start (BridgeService.generation): an older one stops at its next check and can never affect
+     *  a later run. It acts only while receiver data arrives, so the phone is on the receiver's network. */
     private fun watchEfb() {
         val generation = BridgeService.generation
         if (simulator || followThread?.isAlive == true && followGeneration == generation) return
         followGeneration = generation
         val states = java.util.concurrent.ConcurrentHashMap<String, String>()
         efbStates = generation to states
+        synchronized(BridgeService.routeLock) { pendingFollow = null; dismissedFollows.clear(); confirmedFollow = null }
         followThread = Thread({
             val forwarding = { BridgeService.status.running && !closing && BridgeService.generation == generation }
             val seen = HashSet<String>(); val misses = HashMap<String, Int>(); val reported = HashSet<String>()
             var several = false
             while (forwarding()) {
                 for (i in 0 until 30) { if (!forwarding()) return@Thread; Thread.sleep(1000) }
+                val confirmed = synchronized(BridgeService.routeLock) { confirmedFollow.also { confirmedFollow = null } }
+                if (confirmed != null) {
+                    val (oldAddr, newAddr) = confirmed
+                    seen -= oldAddr; seen += newAddr
+                    misses[oldAddr] = 0; misses[newAddr] = 0
+                    reported -= oldAddr; reported -= "$oldAddr->$newAddr"
+                }
                 if (BridgeService.status.lastRxAgeS !in 0.0..10.0) continue
                 val targets = BridgeService.targets
                 val others = targets.filter { !it.address.isLoopbackAddress }
@@ -497,14 +514,24 @@ object NativeGui {
                 if (!forwarding()) continue
                 for (efb in others) {
                     val address = efb.address.hostAddress!!
-                    if (address in up) { seen += address; misses[address] = 0; reported -= address; states[address] = "answering" }
-                    else {
+                    if (address in up) {
+                        seen += address; misses[address] = 0; reported -= address
+                        reported.removeAll { it.startsWith("$address->") }
+                        states[address] = "answering"
+                        synchronized(BridgeService.routeLock) {
+                            if (pendingFollow?.from == address) pendingFollow = null
+                            dismissedFollows.removeAll { it.first == address }
+                        }
+                    } else {
                         misses[address] = (misses[address] ?: 0) + 1
                         if (address in seen) states[address] = "not answering"  // one that never answered (a firewall, perhaps) stays "not seen yet"
                     }
                 }
                 val silent = others.filter { it.address.hostAddress!! in seen && (misses[it.address.hostAddress!!] ?: 0) >= 2 }
                 if (silent.size != 1) {
+                    synchronized(BridgeService.routeLock) {
+                        if (pendingFollow != null && silent.none { it.address.hostAddress == pendingFollow?.from }) pendingFollow = null
+                    }
                     if (silent.size > 1 && !several) BridgeService.log("The EFBs at ${silent.joinToString(", ") { it.address.hostAddress!! }} " +
                         "stopped answering. Nothing was changed. Choose one with Find EFB.")
                     several = silent.size > 1
@@ -515,8 +542,16 @@ object NativeGui {
                 val old = current.address.hostAddress!!
                 val found = runCatching { sweepDevices(network, current.port) { !forwarding() } }.getOrNull() ?: continue
                 val target = NativeDiagnostics.followChoice(found, old, targets.map { it.address.hostAddress!! }.toSet())
-                if (target == old) { misses[old] = 0; states[old] = "answering"; continue }  // it answered again
+                if (target == old) {
+                    misses[old] = 0; states[old] = "answering"
+                    synchronized(BridgeService.routeLock) {
+                        if (pendingFollow?.from == old) pendingFollow = null
+                        dismissedFollows.removeAll { it.first == old }
+                    }
+                    continue
+                }  // it answered again
                 if (target == null) {
+                    synchronized(BridgeService.routeLock) { if (pendingFollow?.from == old) pendingFollow = null }
                     if (old !in reported && forwarding()) {
                         reported += old
                         BridgeService.log("The EFB at $old stopped answering. Devices on the receiver's WiFi: " +
@@ -524,26 +559,35 @@ object NativeGui {
                     }
                     continue
                 }
-                val moved = synchronized(BridgeService.routeLock) {  // the run and addresses this decision was made for, or nothing
+                val proposed = synchronized(BridgeService.routeLock) {  // surface pending candidate only; never switch or persist without confirmation
                     val now = BridgeService.targets
-                    if (!forwarding() || current !in now || now.any { it.address.hostAddress == target }) false else {
-                        BridgeService.targets = now.map { if (it == current) InetSocketAddress(target, current.port) else it }
-                        config.routes?.let { routes ->
-                            val route = JSONObject(routes)
-                            val addresses = route.optJSONArray("addresses")
-                            val index = addresses?.let { list -> (0 until list.length()).firstOrNull { list.opt(it) == old } }
-                            if (addresses != null && index != null) { addresses.put(index, target); config = config.copy(routes = route.toString()); save() }
-                        }
-                        true
+                    if (!forwarding() || current !in now || now.any { it.address.hostAddress == target }) {
+                        if (pendingFollow?.from == old) pendingFollow = null
+                        false
+                    } else if ((old to target) in dismissedFollows) {
+                        false
+                    } else {
+                        val next = PendingFollow(old, target, current.port, generation)
+                        val changed = pendingFollow != next
+                        pendingFollow = next
+                        changed
                     }
                 }
-                if (!moved) continue
-                seen -= old; seen += target; misses[target] = 0
-                states.remove(old); states[target] = "answering"
-                BridgeService.log("The EFB at $old stopped answering; now sending to $target, the only other device on the receiver's WiFi.")
-                reported -= old
+                val key = "$old->$target"
+                if (proposed && key !in reported) {
+                    reported += key
+                    BridgeService.log("The EFB at $old stopped answering. Candidate device $target found on the receiver's WiFi; confirm to switch or dismiss.")
+                }
             }
         }, "sentry-follow").apply { isDaemon = true; start() }
+    }
+
+    /** Pending EFB candidate awaiting explicit user confirmation; null while stopped or none pending. */
+    private fun currentPendingFollow(): JSONObject? {
+        if (!BridgeService.status.running) return null
+        val pf = pendingFollow ?: return null
+        if (pf.generation != BridgeService.generation) return null
+        return JSONObject().put("from", pf.from).put("to", pf.to).put("port", pf.port)
     }
 
     /** Each EFB address this run sends to, in list order, with its state; none while stopped. */
@@ -789,8 +833,55 @@ object NativeGui {
         when (name) {
             "stop", "quit" -> {
                 // Exit: set closing and stop the listener together, so a running job cannot restart it.
+                synchronized(BridgeService.routeLock) { pendingFollow = null; dismissedFollows.clear(); confirmedFollow = null }
                 synchronized(lifecycle) { if (name == "quit") closing = true; service(BridgeService.ACTION_STOP) }
                 stopCapture(); return JSONObject().put(if (name == "quit") "exiting" else "stopped", true)
+            }
+            "follow-confirm" -> {
+                require(BridgeService.status.running) { "The bridge is not forwarding." }
+                return synchronized(BridgeService.routeLock) {
+                    val pf = pendingFollow?.takeIf { it.generation == BridgeService.generation }
+                        ?: throw IllegalArgumentException("No pending EFB candidate to confirm.")
+                    if (j.has("from")) require(j.getString("from") == pf.from) { "Pending EFB candidate changed; review the current candidate." }
+                    if (j.has("to")) require(j.getString("to") == pf.to) { "Pending EFB candidate changed; review the current candidate." }
+                    val current = InetSocketAddress(pf.from, pf.port)
+                    val now = BridgeService.targets
+                    val valid = current in now && now.none { it.address.hostAddress == pf.to } &&
+                        NativeDiagnostics.efbCandidate(InetAddress.getByName(pf.to), pf.port, config.sentryIp, config.listenPort)
+                    if (!valid) {
+                        pendingFollow = null
+                        throw IllegalArgumentException("The EFB route changed; cannot switch to this candidate.")
+                    }
+                    BridgeService.targets = now.map { if (it == current) InetSocketAddress(pf.to, pf.port) else it }
+                    config.routes?.let { routes ->
+                        val route = JSONObject(routes)
+                        val addresses = route.optJSONArray("addresses")
+                        val index = addresses?.let { list -> (0 until list.length()).firstOrNull { list.opt(it) == pf.from } }
+                        if (addresses != null && index != null) {
+                            addresses.put(index, pf.to)
+                            config = config.copy(routes = route.toString())
+                            save()
+                        }
+                    }
+                    val (gen, states) = efbStates
+                    if (gen == BridgeService.generation) { states.remove(pf.from); states[pf.to] = "answering" }
+                    pendingFollow = null
+                    confirmedFollow = pf.from to pf.to
+                    BridgeService.log("Confirmed switch from ${pf.from} to ${pf.to}; now sending to ${pf.to}.")
+                    JSONObject().put("switched", true).put("from", pf.from).put("to", pf.to)
+                }
+            }
+            "follow-dismiss" -> {
+                return synchronized(BridgeService.routeLock) {
+                    val pf = pendingFollow?.takeIf { it.generation == BridgeService.generation }
+                        ?: throw IllegalArgumentException("No pending EFB candidate to dismiss.")
+                    if (j.has("from")) require(j.getString("from") == pf.from) { "Pending EFB candidate changed; review the current candidate." }
+                    if (j.has("to")) require(j.getString("to") == pf.to) { "Pending EFB candidate changed; review the current candidate." }
+                    dismissedFollows += pf.from to pf.to
+                    pendingFollow = null
+                    BridgeService.log("Dismissed EFB candidate ${pf.to} for ${pf.from}; keeping ${pf.from}.")
+                    JSONObject().put("dismissed", true).put("from", pf.from).put("to", pf.to)
+                }
             }
             "settings" -> {
                 require(!simulator) { "Turn off the simulator before saving receiver settings." }; require(!BridgeService.status.monitoring)
@@ -805,6 +896,7 @@ object NativeGui {
                 require(!simulator || (0 until routes.length()).all { routes.getJSONObject(it).getString("address") == "127.0.0.1" }) {
                     "Simulator output is limited to this device." }
                 config = config.copy(routes = j.toString(), efbOnThisDevice = j.getBoolean("thisDevice"))
+                synchronized(BridgeService.routeLock) { pendingFollow = null; dismissedFollows.clear(); confirmedFollow = null }
                 save(); service(BridgeService.ACTION_START); return JSONObject().put("started", true)
             }
             "capture-start" -> {
@@ -902,6 +994,7 @@ object NativeGui {
                     simThread = Thread({ runSimulator() }, "gui-simulator").apply { start() }
                 } else if (!enabled && simulator) { simulator = false; simThread?.join(1500); config = realConfig }
                 device = null; requested = null; observation = null
+                synchronized(BridgeService.routeLock) { pendingFollow = null; dismissedFollows.clear(); confirmedFollow = null }
                 return JSONObject().put("simulator", enabled)
             }
             else -> throw IllegalArgumentException("Unknown GUI action.")
@@ -1006,6 +1099,7 @@ object NativeGui {
             .put("error", st.error ?: captureError ?: JSONObject.NULL)
             .put("updateSupported", updateSupported).put("update", currentUpdate() ?: JSONObject.NULL)
             .put("efbs", currentEfbs())
+            .put("pendingFollow", currentPendingFollow() ?: JSONObject.NULL)
             .put("range", JSONArray().apply { for (band in 0..1) put(JSONArray().apply { for (i in 0 until 36) put(Math.round(st.range[band * 36 + i] * 10) / 10.0) }) })
             .put("sensorHistory", sensorHistory.first.json())
             .put("sensors", sensors?.takeIf { st.running && SystemClock.elapsedRealtime() - sensorsAt <= 5000 } ?: JSONObject.NULL)

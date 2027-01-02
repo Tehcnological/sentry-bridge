@@ -152,6 +152,17 @@ function renderEfbList() {
   $("add-efb").disabled = routeLocked || efbAddresses.length >= MAX_EFBS;
   $("efb-limit").hidden = efbAddresses.length < MAX_EFBS;
 }
+function renderPendingFollow(s) {
+  const candidate = s?.running ? s.pendingFollow : null;
+  const prompt = $("pending-follow");
+  if (!prompt) return;
+  if (!candidate) { prompt.hidden = true; return; }
+  $("pending-follow-text").textContent = "EFB at "+candidate.from+" stopped answering. Switch to "+candidate.to+"?";
+  const disabled = pending || s?.job?.state === "running";
+  $("confirm-follow").disabled = disabled;
+  $("dismiss-follow").disabled = disabled;
+  prompt.hidden = false;
+}
 function updateDestination() {
   const host = $("host").value;
   document.querySelectorAll(".limits-link").forEach(link => link.href = LIMITS_DOC+"#"+(LIMITS_SECTION[host] || "all-platforms"));
@@ -173,6 +184,8 @@ $("address").addEventListener("input",() => showAddressError(""));
 $("address").addEventListener("keydown",event => { if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); addEfb($("address").value); } });
 $("add-efb").addEventListener("click",() => addEfb($("address").value));
 $("find-efb").addEventListener("click",() => { $("discovered").replaceChildren(); lastFound = []; discoveryRoute = shownRoute; act("discover",{seconds:6}); });
+$("confirm-follow").addEventListener("click",() => { if (status?.pendingFollow) act("follow-confirm",{from:status.pendingFollow.from,to:status.pendingFollow.to}); });
+$("dismiss-follow").addEventListener("click",() => { if (status?.pendingFollow) act("follow-dismiss",{from:status.pendingFollow.from,to:status.pendingFollow.to}); });
 function renderDiscovered(efbs) {
   if (efbs === lastFound && !efbs.length) return;  // nothing searched yet, or the list was cleared
   lastFound = efbs;
@@ -456,6 +469,7 @@ function renderLive(s) {
   const power = s.device?.settings?.Power?.powerSavings;
   const problem = co || uiError || s.error || (s.job.state === "failed" ? s.job.action+": "+s.job.error : "") || (s.state === "lost" ? "No receiver data. Check Sentry power and WiFi." : s.state === "mode" ? "Compatibility Mode is off. Enable it in Settings." : power === true ? "Power Savings is on. Disable it in Sentry's web settings before flight." : "");
   $("warning").textContent = problem; $("warning").hidden = !problem;
+  renderPendingFollow(s);
   // The backend says whether this install may check (an F-Droid install updates through F-Droid).
   $("update-row").hidden = !s.updateSupported;
   $("update-note").hidden = !s.update;
