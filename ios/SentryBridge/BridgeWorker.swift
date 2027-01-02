@@ -101,8 +101,10 @@ struct BridgeSnapshot {
     var sensorHistory = SensorHistory()
     /// Traffic callouts to speak, made since the last snapshot; empty with Traffic callouts off.
     var callouts: [String] = []
-    /// The EFB addresses this run now sends to after following a moved EFB; nil while unchanged.
+    /// The EFB addresses this run now sends to after a user-confirmed follow switch; nil while unchanged.
     var followedAddresses: [String]?
+    /// Pending EFB candidate awaiting explicit user confirmation before switching or persisting.
+    var pendingFollow: PendingEFBFollow?
     /// Per EFB address while forwarding: "answering" or "not answering"; missing means "not seen yet".
     var efbStates: [String: String] = [:]
     /// True while every listed address is checked (the follow thread runs); efbStates means nothing otherwise.
@@ -205,14 +207,43 @@ final class BridgeWorker: @unchecked Sendable {
     private var readings: ReceiverReadings?, readingsAt = -Double.infinity
     private var history = SensorHistory(), historyStart = 0.0
     private var lastReceive: Double?
-    // Where this run sends, This device first. The follower only requests a switch; the UDP loop changes it after
-    // the adapter accepted the new address, so a refused switch leaves the route, checks and settings as they were.
-    private var targets: [String] = [], pendingDestination: (from: String, to: String)?
-    /// A switch the adapter accepted, for the follow rule to record on its next check; a refused one is never here.
-    private var acceptedSwitch: (from: String, to: String)?
+    // Where this run sends, This device first. The follower only records an unconfirmed pendingCandidate;
+    // confirmedDestination is populated strictly by explicit user confirmation (confirmFollow), and the UDP
+    // loop applies it only after the adapter accepts the new address.
+    private var targets: [String] = []
+    private var pendingCandidate: PendingEFBFollow?, confirmedDestination: PendingEFBFollow?, dismissedCandidate: PendingEFBFollow?
+    /// A user-confirmed switch the adapter accepted, for the follow rule to record on its next check.
+    private var acceptedSwitch: PendingEFBFollow?
     private var followedAddresses: [String]?, followMessage: String?, efbStates: [String: String] = [:]
     /// Set by the worker when the adapter refused a switch; the follow thread takes it.
     private var refusedSwitch: String?
+    /// Clears an unconfirmed pending candidate (all when current is nil, or the one for current) and drops
+    /// its matching candidate prompt so stale candidates cannot remain visible or be confirmed. Caller holds lock.
+    private func clearPendingCandidate(for current: String? = nil) {
+        guard let cleared = pendingCandidate, current == nil || cleared.from == current else { return }
+        pendingCandidate = nil
+        if followMessage == EFBFollower.candidateMessage(from: cleared.from, to: cleared.to) {
+            followMessage = nil
+        }
+    }
+    /// Explicitly confirms switching from a silent EFB to the surfaced candidate.
+    func confirmFollow(from current: String, to target: String) {
+        lock.lock(); defer { lock.unlock() }
+        let candidate = PendingEFBFollow(from: current, to: target)
+        guard !stopped, !ended, pendingCandidate == candidate,
+              targets.contains(current), !targets.contains(target), confirmedDestination == nil else { return }
+        pendingCandidate = nil
+        confirmedDestination = candidate
+    }
+    /// Explicitly dismisses the surfaced candidate and keeps sending to the configured EFB.
+    func dismissFollow(from current: String, to target: String) {
+        lock.lock(); defer { lock.unlock() }
+        let candidate = PendingEFBFollow(from: current, to: target)
+        guard !stopped, !ended, pendingCandidate == candidate else { return }
+        pendingCandidate = nil
+        dismissedCandidate = candidate
+        followMessage = "Dismissed EFB candidate \(target) for \(current); keeping \(current)."
+    }
     private var compatibilityResult: String?
     private var contactResult: String?
     private var contactInFlight = false
@@ -386,7 +417,7 @@ final class BridgeWorker: @unchecked Sendable {
         while !shouldStop {
             guard sbio_step(io, 50) == 0 else { return ("UDP reception failed. Check WiFi and Local Network access.", false) }
             guard !shouldStop else { return (nil, false) }
-            lock.lock(); let next = pendingDestination; pendingDestination = nil; lock.unlock()
+            lock.lock(); let next = confirmedDestination; confirmedDestination = nil; lock.unlock()
             if let next {
                 let accepted = !refusesSwitch && sbio_replace_destination(io, next.from, next.to) == 0
                 lock.lock()
@@ -443,7 +474,7 @@ final class BridgeWorker: @unchecked Sendable {
                 lock.lock(); value.compatibilityRequest = compatibilityResult; value.receiverContact = contactResult
                 value.readings = now - readingsAt <= ReceiverReadingsReader.staleS ? readings : nil
                 value.sensorHistory = history
-                value.followedAddresses = followedAddresses; value.followMessage = followMessage
+                value.followedAddresses = followedAddresses; value.pendingFollow = pendingCandidate; value.followMessage = followMessage
                 value.efbStates = efbStates.filter { targets.contains($0.key) }
                 value.unreachable = targets.enumerated().filter { s.unreachable & (1 << UInt32($0.offset)) != 0 }.map(\.element)
                 lock.unlock()
@@ -457,40 +488,73 @@ final class BridgeWorker: @unchecked Sendable {
     }
     /// While forwarding, check every Other device address at once every 30 s and keep its state. When exactly one
     /// EFB that answered before missed two checks, while receiver data still arrives and this device is on the
-    /// receiver's network, sweep and replace that address with the one unlisted device that answers (EFBFollower).
-    /// The switch is committed under the lock, only for this run and only if the list has not changed since the probe.
+    /// receiver's network, sweep and surface the one unlisted answering device as a pending candidate awaiting
+    /// explicit user confirmation (confirmFollow / dismissFollow). Never switches or persists silently.
     private func follow(_ settings: BridgeSettings) {
         var rule = EFBFollower()
         let port = UInt16(settings.outputPort) ?? 0, input = UInt16(settings.inputPort) ?? 0
         while helpersRun {
             let wake = sbio_now() + followCheckS
             while helpersRun && sbio_now() < wake { Thread.sleep(forTimeInterval: 0.05) }
-            lock.lock(); let listed = targets, heard = lastReceive, accepted = acceptedSwitch, refusal = refusedSwitch
-            acceptedSwitch = nil; refusedSwitch = nil; lock.unlock()
+            lock.lock(); let listed = targets, heard = lastReceive, accepted = acceptedSwitch, refusal = refusedSwitch, dismissed = dismissedCandidate
+            acceptedSwitch = nil; refusedSwitch = nil; dismissedCandidate = nil; lock.unlock()
             if let accepted { rule.followed(from: accepted.from, to: accepted.to) }
             if let refusal { rule.refused(refusal) }
+            if let dismissed { rule.dismissed(from: dismissed.from, to: dismissed.to) }
             let others = listed.filter { !BridgeSettings.isLoopback($0) }
             guard helpersRun, !others.isEmpty, let heard, sbio_now() - heard < 10 else { continue }
             guard let answers = probe(others), answers.count == others.count, helpersRun else { continue }
-            let decision = rule.checked(others, answering: Set(zip(others, answers).filter { $0.1 }.map { $0.0 }))
-            lock.lock(); efbStates = rule.states; lock.unlock()
+            let answering = Set(zip(others, answers).filter { $0.1 }.map { $0.0 })
+            let decision = rule.checked(others, answering: answering)
+            lock.lock()
+            efbStates = rule.states
+            if let pending = pendingCandidate, answering.contains(pending.from) || !listed.contains(pending.from) {
+                clearPendingCandidate()
+            }
+            lock.unlock()
             guard case .sweep(let current) = decision else {
-                if case .report(let message) = decision { lock.lock(); followMessage = message; lock.unlock() }
+                lock.lock()
+                clearPendingCandidate()
+                if case .report(let message) = decision { followMessage = message }
+                lock.unlock()
                 continue
             }
-            guard let local = localAddress(settings.source) else { continue }
+            lock.lock()
+            if let pending = pendingCandidate, pending.from != current { clearPendingCandidate() }
+            lock.unlock()
+            guard let local = localAddress(settings.source) else {
+                lock.lock()
+                clearPendingCandidate(for: current)
+                lock.unlock()
+                continue
+            }
             let found = EFBSweep.sweep(local: local, exclude: [settings.source], probe: probe, cancelled: { !helpersRun })
                 .filter { sbio_efb_candidate($0, port, settings.source, input) != 0 }
             guard helpersRun else { continue }
             switch rule.swept(found, current: current, listed: Set(listed)) {
             case .keep, .sweep:
-                lock.lock(); efbStates = rule.states; lock.unlock()
+                lock.lock()
+                efbStates = rule.states
+                clearPendingCandidate(for: current)
+                lock.unlock()
             case .report(let message):
-                lock.lock(); followMessage = message; lock.unlock()
+                lock.lock()
+                clearPendingCandidate(for: current)
+                followMessage = message
+                lock.unlock()
             case .follow(let target):
                 lock.lock()
-                guard !stopped, !ended, targets == listed, pendingDestination == nil else { lock.unlock(); continue }
-                pendingDestination = (current, target)
+                let candidate = PendingEFBFollow(from: current, to: target)
+                guard !stopped, !ended, targets == listed, confirmedDestination == nil,
+                      refusedSwitch != current, dismissedCandidate != candidate else {
+                    clearPendingCandidate(for: current)
+                    lock.unlock()
+                    continue
+                }
+                if pendingCandidate != candidate {
+                    pendingCandidate = candidate
+                    followMessage = EFBFollower.candidateMessage(from: current, to: target)
+                }
                 lock.unlock()
             }
         }

@@ -1,5 +1,6 @@
 import io.github.tehcnological.sentrybridge.NativeDiagnostics;
 import io.github.tehcnological.sentrybridge.NativeGui;
+import io.github.tehcnological.sentrybridge.ReceiverHttp;
 import io.github.tehcnological.sentrybridge.Routes;
 import io.github.tehcnological.sentrybridge.SensorHistory;
 import io.github.tehcnological.sentrybridge.BridgeService;
@@ -422,6 +423,11 @@ public class AndroidDiagnosticsReplay {
             handler.join(5000); server.close();
             if (status == null || !status.contains(" 403 ")) throw new AssertionError("Rejected POST lost its reply: " + status);
             System.out.println("Local UI server late-body rejection passed");
+        } else if (args[0].equals("receiver-http")) {
+            testReceiverHttp();
+            System.out.println("Receiver HTTP helper passed");
+            System.out.flush();
+            System.exit(0);  // NativeGui's job executor thread is not a daemon
         } else if (args[0].equals("weather")) {
             System.out.println(d.weather(new File(args[1]), new File(args[2]), Integer.parseInt(args[3]), Integer.parseInt(args[4])));
         } else if (args[0].equals("analyze")) {
@@ -431,5 +437,353 @@ public class AndroidDiagnosticsReplay {
 
     private static void check(boolean ok, String what) {
         if (!ok) { System.err.println("Failed: " + what); System.exit(1); }
+    }
+
+    private interface SocketHandler {
+        void handle(java.net.Socket socket) throws Exception;
+    }
+
+    private static java.net.ServerSocket startOnce(SocketHandler handler) throws Exception {
+        var server = new java.net.ServerSocket(0, 4, java.net.InetAddress.getLoopbackAddress());
+        Thread thread = new Thread(() -> {
+            try (var s = server; var client = s.accept()) {
+                client.setSoTimeout(5000);
+                handler.handle(client);
+            } catch (Exception ignored) { }
+        });
+        thread.setDaemon(true);
+        thread.start();
+        return server;
+    }
+
+    private static String readRequestHead(java.io.InputStream in) throws Exception {
+        var head = new java.io.ByteArrayOutputStream();
+        int matched = 0;
+        byte[] marker = {'\r', '\n', '\r', '\n'};
+        while (matched < 4) {
+            int b = in.read();
+            if (b < 0) break;
+            head.write(b);
+            matched = (b == marker[matched]) ? matched + 1 : (b == '\r' ? 1 : 0);
+        }
+        return head.toString(java.nio.charset.StandardCharsets.US_ASCII);
+    }
+
+    private static byte[] gzipBytes(byte[] raw) throws Exception {
+        var out = new java.io.ByteArrayOutputStream();
+        try (var gz = new java.util.zip.GZIPOutputStream(out)) {
+            gz.write(raw);
+        }
+        return out.toByteArray();
+    }
+
+    private static void expectException(Runnable action, Class<? extends Throwable> type, String what) {
+        try {
+            action.run();
+            check(false, what + " should have been rejected");
+        } catch (Throwable t) {
+            check(type.isInstance(t), what + " threw " + t + " instead of " + type.getSimpleName());
+        }
+    }
+
+    private static void expectIllegalArgument(Runnable action, String what) {
+        expectException(action, IllegalArgumentException.class, what);
+    }
+
+    private static void testReceiverHttp() throws Exception {
+        ReceiverHttp rh = ReceiverHttp.INSTANCE;
+
+        // 1. Literal private, link-local, and loopback IPv4 addresses are accepted without DNS.
+        for (String okHost : new String[]{
+            "127.0.0.1", "127.255.255.254",
+            "10.0.0.1", "10.255.0.25",
+            "172.16.0.1", "172.31.255.254",
+            "192.168.4.1", "192.168.1.50",
+            "169.254.1.1", "169.254.254.254"
+        }) {
+            var addr = rh.parsePrivateIpv4(okHost);
+            check(okHost.equals(addr.getHostAddress()), "accepted " + okHost);
+        }
+
+        // 2. Public IPs, non-IP hostnames, reserved/multicast/broadcast, leading zeros, and CRLF are rejected.
+        for (String badHost : new String[]{
+            "", "localhost", "example.com", "api.github.com",
+            "8.8.8.8", "1.1.1.1", "192.0.2.1", "100.64.0.1",
+            "172.15.255.255", "172.32.0.1", "192.167.1.1", "192.169.1.1",
+            "169.253.1.1", "169.255.1.1", "0.0.0.0", "224.0.0.1", "255.255.255.255",
+            "010.0.0.1", "192.168.04.1", "192.168.4.256",
+            " 192.168.4.1", "192.168.4.1\r\n", "::1", "[::1]", "192.168.4.1:80"
+        }) {
+            expectIllegalArgument(() -> rh.parsePrivateIpv4(badHost), "host " + badHost);
+        }
+
+        // 3. CRLF / header / method / path / port injection rejected before any socket connect.
+        expectIllegalArgument(() -> rh.request(null, "127.0.0.1", 80, "GET", "/?a=1\r\nHost: evil.com"), "CRLF path");
+        expectIllegalArgument(() -> rh.request(null, "127.0.0.1", 80, "GET", "/bad path"), "space path");
+        expectIllegalArgument(() -> rh.request(null, "127.0.0.1", 80, "GET", "/bad\u0000path"), "NUL path");
+        expectIllegalArgument(() -> rh.request(null, "127.0.0.1", 80, "GET", "//127.0.0.1/x"), "protocol-relative path");
+        expectIllegalArgument(() -> rh.request(null, "127.0.0.1", 80, "GET", "relative"), "non-slash path");
+        expectIllegalArgument(() -> rh.request(null, "127.0.0.1", 80, "GET", "/data/a#b"), "fragment path");
+        expectIllegalArgument(() -> rh.request(null, "127.0.0.1", 80, "GET", "/", java.util.Map.of("Accept-Encoding", "gzip\r\nX-Injected: 1")), "CRLF header value");
+        expectIllegalArgument(() -> rh.request(null, "127.0.0.1", 80, "GET", "/", java.util.Map.of("X-Bad\r\nName", "1")), "CRLF header name");
+        expectIllegalArgument(() -> rh.request(null, "127.0.0.1", 80, "GET", "/", java.util.Map.of("Host", "evil.com")), "forbidden Host header");
+        expectIllegalArgument(() -> rh.request(null, "127.0.0.1", 80, "GET", "/", java.util.Map.of("Transfer-Encoding", "chunked")), "forbidden TE header");
+        expectIllegalArgument(() -> rh.request(null, "127.0.0.1", 80, "GET\r\nEvil: 1", "/"), "CRLF method");
+        expectIllegalArgument(() -> rh.request(null, "127.0.0.1", 80, "CONNECT", "/"), "CONNECT method");
+        expectIllegalArgument(() -> rh.request(null, "127.0.0.1", 0, "GET", "/"), "port 0");
+        expectIllegalArgument(() -> rh.request(null, "127.0.0.1", 65536, "GET", "/"), "port 65536");
+
+        // 4. GET with Content-Length + Network.bindSocket invocation check.
+        var capturedHead = new java.util.concurrent.atomic.AtomicReference<String>();
+        var sGet = startOnce(client -> {
+            capturedHead.set(readRequestHead(client.getInputStream()));
+            byte[] resp = "{\"device\":\"Custom\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            var out = client.getOutputStream();
+            out.write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + resp.length + "\r\n\r\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            out.write(resp);
+            out.flush();
+        });
+        var boundCount = new java.util.concurrent.atomic.AtomicInteger(0);
+        android.net.Network spyNet = new android.net.Network() {
+            @Override public void bindSocket(java.net.Socket socket) { boundCount.incrementAndGet(); }
+        };
+        var getResp = rh.request(spyNet, "127.0.0.1", sGet.getLocalPort(), "GET", "/?action=get", java.util.Map.of("Accept-Encoding", "gzip"));
+        check(boundCount.get() == 1, "network.bindSocket called");
+        check(getResp.getStatusCode() == 200, "GET status 200");
+        check("{\"device\":\"Custom\"}".equals(new String(getResp.getBody(), java.nio.charset.StandardCharsets.UTF_8)), "GET body");
+        check(capturedHead.get().startsWith("GET /?action=get HTTP/1.1\r\n"), "GET request line");
+        check(capturedHead.get().contains("Host: 127.0.0.1:" + sGet.getLocalPort() + "\r\n"), "Host header");
+        check(capturedHead.get().contains("Connection: close\r\n"), "Connection close header");
+
+        // 5. POST with JSON body.
+        var postBody = new java.util.concurrent.atomic.AtomicReference<String>();
+        var sPost = startOnce(client -> {
+            var in = client.getInputStream();
+            String head = readRequestHead(in);
+            int cl = 0;
+            for (String line : head.split("\r\n")) {
+                if (line.toLowerCase(java.util.Locale.ROOT).startsWith("content-length:")) {
+                    cl = Integer.parseInt(line.substring(15).trim());
+                }
+            }
+            byte[] buf = new byte[cl];
+            int at = 0;
+            while (at < cl) {
+                int n = in.read(buf, at, cl - at);
+                if (n < 0) break;
+                at += n;
+            }
+            postBody.set(new String(buf, 0, at, java.nio.charset.StandardCharsets.UTF_8));
+            client.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        });
+        byte[] jsonBytes = "{\"publicGDL90\":true}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        var postResp = rh.request(null, "127.0.0.1", sPost.getLocalPort(), "POST", "/settings/?action=set",
+            java.util.Map.of("Content-Type", "application/json"), jsonBytes);
+        check(postResp.getStatusCode() == 200 && "OK".equals(new String(postResp.getBody(), java.nio.charset.StandardCharsets.UTF_8)), "POST response");
+        check("{\"publicGDL90\":true}".equals(postBody.get()), "POST request body received");
+
+        // 6. Transfer-Encoding: chunked with extension and trailer.
+        var sChunked = startOnce(client -> {
+            readRequestHead(client.getInputStream());
+            client.getOutputStream().write(("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
+                + "5;ext=1\r\nhello\r\n6\r\n world\r\n0\r\nX-Trailer: ok\r\n\r\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        });
+        var chunkedResp = rh.request(null, "127.0.0.1", sChunked.getLocalPort(), "GET", "/chunked");
+        check("hello world".equals(new String(chunkedResp.getBody(), java.nio.charset.StandardCharsets.UTF_8)), "chunked body");
+
+        // 7. EOF-delimited Connection: close body.
+        var sEof = startOnce(client -> {
+            readRequestHead(client.getInputStream());
+            client.getOutputStream().write("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\neof-payload".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            client.getOutputStream().flush();
+        });
+        var eofResp = rh.request(null, "127.0.0.1", sEof.getLocalPort(), "GET", "/eof");
+        check("eof-payload".equals(new String(eofResp.getBody(), java.nio.charset.StandardCharsets.UTF_8)), "EOF body");
+
+        // 8. Gzip (Content-Length and chunked).
+        byte[] gzPlain = gzipBytes("compressed-sentry-settings".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var sGz = startOnce(client -> {
+            readRequestHead(client.getInputStream());
+            var out = client.getOutputStream();
+            out.write(("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: " + gzPlain.length + "\r\n\r\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            out.write(gzPlain);
+            out.flush();
+        });
+        var gzResp = rh.request(null, "127.0.0.1", sGz.getLocalPort(), "GET", "/gz");
+        check("compressed-sentry-settings".equals(new String(gzResp.getBody(), java.nio.charset.StandardCharsets.UTF_8)), "gzip body");
+
+        byte[] gzChunk = gzipBytes("chunked-gzip-payload".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var sGzChunk = startOnce(client -> {
+            readRequestHead(client.getInputStream());
+            var out = client.getOutputStream();
+            out.write("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nTransfer-Encoding: chunked\r\n\r\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            out.write((Integer.toHexString(gzChunk.length) + "\r\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            out.write(gzChunk);
+            out.write("\r\n0\r\n\r\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            out.flush();
+        });
+        var gzChunkResp = rh.request(null, "127.0.0.1", sGzChunk.getLocalPort(), "GET", "/gzchunk");
+        check("chunked-gzip-payload".equals(new String(gzChunkResp.getBody(), java.nio.charset.StandardCharsets.UTF_8)), "chunked gzip body");
+
+        // 9. Redirects (3xx) are NEVER followed.
+        var redirectHit = new java.util.concurrent.atomic.AtomicBoolean(false);
+        var sRedirectTarget = new java.net.ServerSocket(0, 2, java.net.InetAddress.getLoopbackAddress());
+        Thread targetThread = new Thread(() -> {
+            try (var c = sRedirectTarget.accept()) { redirectHit.set(true); }
+            catch (Exception ignored) { }
+        });
+        targetThread.setDaemon(true);
+        targetThread.start();
+        var sRedirect = startOnce(client -> {
+            readRequestHead(client.getInputStream());
+            client.getOutputStream().write(("HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:" + sRedirectTarget.getLocalPort()
+                + "/secret\r\nContent-Length: 0\r\n\r\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        });
+        var redirResp = rh.request(null, "127.0.0.1", sRedirect.getLocalPort(), "GET", "/redir");
+        sRedirectTarget.close();
+        check(redirResp.getStatusCode() == 302 && redirResp.getBody().length == 0 && !redirectHit.get(), "redirect not followed");
+
+        // 10. Oversized responses rejected (Content-Length, chunked, gzip bomb, headers).
+        var sBigCl = startOnce(client -> {
+            readRequestHead(client.getInputStream());
+            var out = client.getOutputStream();
+            out.write("HTTP/1.1 200 OK\r\nContent-Length: 128\r\n\r\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            out.write(new byte[128]);
+        });
+        expectIllegalArgument(() -> rh.request(null, "127.0.0.1", sBigCl.getLocalPort(), "GET", "/bigcl", java.util.Map.of(), null, 3000, 3000, 64), "oversized CL");
+
+        var sBigChunk = startOnce(client -> {
+            readRequestHead(client.getInputStream());
+            var out = client.getOutputStream();
+            out.write("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n80\r\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            out.write(new byte[128]);
+            out.write("\r\n0\r\n\r\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        });
+        expectIllegalArgument(() -> rh.request(null, "127.0.0.1", sBigChunk.getLocalPort(), "GET", "/bigchunk", java.util.Map.of(), null, 3000, 3000, 64), "oversized chunked");
+
+        byte[] gzBomb = gzipBytes(new byte[4096]);
+        var sGzBomb = startOnce(client -> {
+            readRequestHead(client.getInputStream());
+            var out = client.getOutputStream();
+            out.write(("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: " + gzBomb.length + "\r\n\r\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            out.write(gzBomb);
+        });
+        expectIllegalArgument(() -> rh.request(null, "127.0.0.1", sGzBomb.getLocalPort(), "GET", "/gzbomb", java.util.Map.of(), null, 3000, 3000, 64), "gzip bomb");
+
+        var sBigHead = startOnce(client -> {
+            readRequestHead(client.getInputStream());
+            var out = client.getOutputStream();
+            out.write("HTTP/1.1 200 OK\r\nX-Pad: ".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            out.write("A".repeat(40000).getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            out.write("\r\n\r\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        });
+        expectException(() -> rh.request(null, "127.0.0.1", sBigHead.getLocalPort(), "GET", "/bighead"),
+            java.io.IOException.class, "oversized headers");
+
+        // 11. Smuggling headers rejected (both TE and CL; conflicting CL).
+        var sTeCl = startOnce(client -> {
+            readRequestHead(client.getInputStream());
+            client.getOutputStream().write("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Length: 5\r\n\r\n0\r\n\r\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        });
+        expectException(() -> rh.request(null, "127.0.0.1", sTeCl.getLocalPort(), "GET", "/tecl"),
+            java.io.IOException.class, "TE+CL");
+
+        var sDupCl = startOnce(client -> {
+            readRequestHead(client.getInputStream());
+            client.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nContent-Length: 10\r\n\r\nhello".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        });
+        expectException(() -> rh.request(null, "127.0.0.1", sDupCl.getLocalPort(), "GET", "/dupcl"),
+            java.io.IOException.class, "conflicting CL");
+
+        // 12. Timeout enforcement (stalled peer and slowloris header trickle).
+        var sStall = startOnce(client -> {
+            readRequestHead(client.getInputStream());
+            Thread.sleep(2000);
+        });
+        expectException(() -> rh.request(null, "127.0.0.1", sStall.getLocalPort(), "GET", "/stall", java.util.Map.of(), null, 1000, 250, 1024),
+            java.net.SocketTimeoutException.class, "stalled peer");
+
+        var sTrickle = startOnce(client -> {
+            readRequestHead(client.getInputStream());
+            var out = client.getOutputStream();
+            out.write("HTTP/1.1 200 OK\r\nX-Slow: ".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            out.flush();
+            for (int i = 0; i < 20; i++) {
+                Thread.sleep(100);
+                out.write('a');
+                out.flush();
+            }
+        });
+        expectException(() -> rh.request(null, "127.0.0.1", sTrickle.getLocalPort(), "GET", "/trickle", java.util.Map.of(), null, 1000, 300, 1024),
+            java.net.SocketTimeoutException.class, "slowloris header trickle");
+
+        // 13. NativeGui.http() and NativeGui.downloadLog() end-to-end on loopback + public IPv4 rejection.
+        var closingField = NativeGui.class.getDeclaredField("closing"); closingField.setAccessible(true); closingField.setBoolean(null, false);
+        var simField = NativeGui.class.getDeclaredField("simulator"); simField.setAccessible(true); simField.setBoolean(null, false);
+        var sNative = new java.net.ServerSocket(0, 8, java.net.InetAddress.getLoopbackAddress());
+        Thread nativeServer = new Thread(() -> {
+            try (var srv = sNative) {
+                for (int i = 0; i < 5; i++) {
+                    try (var client = srv.accept()) {
+                        client.setSoTimeout(5000);
+                        String head = readRequestHead(client.getInputStream());
+                        String first = head.split("\r\n", 2)[0];
+                        var out = client.getOutputStream();
+                        if (first.startsWith("GET /?action=get ")) {
+                            byte[] b = "{\"device\":\"LoopbackSentry\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                            out.write(("HTTP/1.1 200 OK\r\nContent-Length: " + b.length + "\r\n\r\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                            out.write(b);
+                        } else if (first.startsWith("POST /settings/?action=set ")) {
+                            out.write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                        } else if (first.startsWith("GET /data/small.csv ")) {
+                            byte[] b = "t,co\n1,0\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                            out.write(("HTTP/1.1 200 OK\r\nContent-Length: " + b.length + "\r\n\r\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                            out.write(b);
+                        } else if (first.startsWith("GET /data/big.csv ")) {
+                            byte[] b = "0123456789ABCDEF".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                            out.write(("HTTP/1.1 200 OK\r\nContent-Length: " + b.length + "\r\n\r\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                            out.write(b);
+                        } else if (first.startsWith("GET /data/redir.csv ")) {
+                            out.write("HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1/other\r\nContent-Length: 0\r\n\r\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                        }
+                        out.flush();
+                    }
+                }
+            } catch (Exception ignored) { }
+        });
+        nativeServer.setDaemon(true);
+        nativeServer.start();
+
+        NativeGui.INSTANCE.setConfig(Settings.Companion.fromGui(
+            new JSONObject().put("sentryIp", "127.0.0.1").put("httpPort", sNative.getLocalPort()), null));
+        byte[] statusBytes = NativeGui.INSTANCE.http("/?action=get", null, 65536);
+        check("{\"device\":\"LoopbackSentry\"}".equals(new String(statusBytes, java.nio.charset.StandardCharsets.UTF_8)), "NativeGui.http GET");
+        byte[] setBytes = NativeGui.INSTANCE.http("/settings/?action=set", new JSONObject().put("publicGDL90", true), 65536);
+        check("OK".equals(new String(setBytes, java.nio.charset.StandardCharsets.UTF_8)), "NativeGui.http POST");
+
+        var downloadLog = NativeGui.class.getDeclaredMethod("downloadLog", String.class, java.io.OutputStream.class, int.class);
+        downloadLog.setAccessible(true);
+        var smallOut = new java.io.ByteArrayOutputStream();
+        JSONObject smallMeta = (JSONObject) downloadLog.invoke(NativeGui.INSTANCE, "small.csv", smallOut, 1024);
+        check(!smallMeta.getBoolean("truncated") && smallMeta.getInt("bytes") == 9 && "t,co\n1,0\n".equals(smallOut.toString(java.nio.charset.StandardCharsets.UTF_8)), "downloadLog normal");
+
+        var bigOut = new java.io.ByteArrayOutputStream();
+        JSONObject bigMeta = (JSONObject) downloadLog.invoke(NativeGui.INSTANCE, "big.csv", bigOut, 10);
+        check(bigMeta.getBoolean("truncated") && bigMeta.getInt("bytes") == 10 && "0123456789".equals(bigOut.toString(java.nio.charset.StandardCharsets.UTF_8)), "downloadLog truncated");
+
+        var redirOut = new java.io.ByteArrayOutputStream();
+        try {
+            downloadLog.invoke(NativeGui.INSTANCE, "redir.csv", redirOut, 1024);
+            check(false, "downloadLog redirect should fail");
+        } catch (java.lang.reflect.InvocationTargetException expected) {
+            check(expected.getCause() instanceof IllegalArgumentException
+                && expected.getCause().getMessage().contains("HTTP 302")
+                && redirOut.size() == 0, "downloadLog rejected 302");
+        }
+
+        // Public IPv4 configured in Settings must be refused by NativeGui.http() before any network I/O.
+        NativeGui.INSTANCE.setConfig(Settings.Companion.fromGui(
+            new JSONObject().put("sentryIp", "8.8.8.8").put("httpPort", 80), null));
+        expectIllegalArgument(() -> NativeGui.INSTANCE.http("/?action=get", null, 65536), "NativeGui.http public IP");
     }
 }

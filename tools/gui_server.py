@@ -171,6 +171,9 @@ class Controller:
         self.sensor_session, self.sensor_cancel = None, threading.Event()
         self.follow_session, self.follow_cancel, self.follow_thread = None, threading.Event(), None
         self.efb_states = {}  # Other device address -> answering / not answering (absent: not seen yet)
+        self.pending_follow = None  # {"from": current, "to": target, "port": port, "session": session}
+        self.dismissed_follows = set()  # (current, target) pairs dismissed during this session
+        self.follow_confirmed = None  # (current, target) confirmed by user, consumed by _follow_efb
         self.runtime = Runtime(settings, self._auto_enable, self._stream, self._contact)
         self.runtime.flight_path = self.data_dir / "flight-log.csv"
         if upgrade_note:
@@ -222,6 +225,9 @@ class Controller:
     def close(self):
         with self.lock:  # after this, no job can start the receiver listener (see observe_mode)
             self.closing.set()
+            self.pending_follow = None
+            self.dismissed_follows = set()
+            self.follow_confirmed = None
         self.sensor_cancel.set()
         self.follow_cancel.set()
         if self.sensor_thread is not None:
@@ -344,6 +350,9 @@ class Controller:
             self.follow_cancel.set()
             self.follow_session, self.follow_cancel = session, threading.Event()
             self.efb_states = {}  # each Start begins afresh
+            self.pending_follow = None
+            self.dismissed_follows = set()
+            self.follow_confirmed = None
             self.follow_thread = threading.Thread(target=self._follow_efb, name="gui-follow", daemon=True,
                                                   args=(self.follow_cancel, session, self.follow_thread))
             self.follow_thread.start()
@@ -379,11 +388,11 @@ class Controller:
     def _follow_efb(self, cancel, session, previous=None):
         """While forwarding to EFBs on other devices, check every listed address at once and keep its state.
         When exactly one EFB that answered before stops answering twice in a row (it rejoined the WiFi with a
-        new address, for example after the receiver restarted), sweep the receiver's network and replace that
-        address with the one other device that answers and is not listed already. With none or several, or
-        when several listed EFBs are silent at once, only log: the user chooses with Find EFB. It acts only
-        while receiver data arrives, so the computer is on the receiver's network, and starts after the
-        follower it replaces."""
+        new address, for example after the receiver restarted), sweep the receiver's network and surface the
+        one unlisted answering device as a pending candidate requiring explicit user confirmation before
+        switching routing or persisting settings. With none or several, or when several listed EFBs are silent
+        at once, only log: the user chooses with Find EFB. It acts only while receiver data arrives, so the
+        computer is on the receiver's network, and starts after the follower it replaces."""
         if previous is not None:
             previous.join()
         forwarding = lambda: (not cancel.is_set() and self.runtime.forwarding and self.runtime.active()
@@ -392,6 +401,17 @@ class Controller:
         seen, misses, reported, several = set(), {}, set(), False
         while forwarding():
             cancel.wait(EFB_CHECK_S)
+            with self.lock:
+                confirmed = self.follow_confirmed
+                self.follow_confirmed = None
+            if confirmed is not None:
+                old_addr, new_addr = confirmed
+                seen.discard(old_addr)
+                seen.add(new_addr)
+                misses[old_addr] = 0
+                misses[new_addr] = 0
+                reported.discard(old_addr)
+                reported.discard((old_addr, new_addr))
             routes = list(getattr(self.runtime, "routes", ()))
             others = [(address, port) for address, port in routes if not ipaddress.IPv4Address(address).is_loopback]
             if not forwarding() or not receiving() or not others:
@@ -404,13 +424,20 @@ class Controller:
                     seen.add(address)
                     misses[address] = 0
                     reported.discard(address)
+                    reported = {item for item in reported if not (isinstance(item, tuple) and item[0] == address)}
                     self.efb_states[address] = "answering"
+                    with self.lock:
+                        if self.pending_follow and self.pending_follow["from"] == address:
+                            self.pending_follow = None
+                        self.dismissed_follows = {pair for pair in self.dismissed_follows if pair[0] != address}
                 else:
                     misses[address] = misses.get(address, 0) + 1
                     if address in seen:  # one that never answered (a firewall, perhaps) stays "not seen yet"
                         self.efb_states[address] = "not answering"
             silent = [(address, port) for address, port in others if address in seen and misses[address] >= EFB_MISSES]
             if len(silent) != 1:
+                with self.lock:
+                    self.pending_follow = None
                 if len(silent) > 1 and not several:
                     self.runtime.log(f"The EFBs at {', '.join(address for address, _ in silent)} stopped answering. "
                                      "Nothing was changed. Choose one with Find EFB.")
@@ -422,37 +449,49 @@ class Controller:
                 found = discovery.sweep(self.local_address(), exclude={self.runtime.settings["sentryIp"]},
                                         cancelled=lambda: not forwarding())
             except (OSError, ValueError):
+                with self.lock:
+                    if self.pending_follow and self.pending_follow["from"] == current:
+                        self.pending_follow = None
                 continue
             listed = {address for address, _ in routes}
             target = discovery.follow_choice([a for a in found if self.efb_candidate(a, port)], current, listed)
             if target == current:  # it answered again: a short interruption
                 misses[current] = 0
                 self.efb_states[current] = "answering"
+                with self.lock:
+                    if self.pending_follow and self.pending_follow["from"] == current:
+                        self.pending_follow = None
+                    self.dismissed_follows = {pair for pair in self.dismissed_follows if pair[0] != current}
                 continue
             if target is None:
+                with self.lock:
+                    if self.pending_follow and self.pending_follow["from"] == current:
+                        self.pending_follow = None
                 if current not in reported and forwarding():
                     reported.add(current)
                     self.runtime.log(f"The EFB at {current} stopped answering. Devices on the receiver's WiFi: "
                                      f"{', '.join(found) or 'none'}. Choose one with Find EFB.")
                 continue
-            with self.lock:  # the session and route this decision was made for, or nothing
+            with self.lock:  # record as pending candidate only; never switch or persist without user confirmation
                 routes = list(self.runtime.routes)
                 if not forwarding() or (current, port) not in routes or any(address == target for address, _ in routes):
+                    if self.pending_follow and self.pending_follow["from"] == current:
+                        self.pending_follow = None
                     continue
-                self.runtime.routes = [(target, port) if route == (current, port) else route for route in routes]
-                addresses = (self.routes_request or {}).get("addresses")
-                if isinstance(addresses, list) and current in addresses:
-                    self.routes_request = {**self.routes_request,
-                                           "addresses": [target if address == current else address for address in addresses]}
-                    self.save()
-                seen.discard(current)
-                seen.add(target)
-                misses[target] = 0
-                self.efb_states.pop(current, None)
-                self.efb_states[target] = "answering"
-            self.runtime.log(f"The EFB at {current} stopped answering; now sending to {target}, the only other "
-                             "device on the receiver's WiFi.")
-            reported.discard(current)
+                if (current, target) in self.dismissed_follows:
+                    if self.pending_follow and self.pending_follow["from"] == current:
+                        self.pending_follow = None
+                    continue
+                already = (self.pending_follow is not None
+                           and self.pending_follow["from"] == current
+                           and self.pending_follow["to"] == target
+                           and self.pending_follow["port"] == port
+                           and self.pending_follow["session"] == session)
+                self.pending_follow = {"from": current, "to": target, "port": port, "session": session}
+            if not already and (current, target) not in reported:
+                reported.add((current, target))
+                self.runtime.log(f"The EFB at {current} stopped answering. Candidate device {target} found on the "
+                                 "receiver's WiFi; confirm to switch or dismiss.")
 
     def _read_sensors(self, cancel, host, port, previous=None, history=None, started=0.0):
         """While forwarding, listen to the receiver's /stats WebSocket for the config/sensors.json readings.
@@ -514,6 +553,15 @@ class Controller:
             return []
         return [{"address": address, "state": self.efb_states.get(address, "not seen yet")}
                 for address, _ in getattr(self.runtime, "routes", ()) if not ipaddress.IPv4Address(address).is_loopback]
+
+    def current_pending_follow(self):
+        """Pending EFB replacement candidate awaiting explicit user confirmation; none while stopped."""
+        if not self.runtime.forwarding:
+            return None
+        pf = self.pending_follow
+        if not pf or pf.get("session") != getattr(self.runtime, "started_at", None):
+            return None
+        return {"from": pf["from"], "to": pf["to"], "port": pf["port"]}
 
     def input_shared(self):
         """Whether the saved route shares the receiver port with an EFB on this device, so receiver
@@ -748,6 +796,7 @@ class Controller:
                      modeObservation=deepcopy(self.mode_observation), modeRequested=self.mode_requested,
                      update=self.current_update(), updateSupported=True, sensors=self.current_sensors(),
                      sensorHistory=self.sensor_history.json(), efbs=self.current_efbs(),
+                     pendingFollow=self.current_pending_follow(),
                      deviceLogs=list(self.device_logs), job=deepcopy(self.job),
                      artifacts=[dict(id=token, name=item["name"], kind=item["kind"],
                                      ready=item.get("complete", False) and item["path"].is_file() and not (token == self.capture_id and v["recording"]))
@@ -784,6 +833,9 @@ class Controller:
         self.mode_observation = None
         self.mode_requested = None
         self.device_logs = []
+        self.pending_follow = None
+        self.dismissed_follows = set()
+        self.follow_confirmed = None
         return {"simulator": enabled}
 
     def list_logs(self):
@@ -1021,6 +1073,9 @@ class Controller:
             # Exit never waits for a receiver job: close() stops it at its next stage.
             with self.lock:
                 self.closing.set()
+                self.pending_follow = None
+                self.dismissed_follows = set()
+                self.follow_confirmed = None
             return {"exiting": True}
         with self.lock:
             if name != "stop":
@@ -1028,9 +1083,50 @@ class Controller:
             if self.busy() and name != "stop":
                 raise ValueError("Wait for the current receiver operation to finish.")
             if name == "stop":
+                self.pending_follow = None
+                self.dismissed_follows = set()
+                self.follow_confirmed = None
                 self.runtime.stop()
                 self.save_flight()
                 return {"stopped": True}
+            if name == "follow-confirm":
+                if not self.runtime.forwarding or not self.runtime.active():
+                    raise ValueError("The bridge is not forwarding.")
+                pf = self.pending_follow
+                session = getattr(self.runtime, "started_at", None)
+                if not pf or pf.get("session") != session:
+                    raise ValueError("No pending EFB candidate to confirm.")
+                current, target, port = pf["from"], pf["to"], pf["port"]
+                if ("from" in request and request["from"] != current) or ("to" in request and request["to"] != target):
+                    raise ValueError("Pending EFB candidate changed; review the current candidate.")
+                routes = list(self.runtime.routes)
+                if (current, port) not in routes or any(address == target for address, _ in routes) or not self.efb_candidate(target, port):
+                    self.pending_follow = None
+                    raise ValueError("The EFB route changed; cannot switch to this candidate.")
+                self.runtime.routes = [(target, port) if route == (current, port) else route for route in routes]
+                addresses = (self.routes_request or {}).get("addresses")
+                if isinstance(addresses, list) and current in addresses:
+                    self.routes_request = {**self.routes_request,
+                                           "addresses": [target if address == current else address for address in addresses]}
+                    self.save()
+                self.efb_states.pop(current, None)
+                self.efb_states[target] = "answering"
+                self.pending_follow = None
+                self.follow_confirmed = (current, target)
+                self.runtime.log(f"Confirmed switch from {current} to {target}; now sending to {target}.")
+                return {"switched": True, "from": current, "to": target}
+            if name == "follow-dismiss":
+                pf = self.pending_follow
+                session = getattr(self.runtime, "started_at", None)
+                if not pf or pf.get("session") != session:
+                    raise ValueError("No pending EFB candidate to dismiss.")
+                current, target = pf["from"], pf["to"]
+                if ("from" in request and request["from"] != current) or ("to" in request and request["to"] != target):
+                    raise ValueError("Pending EFB candidate changed; review the current candidate.")
+                self.dismissed_follows.add((current, target))
+                self.pending_follow = None
+                self.runtime.log(f"Dismissed EFB candidate {target} for {current}; keeping {current}.")
+                return {"dismissed": True, "from": current, "to": target}
             if name == "settings":
                 if self.simulator:
                     raise ValueError("Turn off the simulator before saving receiver settings.")
@@ -1055,6 +1151,9 @@ class Controller:
                     raise ValueError("Simulator traffic can only be sent to This device.")
                 self.runtime.capture_only = False
                 self.save_flight()
+                self.pending_follow = None
+                self.dismissed_follows = set()
+                self.follow_confirmed = None
                 self.runtime.start(routes)
                 self.run_history(self.runtime.started_at)  # also for a run that never reads sensors
                 self.routes_request = request

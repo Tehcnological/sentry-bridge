@@ -63,6 +63,10 @@
       <dl class="stats sensors" id="sensors" aria-label="Receiver sensors"></dl>
     </section>
     <div class="warning" id="warning" role="status" hidden></div>
+    <div class="follow-prompt" id="pending-follow" role="status" hidden>
+      <p id="pending-follow-text"></p>
+      <div class="actions"><button type="button" id="confirm-follow">Switch EFB</button><button type="button" id="dismiss-follow">Keep current</button></div>
+    </div>
     <a class="update-note" id="update-note" target="_blank" rel="noopener noreferrer" hidden></a>
     </div>
     <div id="bridge-panel" class="tab-panel" role="tabpanel" aria-labelledby="bridge-tab" tabindex="0">

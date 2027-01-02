@@ -239,6 +239,18 @@ enum RunMode { case foreground, audio, session }
         guard !busy else { return }
         settings.addresses = (settings.addresses ?? []).filter { $0 != address }; addressError = nil
     }
+    /// Explicitly confirms switching to a surfaced EFB replacement candidate.
+    func confirmPendingFollow() {
+        guard busy, let candidate = snapshot.pendingFollow else { return }
+        record("User confirmed EFB switch \(candidate.from) -> \(candidate.to)")
+        worker?.confirmFollow(from: candidate.from, to: candidate.to)
+    }
+    /// Explicitly dismisses a surfaced EFB replacement candidate and keeps the configured target.
+    func dismissPendingFollow() {
+        guard busy, let candidate = snapshot.pendingFollow else { return }
+        record("User dismissed EFB candidate \(candidate.to) for \(candidate.from)")
+        worker?.dismissFollow(from: candidate.from, to: candidate.to)
+    }
     func findEFBs() {
         exitDiscovery()
         discoveryVisible = true; findingEFBs = true

@@ -414,7 +414,11 @@ class TestGUI(unittest.TestCase):
         patches = self.follow(lambda address: calls.append(address) or len(calls) <= 2, ["192.168.4.6"])
         with patches[0], patches[1], patches[2], patches[3]:
             self.c._contact()
-            wait_for(lambda: "now sending to 192.168.4.6" in self.logs())  # logged last
+            wait_for(lambda: self.c.status()["pendingFollow"] == {"from": "192.168.4.19", "to": "192.168.4.6", "port": 4000})
+            self.assertEqual(self.c.runtime.routes, [("192.168.4.19", 4000)])
+            self.assertEqual(self.c.routes_request["addresses"], ["192.168.4.19"])
+            self.c.action("follow-confirm", {"from": "192.168.4.19", "to": "192.168.4.6"})
+            wait_for(lambda: "now sending to 192.168.4.6" in self.logs())
         self.assertEqual(self.c.runtime.routes, [("192.168.4.6", 4000)])
         self.assertEqual(self.c.routes_request["addresses"], ["192.168.4.6"])  # the screen and the next Start
 
@@ -429,6 +433,9 @@ class TestGUI(unittest.TestCase):
         patches = self.follow(answering, ["192.168.4.6", "192.168.4.20"], ("192.168.4.19", "192.168.4.20"), this_device=True)
         with patches[0], patches[1], patches[2], patches[3]:
             self.c._contact()
+            wait_for(lambda: self.c.status()["pendingFollow"] == {"from": "192.168.4.19", "to": "192.168.4.6", "port": 4000})
+            self.assertEqual(self.c.runtime.routes, [("127.0.0.1", 4000), ("192.168.4.19", 4000), ("192.168.4.20", 4000)])
+            self.c.action("follow-confirm", {"from": "192.168.4.19", "to": "192.168.4.6"})
             wait_for(lambda: "now sending to 192.168.4.6" in self.logs())
         self.assertEqual(self.c.runtime.routes, [("127.0.0.1", 4000), ("192.168.4.6", 4000), ("192.168.4.20", 4000)])
         self.assertEqual(self.c.routes_request["addresses"], ["192.168.4.6", "192.168.4.20"])
