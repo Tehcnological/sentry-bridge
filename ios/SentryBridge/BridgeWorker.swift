@@ -217,6 +217,15 @@ final class BridgeWorker: @unchecked Sendable {
     private var followedAddresses: [String]?, followMessage: String?, efbStates: [String: String] = [:]
     /// Set by the worker when the adapter refused a switch; the follow thread takes it.
     private var refusedSwitch: String?
+    /// Clears an unconfirmed pending candidate (all when current is nil, or the one for current) and drops
+    /// its matching candidate prompt so stale candidates cannot remain visible or be confirmed. Caller holds lock.
+    private func clearPendingCandidate(for current: String? = nil) {
+        guard let cleared = pendingCandidate, current == nil || cleared.from == current else { return }
+        pendingCandidate = nil
+        if followMessage == EFBFollower.candidateMessage(from: cleared.from, to: cleared.to) {
+            followMessage = nil
+        }
+    }
     /// Explicitly confirms switching from a silent EFB to the surfaced candidate.
     func confirmFollow(from current: String, to target: String) {
         lock.lock(); defer { lock.unlock() }
@@ -500,16 +509,25 @@ final class BridgeWorker: @unchecked Sendable {
             lock.lock()
             efbStates = rule.states
             if let pending = pendingCandidate, answering.contains(pending.from) || !listed.contains(pending.from) {
-                pendingCandidate = nil
+                clearPendingCandidate()
             }
             lock.unlock()
             guard case .sweep(let current) = decision else {
-                if case .report(let message) = decision {
-                    lock.lock(); pendingCandidate = nil; followMessage = message; lock.unlock()
-                }
+                lock.lock()
+                clearPendingCandidate()
+                if case .report(let message) = decision { followMessage = message }
+                lock.unlock()
                 continue
             }
-            guard let local = localAddress(settings.source) else { continue }
+            lock.lock()
+            if let pending = pendingCandidate, pending.from != current { clearPendingCandidate() }
+            lock.unlock()
+            guard let local = localAddress(settings.source) else {
+                lock.lock()
+                clearPendingCandidate(for: current)
+                lock.unlock()
+                continue
+            }
             let found = EFBSweep.sweep(local: local, exclude: [settings.source], probe: probe, cancelled: { !helpersRun })
                 .filter { sbio_efb_candidate($0, port, settings.source, input) != 0 }
             guard helpersRun else { continue }
@@ -517,17 +535,22 @@ final class BridgeWorker: @unchecked Sendable {
             case .keep, .sweep:
                 lock.lock()
                 efbStates = rule.states
-                if pendingCandidate?.from == current && found.contains(current) { pendingCandidate = nil }
+                clearPendingCandidate(for: current)
                 lock.unlock()
             case .report(let message):
                 lock.lock()
-                if pendingCandidate?.from == current { pendingCandidate = nil }
+                clearPendingCandidate(for: current)
                 followMessage = message
                 lock.unlock()
             case .follow(let target):
                 lock.lock()
-                guard !stopped, !ended, targets == listed, confirmedDestination == nil else { lock.unlock(); continue }
                 let candidate = PendingEFBFollow(from: current, to: target)
+                guard !stopped, !ended, targets == listed, confirmedDestination == nil,
+                      refusedSwitch != current, dismissedCandidate != candidate else {
+                    clearPendingCandidate(for: current)
+                    lock.unlock()
+                    continue
+                }
                 if pendingCandidate != candidate {
                     pendingCandidate = candidate
                     followMessage = EFBFollower.candidateMessage(from: current, to: target)

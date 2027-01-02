@@ -437,8 +437,7 @@ class Controller:
             silent = [(address, port) for address, port in others if address in seen and misses[address] >= EFB_MISSES]
             if len(silent) != 1:
                 with self.lock:
-                    if self.pending_follow and all(address != self.pending_follow["from"] for address, _ in silent):
-                        self.pending_follow = None
+                    self.pending_follow = None
                 if len(silent) > 1 and not several:
                     self.runtime.log(f"The EFBs at {', '.join(address for address, _ in silent)} stopped answering. "
                                      "Nothing was changed. Choose one with Find EFB.")
@@ -450,6 +449,9 @@ class Controller:
                 found = discovery.sweep(self.local_address(), exclude={self.runtime.settings["sentryIp"]},
                                         cancelled=lambda: not forwarding())
             except (OSError, ValueError):
+                with self.lock:
+                    if self.pending_follow and self.pending_follow["from"] == current:
+                        self.pending_follow = None
                 continue
             listed = {address for address, _ in routes}
             target = discovery.follow_choice([a for a in found if self.efb_candidate(a, port)], current, listed)
@@ -477,6 +479,8 @@ class Controller:
                         self.pending_follow = None
                     continue
                 if (current, target) in self.dismissed_follows:
+                    if self.pending_follow and self.pending_follow["from"] == current:
+                        self.pending_follow = None
                     continue
                 already = (self.pending_follow is not None
                            and self.pending_follow["from"] == current

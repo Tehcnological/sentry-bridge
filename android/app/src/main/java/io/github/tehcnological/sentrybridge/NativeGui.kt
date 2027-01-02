@@ -530,7 +530,7 @@ object NativeGui {
                 val silent = others.filter { it.address.hostAddress!! in seen && (misses[it.address.hostAddress!!] ?: 0) >= 2 }
                 if (silent.size != 1) {
                     synchronized(BridgeService.routeLock) {
-                        if (pendingFollow != null && silent.none { it.address.hostAddress == pendingFollow?.from }) pendingFollow = null
+                        pendingFollow = null
                     }
                     if (silent.size > 1 && !several) BridgeService.log("The EFBs at ${silent.joinToString(", ") { it.address.hostAddress!! }} " +
                         "stopped answering. Nothing was changed. Choose one with Find EFB.")
@@ -540,7 +540,11 @@ object NativeGui {
                 several = false
                 val current = silent[0]
                 val old = current.address.hostAddress!!
-                val found = runCatching { sweepDevices(network, current.port) { !forwarding() } }.getOrNull() ?: continue
+                val found = runCatching { sweepDevices(network, current.port) { !forwarding() } }.getOrNull()
+                if (found == null) {
+                    synchronized(BridgeService.routeLock) { if (pendingFollow?.from == old) pendingFollow = null }
+                    continue
+                }
                 val target = NativeDiagnostics.followChoice(found, old, targets.map { it.address.hostAddress!! }.toSet())
                 if (target == old) {
                     misses[old] = 0; states[old] = "answering"
@@ -565,6 +569,7 @@ object NativeGui {
                         if (pendingFollow?.from == old) pendingFollow = null
                         false
                     } else if ((old to target) in dismissedFollows) {
+                        if (pendingFollow?.from == old) pendingFollow = null
                         false
                     } else {
                         val next = PendingFollow(old, target, current.port, generation)

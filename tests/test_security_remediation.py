@@ -188,6 +188,100 @@ class TestDesktopEfbFollowConfirmation(unittest.TestCase):
             self.assertEqual(self.c.runtime.routes, [("192.168.4.19", 4000)])
             self.assertEqual(self._saved_addresses(), ["192.168.4.19"])
 
+    def test_subsequent_sweep_invalidation_clears_pending_candidate(self):
+        calls = []
+        sweeps = {"found": []}
+
+        def swept(*args, **kwargs):
+            return list(sweeps["found"])
+
+        patches = self._setup_follow(
+            lambda address: calls.append(address) or len(calls) <= 1,
+            swept,
+        )
+        with patches[0], patches[1], patches[2], patches[3] as sweep:
+            self.c._contact()
+            # First sweep returns empty, marking 192.168.4.19 as reported.
+            wait_for(lambda: sweep.call_count >= 1)
+            self.assertIsNone(self.c.status().get("pendingFollow"))
+
+            # Second sweep surfaces a unique replacement candidate.
+            sweeps["found"] = ["192.168.4.6"]
+            wait_for(
+                lambda: self.c.status().get("pendingFollow")
+                == {"from": "192.168.4.19", "to": "192.168.4.6", "port": 4000}
+            )
+
+            # Candidate vanishes on a subsequent sweep; pendingFollow must clear and reject confirm.
+            sweeps["found"] = []
+            wait_for(lambda: self.c.status().get("pendingFollow") is None)
+            with self.assertRaises(ValueError):
+                self.c.action("follow-confirm", {"from": "192.168.4.19", "to": "192.168.4.6"})
+
+            # New unique candidate appears, then becomes ambiguous (two devices); must clear and reject.
+            sweeps["found"] = ["192.168.4.7"]
+            wait_for(
+                lambda: self.c.status().get("pendingFollow")
+                == {"from": "192.168.4.19", "to": "192.168.4.7", "port": 4000}
+            )
+            sweeps["found"] = ["192.168.4.7", "192.168.4.8"]
+            wait_for(lambda: self.c.status().get("pendingFollow") is None)
+            with self.assertRaises(ValueError):
+                self.c.action("follow-confirm", {"from": "192.168.4.19", "to": "192.168.4.7"})
+            self.assertEqual(self.c.runtime.routes, [("192.168.4.19", 4000)])
+            self.assertEqual(self._saved_addresses(), ["192.168.4.19"])
+
+    def test_multiple_silent_efbs_clears_pending_candidate(self):
+        state = {"192.168.4.19": True, "192.168.4.20": True}
+        patches = self._setup_follow(
+            lambda address: state[address],
+            ["192.168.4.6", "192.168.4.20"],
+            addresses=("192.168.4.19", "192.168.4.20"),
+        )
+        with patches[0], patches[1], patches[2], patches[3]:
+            self.c._contact()
+            wait_for(
+                lambda: self.c.efb_states.get("192.168.4.19") == "answering"
+                and self.c.efb_states.get("192.168.4.20") == "answering"
+            )
+            state["192.168.4.19"] = False
+            wait_for(
+                lambda: self.c.status().get("pendingFollow")
+                == {"from": "192.168.4.19", "to": "192.168.4.6", "port": 4000}
+            )
+            # Second listed EFB also goes silent: replacement is now ambiguous and must clear.
+            state["192.168.4.20"] = False
+            wait_for(lambda: self.c.status().get("pendingFollow") is None)
+            with self.assertRaises(ValueError):
+                self.c.action("follow-confirm", {"from": "192.168.4.19", "to": "192.168.4.6"})
+            self.assertEqual(self.c.runtime.routes, [("192.168.4.19", 4000), ("192.168.4.20", 4000)])
+
+    def test_dismissed_replacement_clears_previous_pending_candidate(self):
+        calls = []
+        sweeps = {"found": ["192.168.4.6"]}
+        patches = self._setup_follow(
+            lambda address: calls.append(address) or len(calls) <= 1,
+            lambda *args, **kwargs: list(sweeps["found"]),
+        )
+        with patches[0], patches[1], patches[2], patches[3]:
+            self.c._contact()
+            wait_for(
+                lambda: self.c.status().get("pendingFollow")
+                == {"from": "192.168.4.19", "to": "192.168.4.6", "port": 4000}
+            )
+            self.c.action("follow-dismiss", {"from": "192.168.4.19", "to": "192.168.4.6"})
+            self.assertIsNone(self.c.status().get("pendingFollow"))
+            sweeps["found"] = ["192.168.4.7"]
+            wait_for(
+                lambda: self.c.status().get("pendingFollow")
+                == {"from": "192.168.4.19", "to": "192.168.4.7", "port": 4000}
+            )
+            # .7 disappears and only previously dismissed .6 answers; stale .7 must clear.
+            sweeps["found"] = ["192.168.4.6"]
+            wait_for(lambda: self.c.status().get("pendingFollow") is None)
+            with self.assertRaises(ValueError):
+                self.c.action("follow-confirm", {"from": "192.168.4.19", "to": "192.168.4.7"})
+
     def test_http_api_follow_confirm_and_dismiss_require_session(self):
         server = LoopbackServer(("127.0.0.1", 0), Handler)
         server.controller = self.c
@@ -263,7 +357,8 @@ renderPendingFollow({{running: true, job: {{state: "idle"}}, pendingFollow: null
 const cleared = {{hidden: $("pending-follow").hidden}};
 console.log(JSON.stringify({{shown, cleared}}));
 """
-            res = subprocess.run([node, "-"], input=harness, capture_output=True, text=True, encoding="utf-8", timeout=15)
+            # Generous timeout for cold Node.js startup on Windows CI runners (see test_web_route_sync.py).
+            res = subprocess.run([node, "-"], input=harness, capture_output=True, text=True, encoding="utf-8", timeout=60)
             self.assertEqual(res.returncode, 0, res.stderr)
             out = json.loads(res.stdout)
             self.assertFalse(out["shown"]["hidden"])
@@ -302,6 +397,8 @@ console.log(JSON.stringify({{shown, cleared}}));
         # BridgeWorker.follow() must record an unconfirmed pendingCandidate, NOT assign confirmedDestination.
         follow_fn = extract_block(worker, "private func follow(_ settings: BridgeSettings)")
         self.assertIn("pendingCandidate", follow_fn)
+        self.assertIn("clearPendingCandidate(for: current)", follow_fn)
+        self.assertNotIn("found.contains(current)", follow_fn)
         self.assertIsNone(re.search(r"\bconfirmedDestination\s*=(?!=)", follow_fn))
         self.assertIsNone(re.search(r"\bpendingDestination\s*=(?!=)", follow_fn))
 

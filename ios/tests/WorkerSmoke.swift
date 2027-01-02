@@ -68,7 +68,7 @@ import Foundation
         if mode == "keep-running" { keepRunningChecks(); return }
         if mode == "gps-isolation" { gpsIsolation(settings, phoneLat: Double(CommandLine.arguments[4])!, phoneLon: Double(CommandLine.arguments[5])!) }
         if mode == "rules" { routeChecks(); ruleChecks(fixtures: CommandLine.arguments[4]); return }
-        if mode == "follow" { followChecks(settings); followChecks(settings, refused: true); return }
+        if mode == "follow" { followChecks(settings); followChecks(settings, refused: true); followStaleCandidateChecks(settings); return }
         if mode == "sweep" { sweepChecks(settings); discoveryListChecks(); return }
         if mode == "follow-end" { followEndChecks(settings); return }
         if mode == "readings" { readingsChecks(settings, httpPort: UInt16(CommandLine.arguments[4])!); return }
@@ -603,6 +603,82 @@ import Foundation
         feed.cancel(); close(sender)
         print(refused ? "PASS: refused switch kept 192.0.2.10 for sending and checks; only the message changed"
               : "PASS: follower switched 192.0.2.10 -> 192.0.2.20 after two misses, kept checking, ended before finish")
+    }
+    /// A pending EFB candidate must be cleared whenever a later sweep finds none or several devices,
+    /// even when report suppression causes EFBFollower.swept to return .keep, and confirmFollow must reject it.
+    static func followStaleCandidateChecks(_ original: BridgeSettings) {
+        var settings = original
+        settings.thisDevice = false; settings.addresses = ["192.0.2.10"]; settings.outputPort = "4000"; settings.discoveryPort = "0"
+        let lock = NSLock()
+        var phase = 0, devices: Set<String> = ["192.0.2.10"]
+        let worker = BridgeWorker(followCheckS: 0.1, local: "192.0.2.5") { addresses, _ in
+            lock.lock(); defer { lock.unlock() }
+            let answers = addresses.map { devices.contains($0) }
+            if addresses.count == 1 {
+                if phase == 0 { phase = 1; devices = [] }  // answered once, then went silent
+            } else if phase == 1 {
+                // First sweep finds none (recording 192.0.2.10 as reported); next sweep surfaces one candidate.
+                phase = 2; devices = ["192.0.2.20"]
+            }
+            return answers
+        }
+        let sender = socket(AF_INET, SOCK_DGRAM, 0)
+        var target = sockaddr_in(); target.sin_family = sa_family_t(AF_INET); target.sin_port = UInt16(settings.inputPort)!.bigEndian
+        target.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let feed = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "feed-stale"))
+        feed.schedule(deadline: .now(), repeating: 0.1)
+        feed.setEventHandler {
+            var copy = target; let bytes: [UInt8] = [1, 2, 3]
+            withUnsafePointer(to: &copy) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { _ = sendto(sender, bytes, bytes.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+        }
+        feed.resume()
+        let done = DispatchSemaphore(value: 0), finished = DispatchSemaphore(value: 0)
+        var stage = 0
+        let firstCandidate = PendingEFBFollow(from: "192.0.2.10", to: "192.0.2.20")
+        let secondCandidate = PendingEFBFollow(from: "192.0.2.10", to: "192.0.2.21")
+        let firstMsg = EFBFollower.candidateMessage(from: "192.0.2.10", to: "192.0.2.20")
+        let secondMsg = EFBFollower.candidateMessage(from: "192.0.2.10", to: "192.0.2.21")
+        worker.run(settings, duration: nil, update: { status in
+            check(status.forwarded == 0 && status.sendErrors == 0, "stale follow test forwarded a datagram")
+            check(status.followedAddresses == nil, "stale candidate switched routing unexpectedly")
+            switch stage {
+            case 0:
+                if status.pendingFollow == firstCandidate {
+                    stage = 1
+                    lock.lock(); phase = 3; devices = []; lock.unlock()  // candidate vanishes -> .keep
+                }
+            case 1:
+                if status.pendingFollow == nil {
+                    check(status.followMessage != firstMsg, "stale candidate message remained after vanishing")
+                    worker.confirmFollow(from: "192.0.2.10", to: "192.0.2.20")  // must be rejected
+                    stage = 2
+                    lock.lock(); phase = 4; devices = ["192.0.2.21"]; lock.unlock()  // new unique candidate
+                }
+            case 2:
+                if status.pendingFollow == secondCandidate {
+                    stage = 3
+                    lock.lock(); phase = 5; devices = ["192.0.2.21", "192.0.2.22"]; lock.unlock()  // ambiguous -> .keep
+                }
+            case 3:
+                if status.pendingFollow == nil {
+                    check(status.followMessage != secondMsg, "stale candidate message remained after ambiguity")
+                    worker.confirmFollow(from: "192.0.2.10", to: "192.0.2.21")  // must be rejected
+                    stage = 4
+                    lock.lock(); phase = 6; devices = []; lock.unlock()
+                }
+            case 4:
+                check(status.pendingFollow == nil && status.followedAddresses == nil, "rejected confirm switched on next tick")
+                stage = 5
+                done.signal()
+            default:
+                break
+            }
+        }, finish: { error, _ in check(error == nil, "stale follow run: \(error ?? "")"); finished.signal() })
+        check(done.wait(timeout: .now() + 10) == .success, "stale pending follow candidate was not cleared (stage \(stage))")
+        worker.stop()
+        check(finished.wait(timeout: .now() + 1) == .success, "Stop timeout in stale follow test")
+        feed.cancel(); close(sender)
+        print("PASS: stale pending follow candidate cleared on empty and ambiguous sweeps and rejected by confirmFollow")
     }
     /// A run that ends without Stop (its length completed) still cancels a follower probe in progress: the real
     /// C probe, given the worker's token, aimed at 127.0.0.2 (loopback, silent until its 3 s timeout).
