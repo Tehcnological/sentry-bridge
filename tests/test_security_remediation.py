@@ -513,6 +513,48 @@ class TestAndroidNetworkSecurityScope(unittest.TestCase):
                     f"Unexpected cleartext URL literal {url!r} in {kt_file.name}",
                 )
 
+    def test_android_custom_receiver_http_uses_bounded_private_ipv4_client(self):
+        native_gui = (
+            ROOT / "android/app/src/main/java/io/github/tehcnological/sentrybridge/NativeGui.kt"
+        ).read_text(encoding="utf-8")
+        receiver_http = (
+            ROOT / "android/app/src/main/java/io/github/tehcnological/sentrybridge/ReceiverHttp.kt"
+        ).read_text(encoding="utf-8")
+
+        # NativeGui must route receiver HTTP and log downloads through ReceiverHttp rather than
+        # plain-HTTP HttpURLConnection, preserving default-deny network_security_config.xml.
+        self.assertNotIn("HttpURLConnection", native_gui)
+        http_fn = extract_block(native_gui, "fun http(")
+        download_fn = extract_block(native_gui, "private fun downloadLog(")
+        self.assertIn("ReceiverHttp.parsePrivateIpv4", http_fn)
+        self.assertIn("ReceiverHttp.request(", http_fn)
+        self.assertIn("ReceiverHttp.parsePrivateIpv4", download_fn)
+        self.assertIn("ReceiverHttp.streamTo(", download_fn)
+
+        # ReceiverHttp must validate literal private/link-local/loopback IPv4 ranges without DNS,
+        # reject CRLF/forbidden headers, bound headers/bodies/timeouts, and never follow redirects.
+        self.assertIn("InetAddress.getByAddress(", receiver_http)
+        self.assertNotIn("InetAddress.getByName(", receiver_http)
+        self.assertNotIn("import java.net.HttpURLConnection", receiver_http)
+        self.assertNotIn("openConnection(", receiver_http)
+        self.assertIn("b0 == 127", receiver_http)
+        self.assertIn("b0 == 10", receiver_http)
+        self.assertIn("b0 == 172 && b1 in 16..31", receiver_http)
+        self.assertIn("b0 == 192 && b1 == 168", receiver_http)
+        self.assertIn("b0 == 169 && b1 == 254", receiver_http)
+        self.assertIn("MAX_HEADER_BYTES", receiver_http)
+        self.assertIn("MAX_BODY_BYTES", receiver_http)
+        self.assertIn("ChunkedInputStream", receiver_http)
+        self.assertIn("FixedLengthInputStream", receiver_http)
+        self.assertIn("socket.soTimeout", receiver_http)
+        self.assertIn("Connection: close", receiver_http)
+
+        # Android host diagnostics replay must exercise ReceiverHttp end-to-end.
+        replay_java = (ROOT / "tests/jni/AndroidDiagnosticsReplay.java").read_text(encoding="utf-8")
+        replay_py = (ROOT / "tools/test_android_diagnostics.py").read_text(encoding="utf-8")
+        self.assertIn('"receiver-http"', replay_java)
+        self.assertIn('"receiver-http"', replay_py)
+
 
 if __name__ == "__main__":
     unittest.main()

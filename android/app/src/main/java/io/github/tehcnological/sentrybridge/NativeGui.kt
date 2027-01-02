@@ -15,14 +15,12 @@ import java.io.File
 import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
-import java.net.HttpURLConnection
 import javax.net.ssl.HttpsURLConnection
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URL
-import java.net.Proxy
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
@@ -37,7 +35,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
-import java.util.zip.GZIPInputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -336,22 +333,29 @@ object NativeGui {
             "/data/simulator.csv" -> "time,battery\n0,100\n".toByteArray()
             else -> throw IOException("Simulator endpoint is unavailable.")
         }
-        val network = wifi() ?: throw IOException("Join the Sentry WiFi first.")
-        val connection = network.openConnection(URL("http://${config.sentryIp}:${config.httpPort}$path"), Proxy.NO_PROXY) as HttpURLConnection
-        try {
-            connection.instanceFollowRedirects = false
-            connection.connectTimeout = 3000
-            connection.readTimeout = 5000
-            connection.setRequestProperty("Accept-Encoding", "gzip")
-            if (body != null) {
-                connection.requestMethod = "POST"; connection.doOutput = true
-                connection.setRequestProperty("Content-Type", "application/json")
-                connection.outputStream.use { it.write(body.toString().toByteArray()) }
-            }
-            require(connection.responseCode in 200..299) { "Receiver request failed (HTTP ${connection.responseCode})." }
-            val stream = if (connection.getHeaderField("Content-Encoding") == "gzip") GZIPInputStream(connection.inputStream) else connection.inputStream
-            return stream.use { NativeDiagnostics.boundedRead(it, limit) }.also { ensureOpen() }
-        } finally { connection.disconnect() }
+        val target = ReceiverHttp.parsePrivateIpv4(config.sentryIp)
+        val network = if (target.isLoopbackAddress) null else (wifi() ?: throw IOException("Join the Sentry WiFi first."))
+        val payload = body?.toString()?.toByteArray(Charsets.UTF_8)
+        val headers = LinkedHashMap<String, String>().apply {
+            put("Accept-Encoding", "gzip")
+            if (payload != null) put("Content-Type", "application/json")
+        }
+        val response = ReceiverHttp.request(
+            network = network,
+            host = config.sentryIp,
+            port = config.httpPort,
+            method = if (payload != null) "POST" else "GET",
+            path = path,
+            headers = headers,
+            body = payload,
+            connectTimeoutMs = 3000,
+            readTimeoutMs = 5000,
+            maxBodyBytes = limit,
+            onProgress = ::ensureOpen,
+        )
+        require(response.statusCode in 200..299) { "Receiver request failed (HTTP ${response.statusCode})." }
+        ensureOpen()
+        return response.body
     }
 
     private fun readDevice(): JSONObject {
@@ -365,32 +369,28 @@ object NativeGui {
 
     private fun downloadLog(name: String, output: java.io.OutputStream, limit: Int): JSONObject {
         ensureOpen()  // this path opens its own connection, so check before any network access
+        require(config.sentryIp.isNotEmpty()) { "Set the receiver IP in Settings." }
         val path = "/data/" + URLEncoder.encode(name, "UTF-8").replace("+", "%20")
         if (simulator) {
             val data = http(path, limit = limit); output.write(data)
             return JSONObject().put("name", name).put("bytes", data.size).put("truncated", false)
         }
-        val n = wifi() ?: throw IOException("Join the Sentry WiFi first.")
-        val c = n.openConnection(URL("http://${config.sentryIp}:${config.httpPort}$path"), Proxy.NO_PROXY) as HttpURLConnection
-        try {
-            c.instanceFollowRedirects = false; c.connectTimeout = 3000; c.readTimeout = 10000
-            c.setRequestProperty("Accept-Encoding", "gzip")
-            require(c.responseCode in 200..299) { "Receiver log request failed (HTTP ${c.responseCode})." }
-            val stream = if (c.getHeaderField("Content-Encoding") == "gzip") GZIPInputStream(c.inputStream) else c.inputStream
-            var size = 0; var truncated = false
-            stream.use { source ->
-                val buffer = ByteArray(65536)
-                while (true) {
-                    val count = source.read(buffer, 0, minOf(buffer.size, limit - size + 1))
-                    ensureOpen()  // after every blocking read, including the one that hits EOF
-                    if (count < 0) break
-                    val written = minOf(count, limit - size)
-                    output.write(buffer, 0, written); size += written
-                    if (count > written) { truncated = true; break }
-                }
-            }
-            return JSONObject().put("name", name).put("bytes", size).put("truncated", truncated)
-        } finally { c.disconnect() }
+        val target = ReceiverHttp.parsePrivateIpv4(config.sentryIp)
+        val network = if (target.isLoopbackAddress) null else (wifi() ?: throw IOException("Join the Sentry WiFi first."))
+        val result = ReceiverHttp.streamTo(
+            network = network,
+            host = config.sentryIp,
+            port = config.httpPort,
+            path = path,
+            output = output,
+            limit = limit,
+            headers = mapOf("Accept-Encoding" to "gzip"),
+            connectTimeoutMs = 3000,
+            readTimeoutMs = 10000,
+            onProgress = ::ensureOpen,
+        )
+        require(result.statusCode in 200..299) { "Receiver log request failed (HTTP ${result.statusCode})." }
+        return JSONObject().put("name", name).put("bytes", result.bytes).put("truncated", result.truncated)
     }
 
     private fun submit(name: String, operation: () -> JSONObject): JSONObject {

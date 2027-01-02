@@ -99,6 +99,7 @@ def main():
         assert "passed" in run("handshake", folder, "quiet").stdout
         assert "passed" in run("discovery").stdout
         assert "passed" in run("late-body").stdout
+        assert "passed" in run("receiver-http").stdout
         for index in range(100):
             message = bytes([index % 256]) + rng.randbytes(rng.randrange(1, 500))
             data = gdl90.frame(message)
